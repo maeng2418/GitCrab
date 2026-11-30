@@ -620,7 +620,7 @@ button {
 .tab-bar {
   display: flex;
   align-items: stretch;
-  height: 34px;
+  height: 40px;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
   user-select: none;

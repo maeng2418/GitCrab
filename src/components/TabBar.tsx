@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useContextMenu } from "./ContextMenu";
 import { CloseIcon, GearIcon, PlusIcon, RepoIcon, ZoomIcon } from "./icons";
 
@@ -23,11 +25,35 @@ interface Props {
   onZoomReset: () => void;
 }
 
+/** macOS draws the window buttons over the tab bar (titleBarStyle: Overlay). */
+const IS_MAC = /Mac/.test(navigator.platform);
+const TRAFFIC_LIGHTS_WIDTH = 80;
+
 export function TabBar(p: Props) {
   const openMenu = useContextMenu();
+  // In fullscreen the window buttons hide, so the inset goes away.
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    if (!IS_MAC) return;
+    const check = () =>
+      getCurrentWindow()
+        .isFullscreen()
+        .then(setFullscreen)
+        .catch(() => {});
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
   return (
-    <div className="tab-bar" role="tablist">
-      <div className="tabs">
+    // The bar doubles as the window title bar: empty areas drag the window.
+    // Window buttons do not scale with the web view zoom, so the inset is divided by it.
+    <div
+      className="tab-bar"
+      role="tablist"
+      data-tauri-drag-region
+      style={IS_MAC && !fullscreen ? { paddingLeft: TRAFFIC_LIGHTS_WIDTH / p.zoom } : undefined}
+    >
+      <div className="tabs" data-tauri-drag-region>
         {p.tabs.map((t, i) => (
           <div
             key={t.id}
