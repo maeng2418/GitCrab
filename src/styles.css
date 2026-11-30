@@ -1601,12 +1601,6 @@ body.resizing {
 }
 
 /* ---------- SSH key ---------- */
-.pubkey {
-  width: 100%;
-  font-size: 11px;
-  resize: none;
-  word-break: break-all;
-}
 .keygen {
   display: grid;
   grid-template-columns: 140px 1fr;

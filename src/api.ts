@@ -30,7 +30,6 @@ export const api = {
   action: (repo: string, action: Action) => invoke<Outcome>("run_action", { repo, action }),
   generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) =>
     invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
-  readPublicKey: (path: string) => invoke<string>("read_public_key", { path }),
   /** Resolves with the signed-in login once the browser step is approved. */
   githubLogin: () => invoke<string>("github_login"),
   /** Registers `publicKey` (a .pub file path) as an SSH key of `account` (null = gh's active account). */

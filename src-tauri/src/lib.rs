@@ -121,11 +121,6 @@ async fn generate_ssh_key(path: String, kind: String, comment: String, passphras
     blocking(move || ssh::generate(&PathBuf::from(path), &kind, &comment, &passphrase)).await
 }
 
-#[tauri::command]
-async fn read_public_key(path: String) -> Result<String, String> {
-    blocking(move || ssh::read_public_key(&PathBuf::from(path))).await
-}
-
 /// Signs in a GitHub account through gh; emits `github-login-code` with the code to type.
 #[tauri::command]
 async fn github_login(app: tauri::AppHandle) -> Result<String, String> {
@@ -353,7 +348,6 @@ pub fn run() {
             open_github_device_page,
             open_diff_tool,
             open_merge_tool,
-            read_public_key,
             undo_last,
             redo_last,
             get_working_diff,
