@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type RemoteRepo } from "../api";
+import { profileKey, useProfiles } from "../profiles";
 import { BranchIcon, RemoteIcon } from "./icons";
 
-const REPOS_KEY = "gitcrab.githubRepos";
+/** Cached per profile: each profile can list a different GitHub account. */
+const REPOS_KEY = profileKey("gitcrab.githubRepos");
 const OPTION_HEIGHT = 28;
 const OPTION_OVERSCAN = 6;
 /** Matches `.repo-options { max-height }`. */
@@ -11,31 +13,37 @@ const LIST_HEIGHT = 280;
 
 /** The account's GitHub repositories: shown from cache at once, refreshed in the background. */
 function useGithubRepos(enabled: boolean) {
-  const [repos, setRepos] = useState<RemoteRepo[]>(() => {
+  const { active } = useProfiles();
+  const account = active?.github?.trim() || null;
+  const [cache, setCache] = useState<{ login: string; account: string | null; repos: RemoteRepo[] }>(() => {
     try {
-      return JSON.parse(localStorage.getItem(REPOS_KEY) ?? "[]");
+      const saved = JSON.parse(localStorage.getItem(REPOS_KEY) ?? "null");
+      // A list fetched for another account must not show under this one.
+      if (saved && Array.isArray(saved.repos) && (saved.account ?? null) === account) return saved;
     } catch {
-      return [];
+      /* fall through */
     }
+    return { login: "", account, repos: [] };
   });
   const [state, setState] = useState<"loading" | "ready" | string>("loading");
   useEffect(() => {
     if (!enabled) return;
     let stale = false;
     api
-      .githubRepos()
-      .then((list) => {
+      .githubRepos(account)
+      .then((result) => {
         if (stale) return;
-        setRepos(list);
+        const next = { ...result, account };
+        setCache(next);
         setState("ready");
-        localStorage.setItem(REPOS_KEY, JSON.stringify(list));
+        localStorage.setItem(REPOS_KEY, JSON.stringify(next));
       })
       .catch((e) => !stale && setState(String(e).replace(/^Error: /, "")));
     return () => {
       stale = true;
     };
-  }, [enabled]);
-  return { repos, state };
+  }, [enabled, account]);
+  return { repos: cache.repos, login: cache.login || account || "", state };
 }
 
 /** Repositories whose "owner/name" contains every typed term; typing a URL turns the list off. */
@@ -82,6 +90,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<RemoteRepo | null>(null);
   const github = useGithubRepos(mode === "clone" && source === "github");
+  const who = github.login ? `GitHub ${github.login} 계정 ` : "GitHub ";
   const options = useMemo(() => (listOpen ? filterRepos(github.repos, picked ? "" : query) : []), [listOpen, github.repos, query, picked]);
   const cloneUrl = source === "github" ? (picked?.url ?? "") : url;
   // Virtual list: owner headings and repositories share one fixed row height.
@@ -300,13 +309,13 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
               <span className="repo-status">
                 {github.state === "loading"
                   ? github.repos.length
-                    ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 (목록 새로 고치는 중…)`
+                    ? `${who}저장소 ${github.repos.length.toLocaleString()}개 (목록 새로 고치는 중…)`
                     : "GitHub 저장소 목록 불러오는 중…"
                   : github.state === "ready"
                     ? options.length && query.trim() && !picked
-                      ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 중 ${options.length.toLocaleString()}개 일치`
-                      : `GitHub 저장소 ${github.repos.length.toLocaleString()}개에서 검색`
-                    : `GitHub 목록을 불러오지 못했습니다 (${github.state}). "URL로 Clone"은 그대로 쓸 수 있습니다.`}
+                      ? `${who}저장소 ${github.repos.length.toLocaleString()}개 중 ${options.length.toLocaleString()}개 일치`
+                      : `${who}저장소 ${github.repos.length.toLocaleString()}개에서 검색`
+                    : `GitHub 목록을 불러오지 못했습니다: ${github.state}`}
               </span>
             </div>
           ))}

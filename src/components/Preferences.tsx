@@ -366,7 +366,8 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
       <>
         <p className="pref-help">
           프로필마다 환경설정, 열어 둔 탭, 최근 저장소가 따로 저장됩니다. 프로필을 전환하면 그 프로필의 작성자가 ~/.gitconfig(user.name /
-          user.email)에 기록되고, 화면이 그 프로필의 탭과 설정으로 바뀝니다. SSH 키는 각 프로필의 SSH 설정에서 지정합니다.
+          user.email)에 기록되고, 화면이 그 프로필의 탭과 설정으로 바뀝니다. SSH 키는 각 프로필의 SSH 설정에서 지정합니다. GitHub 계정을 적으면 Clone
+          창의 저장소 목록이 그 계정 것으로 나옵니다.
         </p>
         <div className="profile-list">
           {profiles.map((p) => {
@@ -390,6 +391,10 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
                   <label>
                     <span>이메일 (user.email)</span>
                     <CommitInput value={p.email} onCommit={(email) => edit({ email })} />
+                  </label>
+                  <label title="Clone 창의 GitHub 저장소 목록을 이 계정으로 불러옵니다. gh CLI에 로그인된 계정이어야 합니다.">
+                    <span>GitHub 계정 (선택)</span>
+                    <CommitInput value={p.github ?? ""} placeholder="비우면 gh 기본 계정" mono onCommit={(github) => edit({ github: github.trim() })} />
                   </label>
                 </div>
                 <div className="profile-actions">

@@ -12,6 +12,8 @@ export interface Profile {
   label: string;
   name: string;
   email: string;
+  /** GitHub login whose repositories the Clone dialog lists; empty = the account `gh` is using. */
+  github?: string;
 }
 
 type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -19,7 +21,7 @@ type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const LIST_KEY = "gitcrab.profiles";
 const ACTIVE_KEY = "gitcrab.activeProfile";
 /** Storage keys kept separately per profile, as `<key>:<profile id>`. */
-const SCOPED_KEYS = ["gitcrab.prefs", "gitcrab.tabs", "gitcrab.recent"];
+const SCOPED_KEYS = ["gitcrab.prefs", "gitcrab.tabs", "gitcrab.recent", "gitcrab.githubRepos"];
 
 export const newProfileId = () => Math.random().toString(36).slice(2, 10);
 
@@ -52,7 +54,7 @@ export function initProfiles(store: KeyValueStore, makeId: () => string = newPro
 
   for (const key of SCOPED_KEYS) {
     const value = store.getItem(key);
-    if (key !== "gitcrab.prefs" && value !== null) store.setItem(`${key}:${activeId}`, value);
+    if (key !== "gitcrab.prefs" && key !== "gitcrab.githubRepos" && value !== null) store.setItem(`${key}:${activeId}`, value);
     store.removeItem(key);
   }
   profiles.forEach((p, i) => {

@@ -37,8 +37,8 @@ async fn clone_repo(url: String, parent: String, name: Option<String>, shallow: 
 }
 
 #[tauri::command]
-async fn list_github_repos() -> Result<Vec<newrepo::RemoteRepo>, String> {
-    blocking(newrepo::github_repos).await
+async fn list_github_repos(account: Option<String>) -> Result<newrepo::GithubRepos, String> {
+    blocking(move || newrepo::github_repos(account.as_deref())).await
 }
 
 #[tauri::command]

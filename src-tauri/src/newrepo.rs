@@ -96,9 +96,26 @@ pub struct RemoteRepo {
     pub url: String,
 }
 
+/// `GITCRAB_GH_USER` (optional) picks one of the accounts logged in to `gh`; its stored token is
+/// used even when the shell exports GITHUB_TOKEN for another account.
 const GH_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "gh CLI가 설치되어 있지 않습니다" >&2; exit 127; }
+if [ -n "$GITCRAB_GH_USER" ]; then
+  GH_TOKEN="$(env -u GITHUB_TOKEN -u GH_TOKEN gh auth token -h github.com -u "$GITCRAB_GH_USER" 2>/dev/null)"
+  [ -n "$GH_TOKEN" ] || { echo "NOLOGIN" >&2; exit 4; }
+  export GH_TOKEN
+fi
 echo "PROTO $(gh config get git_protocol -h github.com 2>/dev/null)"
+echo "LOGIN $(gh api user --jq .login)"
 gh api --paginate 'user/repos?per_page=100&sort=full_name' --jq '.[] | [.owner.login, .name, .private, .archived, .ssh_url, .clone_url] | @tsv'"#;
+
+/// Repositories of one GitHub account.
+#[derive(Debug, Clone, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubRepos {
+    /// Account the list belongs to.
+    pub login: String,
+    pub repos: Vec<RemoteRepo>,
+}
 
 fn parse_github_repos(out: &str) -> Vec<RemoteRepo> {
     let https = out.lines().next().is_some_and(|l| l.trim() == "PROTO https");
@@ -118,10 +135,17 @@ fn parse_github_repos(out: &str) -> Vec<RemoteRepo> {
 
 /// Lists the account's repositories (own, collaborator and organisation) through the `gh` CLI,
 /// reusing its login. A login shell is used so Homebrew's `gh` is found when launched from Finder.
-pub fn github_repos() -> GitResult<Vec<RemoteRepo>> {
+///
+/// `account` selects a specific `gh` login (the active profile's); None uses gh's active account.
+pub fn github_repos(account: Option<&str>) -> GitResult<GithubRepos> {
+    let account = account.map(str::trim).filter(|a| !a.is_empty());
+    if account.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
+        return Err(GitError("GitHub 계정 이름에는 영문, 숫자, -, _ 만 쓸 수 있습니다".into()));
+    }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let out = std::process::Command::new(shell)
         .args(["-lc", GH_SCRIPT])
+        .env("GITCRAB_GH_USER", account.unwrap_or(""))
         .env("GH_PROMPT_DISABLED", "1")
         .env("NO_COLOR", "1")
         .stdin(std::process::Stdio::null())
@@ -129,10 +153,17 @@ pub fn github_repos() -> GitResult<Vec<RemoteRepo>> {
         .map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
+        if let (Some(4), Some(a)) = (out.status.code(), account) {
+            return Err(GitError(format!(
+                "gh에 {a} 계정이 로그인되어 있지 않습니다. 터미널에서 env -u GITHUB_TOKEN gh auth login -h github.com 을 실행해 이 계정으로 로그인하세요"
+            )));
+        }
         let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("gh 실행 실패");
         return Err(GitError(line.trim().to_string()));
     }
-    Ok(parse_github_repos(&String::from_utf8_lossy(&out.stdout)))
+    let text = String::from_utf8_lossy(&out.stdout);
+    let login = text.lines().find_map(|l| l.strip_prefix("LOGIN ")).unwrap_or("").trim().to_string();
+    Ok(GithubRepos { login, repos: parse_github_repos(&text) })
 }
 
 #[cfg(test)]
