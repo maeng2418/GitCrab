@@ -164,3 +164,9 @@ export interface GitConfig {
   global: Record<string, string>;
   local: Record<string, string>;
 }
+
+/** Labels of the operations undo/redo would act on. */
+export interface UndoState {
+  undo: string | null;
+  redo: string | null;
+}

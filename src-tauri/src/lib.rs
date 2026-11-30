@@ -6,6 +6,7 @@ mod git;
 mod graph;
 mod refs;
 mod status;
+mod undo;
 
 use std::path::PathBuf;
 
@@ -52,7 +53,39 @@ async fn get_refs(repo: String) -> Result<refs::Refs, String> {
 
 #[tauri::command]
 async fn run_action(repo: String, action: actions::Action) -> Result<actions::Outcome, String> {
-    blocking(move || actions::execute(&PathBuf::from(repo), action)).await
+    blocking(move || run_recorded(&PathBuf::from(repo), action)).await
+}
+
+/// Runs an action and records how to undo it.
+fn run_recorded(repo: &std::path::Path, action: actions::Action) -> git::GitResult<actions::Outcome> {
+    let prepared = undo::prepare(repo, &action);
+    let outcome = actions::execute(repo, action.clone())?;
+    if !outcome.conflicts {
+        undo::after_action(repo, &action, prepared);
+    }
+    Ok(outcome)
+}
+
+fn commit_recorded(repo: &std::path::Path, message: &str, options: status::CommitOptions) -> git::GitResult<()> {
+    let before = undo::snapshot(repo);
+    status::commit_with(repo, message, options)?;
+    undo::after_commit(repo, before, message.lines().next().unwrap_or_default());
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_undo_state(repo: String) -> Result<undo::UndoState, String> {
+    blocking(move || Ok(undo::state(&PathBuf::from(repo)))).await
+}
+
+#[tauri::command]
+async fn undo_last(repo: String) -> Result<String, String> {
+    blocking(move || undo::undo(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn redo_last(repo: String) -> Result<String, String> {
+    blocking(move || undo::redo(&PathBuf::from(repo))).await
 }
 
 #[tauri::command]
@@ -92,7 +125,7 @@ async fn apply_hunk(repo: String, path: String, index: usize, unstage: bool) -> 
 
 #[tauri::command]
 async fn commit(repo: String, message: String, options: Option<status::CommitOptions>) -> Result<(), String> {
-    blocking(move || status::commit_with(&PathBuf::from(repo), &message, options.unwrap_or_default())).await
+    blocking(move || commit_recorded(&PathBuf::from(repo), &message, options.unwrap_or_default())).await
 }
 
 #[tauri::command]
@@ -150,7 +183,7 @@ async fn get_file_at(repo: String, sha: String, path: String) -> Result<diff::Fi
 /// Native menu without the default Close Window item, so Cmd/Ctrl+W reaches the
 /// web view and closes a repo tab instead of the whole window.
 fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
-    use tauri::menu::{Menu, PredefinedMenuItem as P, Submenu};
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu};
     let app_sub = Submenu::with_items(
         app,
         "gitcrab",
@@ -166,13 +199,14 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
         ],
     )?;
     // Edit items keep the standard clipboard shortcuts working in text fields.
+    // Undo/Redo are custom: the web view decides between text undo and git undo.
     let edit = Submenu::with_items(
         app,
         "Edit",
         true,
         &[
-            &P::undo(app, None)?,
-            &P::redo(app, None)?,
+            &MenuItem::with_id(app, "undo", "실행 취소", true, Some("CmdOrCtrl+Z"))?,
+            &MenuItem::with_id(app, "redo", "다시 실행", true, Some("CmdOrCtrl+Shift+Z"))?,
             &P::separator(app)?,
             &P::cut(app, None)?,
             &P::copy(app, None)?,
@@ -189,12 +223,22 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .menu(app_menu)
+        .on_menu_event(|app, event| {
+            use tauri::Emitter;
+            let id = event.id().as_ref();
+            if id == "undo" || id == "redo" {
+                let _ = app.emit("menu", id);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             open_repo,
             initial_repo,
             get_graph,
             get_refs,
             run_action,
+            get_undo_state,
+            undo_last,
+            redo_last,
             get_status,
             get_working_diff,
             stage_files,
@@ -262,6 +306,66 @@ mod integration {
         let detail = diff::commit_detail(p, &g.rows[0].sha).unwrap();
         assert_eq!(detail.message, "first\n\nbody");
         assert_eq!(detail.files[0].status, "A");
+    }
+
+    #[test]
+    fn undo_and_redo_commit_checkout_branch_and_reset() {
+        use actions::{Action, ResetMode};
+        let dir = init();
+        let p = dir.path();
+        fs::write(p.join("a.txt"), "1\n").unwrap();
+        status::stage_all(p).unwrap();
+        commit_recorded(p, "first", Default::default()).unwrap();
+        // The first commit of an unborn branch is not undoable.
+        assert!(undo::state(p).undo.is_none());
+        let first = git::head_sha(p).unwrap();
+
+        fs::write(p.join("a.txt"), "2\n").unwrap();
+        status::stage_all(p).unwrap();
+        commit_recorded(p, "second", Default::default()).unwrap();
+        let second = git::head_sha(p).unwrap();
+        assert_eq!(undo::state(p).undo.as_deref(), Some("커밋 \"second\""));
+
+        // Undo commit: HEAD back, change stays staged. Redo restores it.
+        undo::undo(p).unwrap();
+        assert_eq!(git::head_sha(p).unwrap(), first);
+        assert_eq!(status::load(p).unwrap().staged.len(), 1);
+        assert_eq!(undo::state(p).redo.as_deref(), Some("커밋 \"second\""));
+        undo::redo(p).unwrap();
+        assert_eq!(git::head_sha(p).unwrap(), second);
+        assert!(status::load(p).unwrap().is_clean());
+
+        // Create + checkout a branch, then undo: back on main, branch gone.
+        run_recorded(p, Action::CreateBranch { name: "topic".into(), start: "HEAD".into(), checkout: true }).unwrap();
+        assert_eq!(git::current_branch(p).as_deref(), Some("topic"));
+        undo::undo(p).unwrap();
+        assert_eq!(git::current_branch(p).as_deref(), Some("main"));
+        assert!(git::run(p, &["rev-parse", "--verify", "-q", "refs/heads/topic"]).is_err());
+        undo::redo(p).unwrap();
+        assert_eq!(git::current_branch(p).as_deref(), Some("topic"));
+
+        // Hard reset undo brings the commit back without discarding newer edits.
+        run_recorded(p, Action::Reset { target: first.clone(), mode: ResetMode::Hard }).unwrap();
+        assert_eq!(git::head_sha(p).unwrap(), first);
+        fs::write(p.join("new.txt"), "keep me\n").unwrap();
+        undo::undo(p).unwrap();
+        assert_eq!(git::head_sha(p).unwrap(), second);
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "2\n");
+        assert!(p.join("new.txt").exists());
+        fs::remove_file(p.join("new.txt")).unwrap();
+
+        // Delete a branch, undo recreates it at the same commit.
+        run_recorded(p, Action::Checkout { target: "main".into() }).unwrap();
+        run_recorded(p, Action::DeleteBranch { name: "topic".into(), force: true }).unwrap();
+        undo::undo(p).unwrap();
+        assert_eq!(git::run(p, &["rev-parse", "topic"]).unwrap().trim(), second);
+
+        // Work done outside the app makes the next entry stale: refused and dropped.
+        undo::redo(p).unwrap(); // delete topic again
+        git::run(p, &["branch", "topic", &first]).unwrap();
+        let err = undo::undo(p).unwrap_err();
+        assert!(err.0.contains("다른 곳에서 바뀌어"), "{err}");
+        assert_eq!(undo::state(p).undo.as_deref(), Some("main 체크아웃"));
     }
 
     #[test]

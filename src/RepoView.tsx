@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
-import type { Action, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, Operation, Refs, Status, Visibility } from "./types";
+import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, Operation, Refs, Status, Visibility } from "./types";
 import { GraphView } from "./components/GraphView";
 import { StagingPanel } from "./components/StagingPanel";
 import { CommitPanel } from "./components/CommitPanel";
@@ -78,6 +78,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
   const [filter, setFilter] = useState("");
   const [me, setMe] = useState<Identity | null>(null);
+  const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null });
   const filterRef = useRef<HTMLInputElement>(null);
   const signature = useRef("");
   const loaded = useRef(false);
@@ -90,7 +91,13 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
 
   const refresh = useCallback(async () => {
     try {
-      const [g, s, r] = await Promise.all([api.graph(repo, prefs.graphCommitLimit, visibility), api.status(repo), api.refs(repo)]);
+      const [g, s, r, u] = await Promise.all([
+        api.graph(repo, prefs.graphCommitLimit, visibility),
+        api.status(repo),
+        api.refs(repo),
+        api.undoState(repo),
+      ]);
+      setUndoState(u);
       signature.current = JSON.stringify([s, r]);
       loaded.current = true;
       setGraph(g);
@@ -300,6 +307,39 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [graph, selectRow, notify],
   );
 
+  const undoRedo = useCallback(
+    async (redo: boolean) => {
+      if (busyRef.current) return;
+      if (!(redo ? undoState.redo : undoState.undo)) {
+        notify("info", redo ? "다시 실행할 작업이 없습니다" : "실행 취소할 작업이 없습니다");
+        return;
+      }
+      setBusy(redo ? "다시 실행 중" : "실행 취소 중");
+      try {
+        notify("info", await (redo ? api.redo(repo) : api.undo(repo)));
+      } catch (e) {
+        notify("error", errorText(e));
+      } finally {
+        await refresh();
+        setBusy(null);
+      }
+    },
+    [repo, undoState, notify, refresh],
+  );
+
+  // Cmd+Z / Cmd+Shift+Z arrive from the app menu (see App) as window events.
+  useEffect(() => {
+    if (!active) return;
+    const onUndo = () => void undoRedo(false);
+    const onRedo = () => void undoRedo(true);
+    window.addEventListener("gitcrab:undo", onUndo);
+    window.addEventListener("gitcrab:redo", onRedo);
+    return () => {
+      window.removeEventListener("gitcrab:undo", onUndo);
+      window.removeEventListener("gitcrab:redo", onRedo);
+    };
+  }, [active, undoRedo]);
+
   const stageAll = useCallback(() => void runOp(() => api.stageAll(repo)), [repo, runOp]);
   const unstageAll = useCallback(() => void runOp(() => api.unstageAll(repo)), [repo, runOp]);
 
@@ -405,6 +445,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         stashCount={refs?.stashes.length ?? 0}
         leftOpen={leftOpen}
         onToggleLeft={toggleLeft}
+        undoLabel={undoState.undo}
+        redoLabel={undoState.redo}
+        onUndo={() => void undoRedo(false)}
+        onRedo={() => void undoRedo(true)}
         onPull={pull}
         onPush={() => void run({ type: "push" })}
         onBranch={() => void f.createBranch("HEAD", current ?? "HEAD")}

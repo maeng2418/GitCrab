@@ -21,6 +21,10 @@ interface Props {
   stashCount: number;
   leftOpen: boolean;
   onToggleLeft: () => void;
+  undoLabel: string | null;
+  redoLabel: string | null;
+  onUndo: () => void;
+  onRedo: () => void;
   onPull: (choice: PullChoice, makeDefault: boolean) => void;
   onPush: () => void;
   onBranch: () => void;
@@ -63,6 +67,23 @@ export function Toolbar(p: Props) {
         <span className={`crumb-value mono${p.branch ? "" : " warn"}`}>{p.branch ?? "HEAD 분리됨"}</span>
       </div>
       <span className="spacer" />
+      <ToolButton
+        icon="↶"
+        label="Undo"
+        title={p.undoLabel ? `실행 취소: ${p.undoLabel} (⌘Z)` : "실행 취소할 작업 없음"}
+        disabled={busy || !p.undoLabel}
+        showLabel={p.showLabels}
+        onClick={p.onUndo}
+      />
+      <ToolButton
+        icon="↷"
+        label="Redo"
+        title={p.redoLabel ? `다시 실행: ${p.redoLabel} (⌘⇧Z)` : "다시 실행할 작업 없음"}
+        disabled={busy || !p.redoLabel}
+        showLabel={p.showLabels}
+        onClick={p.onRedo}
+      />
+      <span className="tool-divider" />
       <div className="split-btn">
         <ToolButton
           icon="⤓"

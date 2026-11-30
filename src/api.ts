@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Action, CommitDetail, FileDiff, GitConfig, Graph, Outcome, Refs, Status, Visibility } from "./types";
+import type { Action, UndoState, CommitDetail, FileDiff, GitConfig, Graph, Outcome, Refs, Status, Visibility } from "./types";
 
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
@@ -7,6 +7,9 @@ export const api = {
   graph: (repo: string, limit?: number, visibility?: Visibility) => invoke<Graph>("get_graph", { repo, limit, visibility }),
   refs: (repo: string) => invoke<Refs>("get_refs", { repo }),
   action: (repo: string, action: Action) => invoke<Outcome>("run_action", { repo, action }),
+  undoState: (repo: string) => invoke<UndoState>("get_undo_state", { repo }),
+  undo: (repo: string) => invoke<string>("undo_last", { repo }),
+  redo: (repo: string) => invoke<string>("redo_last", { repo }),
   status: (repo: string) => invoke<Status>("get_status", { repo }),
   workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean) =>
     invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked }),

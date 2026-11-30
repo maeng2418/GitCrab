@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import { PrefsProvider, usePrefs } from "./prefs";
 import { ContextMenuProvider } from "./components/ContextMenu";
@@ -165,6 +166,18 @@ function Shell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [tabs, activeId, newTab, reopen, closeTabs, pickRepo, select, prefsOpen]);
+
+  // Edit > Undo/Redo (Cmd+Z / Cmd+Shift+Z): text undo while typing, git undo otherwise.
+  useEffect(() => {
+    const unlisten = listen<string>("menu", ({ payload }) => {
+      if (payload !== "undo" && payload !== "redo") return;
+      const el = document.activeElement;
+      const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
+      if (typing) document.execCommand(payload);
+      else if (!prefsOpen && !document.querySelector(".dialog-backdrop")) window.dispatchEvent(new Event(`gitcrab:${payload}`));
+    });
+    return () => void unlisten.then((f) => f());
+  }, [prefsOpen]);
 
   const openRepos = useMemo(() => new Set(tabs.map((t) => t.repo).filter((r): r is string => !!r)), [tabs]);
 
