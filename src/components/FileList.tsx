@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { splitPath } from "../format";
 import { buildFileTree, type DirNode } from "../fileTree";
+import { fileRows, MAX_FILE_ROWS } from "../fileRows";
 import { countDiffStats, type DiffStats as Stats } from "../diffStats";
 import { DiffStats } from "./DiffStats";
 import { usePrefs } from "../prefs";
@@ -20,14 +21,24 @@ interface FileListProps<T> {
   statusOf?: (t: T) => string;
   /** Show a "모두 펼치기 / 모두 접기" control above the tree. */
   expandAll?: boolean;
+  /** When this value changes, the row limit resets (e.g. a different commit). */
+  limitKey?: string;
 }
 
 /** A file list that follows the Path / Tree and sort preferences. */
-export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, statusOf, expandAll }: FileListProps<T>) {
+export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, statusOf, expandAll, limitKey }: FileListProps<T>) {
   const { prefs } = usePrefs();
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   /** Set by "expand / collapse all"; individual toggles flip relative to it. */
   const [all, setAll] = useState<boolean | null>(null);
+  /** Rows rendered so far; "show the rest" lifts it to Infinity. */
+  const [limit, setLimit] = useState(MAX_FILE_ROWS);
+  const [seenKey, setSeenKey] = useState(limitKey);
+  if (seenKey !== limitKey) {
+    // Reset during render so the stale limit never paints.
+    setSeenKey(limitKey);
+    setLimit(MAX_FILE_ROWS);
+  }
   const sort = prefs.fileSort;
   const mode = prefs.fileListMode;
 
@@ -55,7 +66,19 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, sta
   }, [tree]);
 
   if (files.length === 0) return <ul>{empty}</ul>;
-  if (!tree) return <ul>{sorted.map((f) => <Fragment key={pathOf(f)}>{renderFile(f, splitPath(pathOf(f)), 0)}</Fragment>)}</ul>;
+  const showRest = (total: number) =>
+    total > limit && (
+      <button className="link" onClick={() => setLimit(Infinity)}>
+        나머지 {(total - limit).toLocaleString()}개 표시
+      </button>
+    );
+  if (!tree)
+    return (
+      <>
+        <ul>{sorted.slice(0, limit).map((f) => <Fragment key={pathOf(f)}>{renderFile(f, splitPath(pathOf(f)), 0)}</Fragment>)}</ul>
+        {showRest(sorted.length)}
+      </>
+    );
 
   const isOpen = (path: string) => (all ?? defaultOpen?.(path) ?? true) !== toggled.has(path);
   const allOpen = dirPaths.every(isOpen);
@@ -67,26 +90,19 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, sta
       return next;
     });
 
-  const render = (node: DirNode<T>, depth: number): ReactNode => (
-    <>
-      {node.dirs.map((d) => {
-        const open = isOpen(d.path);
-        return (
-          <Fragment key={`d:${d.path}`}>
-            <li className="file-row folder-row" style={{ paddingLeft: 10 + depth * 14 }} onClick={() => flip(d.path)} title={d.path}>
-              <span className="folder-caret">{open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}</span>
-              <span className="file-name">{d.name}</span>
-              {folderStats.get(d.path) && <DiffStats stats={folderStats.get(d.path)!} className="folder-stats" />}
-            </li>
-            {open && render(d, depth + 1)}
-          </Fragment>
-        );
-      })}
-      {node.files.map((f) => (
-        <Fragment key={`f:${pathOf(f.item)}`}>{renderFile(f.item, { dir: "", name: f.name }, depth)}</Fragment>
-      ))}
-    </>
-  );
+  const rows = fileRows(tree, isOpen);
+  const renderRow = (row: (typeof rows)[number]): ReactNode => {
+    if (row.kind === "file") {
+      return <Fragment key={`f:${pathOf(row.item)}`}>{renderFile(row.item, { dir: "", name: row.name }, row.depth)}</Fragment>;
+    }
+    return (
+      <li key={`d:${row.path}`} className="file-row folder-row" style={{ paddingLeft: 10 + row.depth * 14 }} onClick={() => flip(row.path)} title={row.path}>
+        <span className="folder-caret">{row.open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}</span>
+        <span className="file-name">{row.name}</span>
+        {folderStats.get(row.path) && <DiffStats stats={folderStats.get(row.path)!} className="folder-stats" />}
+      </li>
+    );
+  };
   return (
     <>
       {expandAll && dirPaths.length > 0 && (
@@ -100,7 +116,8 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, sta
           {allOpen ? "모두 접기" : "모두 펼치기"}
         </button>
       )}
-      <ul>{render(tree, 0)}</ul>
+      <ul>{rows.slice(0, limit).map(renderRow)}</ul>
+      {showRest(rows.length)}
     </>
   );
 }

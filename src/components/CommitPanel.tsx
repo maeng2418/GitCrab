@@ -246,6 +246,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
           pathOf={pathOf}
           statusOf={statusOf}
           expandAll
+          limitKey={detail.sha}
           // With every file listed, only folders holding changes start open.
           defaultOpen={viewAll ? (dir) => changedDirs.has(dir) : undefined}
           renderFile={(f, { dir, name }, depth) => (
