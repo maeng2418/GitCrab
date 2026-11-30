@@ -1,6 +1,7 @@
 //! Repository-changing operations triggered from menus and the toolbar.
 
 use crate::git::{self, GitError, GitResult};
+use crate::rebase;
 use crate::status;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -35,6 +36,8 @@ pub enum Action {
     DeleteRemoteBranch { remote: String, branch: String },
     Merge { target: String },
     Rebase { onto: String },
+    /// Rewrites `base..HEAD` following `steps` (oldest first).
+    InteractiveRebase { base: String, steps: Vec<rebase::Step> },
     CherryPick { sha: String },
     Revert { sha: String },
     Reset { target: String, mode: ResetMode },
@@ -79,7 +82,11 @@ fn local_exists(repo: &Path, name: &str) -> bool {
 /// Runs a command that may stop on conflicts. If git leaves an operation in
 /// progress, that is reported as `conflicts` rather than as a failure.
 fn may_conflict(repo: &Path, args: &[&str], done: &str) -> GitResult<Outcome> {
-    match git::run(repo, args) {
+    conflict_aware(repo, git::run(repo, args).map(|_| ()), done)
+}
+
+fn conflict_aware(repo: &Path, result: GitResult<()>, done: &str) -> GitResult<Outcome> {
+    match result {
         Ok(_) => ok(done),
         Err(e) => {
             let dir = git::git_dir(repo)?;
@@ -135,6 +142,7 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
         }
         Merge { target } => may_conflict(repo, &["merge", "--no-edit", &target], &format!("{target} 머지")),
         Rebase { onto } => may_conflict(repo, &["rebase", &onto], &format!("{onto} 위로 리베이스")),
+        InteractiveRebase { base, steps } => conflict_aware(repo, rebase::run(repo, &base, &steps), "인터랙티브 리베이스 완료"),
         CherryPick { sha } => may_conflict(repo, &["cherry-pick", &sha], "체리픽 완료"),
         Revert { sha } => may_conflict(repo, &["revert", "--no-edit", &sha], "리버트 완료"),
         Reset { target, mode } => {

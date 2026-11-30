@@ -8,6 +8,7 @@ import { CommitPanel } from "./components/CommitPanel";
 import { DiffView } from "./components/DiffView";
 import { LeftPanel } from "./components/LeftPanel";
 import { Resizer } from "./components/Resizer";
+import { InteractiveRebase } from "./components/InteractiveRebase";
 import { DEFAULT_PREFS } from "./prefs";
 import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
@@ -33,6 +34,7 @@ const BUSY_LABEL: Partial<Record<Action["type"], string>> = {
   push: "Push 중",
   merge: "머지 중",
   rebase: "리베이스 중",
+  interactiveRebase: "리베이스 중",
   checkout: "체크아웃 중",
   checkoutRemote: "체크아웃 중",
   deleteRemoteBranch: "원격 브랜치 삭제 중",
@@ -78,6 +80,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
   const [filter, setFilter] = useState("");
   const [me, setMe] = useState<Identity | null>(null);
+  const [rebaseBase, setRebaseBase] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null });
   const filterRef = useRef<HTMLInputElement>(null);
   const signature = useRef("");
@@ -236,6 +239,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       isHidden: (r) => hidden.has(r),
       toggleSolo,
       toggleHidden,
+      interactiveRebase: setRebaseBase,
     }),
     [current, graph?.head, run, dialogs, notify, soloed, hidden, toggleSolo, toggleHidden],
   );
@@ -616,6 +620,17 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           )}
         </aside>
       </main>
+      {rebaseBase && (
+        <InteractiveRebase
+          repo={repo}
+          base={rebaseBase}
+          onCancel={() => setRebaseBase(null)}
+          onStart={(steps) => {
+            setRebaseBase(null);
+            void run({ type: "interactiveRebase", base: rebaseBase, steps });
+          }}
+        />
+      )}
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`} role={t.kind === "error" ? "alert" : "status"}>

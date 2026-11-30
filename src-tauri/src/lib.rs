@@ -4,6 +4,7 @@ mod diff;
 mod external;
 mod git;
 mod graph;
+mod rebase;
 mod refs;
 mod status;
 mod undo;
@@ -71,6 +72,11 @@ fn commit_recorded(repo: &std::path::Path, message: &str, options: status::Commi
     status::commit_with(repo, message, options)?;
     undo::after_commit(repo, before, message.lines().next().unwrap_or_default());
     Ok(())
+}
+
+#[tauri::command]
+async fn get_rebase_plan(repo: String, base: String) -> Result<rebase::RebasePlan, String> {
+    blocking(move || rebase::plan(&PathBuf::from(repo), &base)).await
 }
 
 #[tauri::command]
@@ -237,6 +243,7 @@ pub fn run() {
             get_refs,
             run_action,
             get_undo_state,
+            get_rebase_plan,
             undo_last,
             redo_last,
             get_status,
@@ -366,6 +373,52 @@ mod integration {
         let err = undo::undo(p).unwrap_err();
         assert!(err.0.contains("다른 곳에서 바뀌어"), "{err}");
         assert_eq!(undo::state(p).undo.as_deref(), Some("main 체크아웃"));
+    }
+
+    #[test]
+    fn interactive_rebase_rewords_squashes_drops_and_reorders() {
+        use actions::Action;
+        use rebase::{Step, StepKind};
+        let dir = init();
+        let p = dir.path();
+        for (name, msg) in [("base", "base"), ("a", "add a"), ("b", "add b"), ("c", "add c"), ("d", "add d")] {
+            fs::write(p.join(format!("{name}.txt")), name).unwrap();
+            status::stage_all(p).unwrap();
+            status::commit(p, msg).unwrap();
+        }
+        let base = git::run(p, &["rev-parse", "HEAD~4"]).unwrap().trim().to_string();
+        let plan = rebase::plan(p, &base).unwrap();
+        let sha: Vec<String> = plan.commits.iter().map(|c| c.sha.clone()).collect();
+        assert_eq!(plan.commits.iter().map(|c| c.message.as_str()).collect::<Vec<_>>(), ["add a", "add b", "add c", "add d"]);
+
+        let step = |kind, i: usize, message: Option<&str>| Step { kind, sha: sha[i].clone(), message: message.map(String::from) };
+        let before = git::head_sha(p).unwrap();
+        let out = run_recorded(
+            p,
+            Action::InteractiveRebase {
+                base: base.clone(),
+                steps: vec![
+                    step(StepKind::Pick, 3, None),                        // d moved first
+                    step(StepKind::Reword, 0, Some("a and b together")), // a + b squashed, new message
+                    step(StepKind::Fixup, 1, None),
+                    step(StepKind::Drop, 2, None), // c dropped
+                ],
+            },
+        )
+        .unwrap();
+        assert!(!out.conflicts, "{}", out.message);
+        let log = git::run(p, &["log", "--format=%s", &format!("{base}..HEAD")]).unwrap();
+        assert_eq!(log.lines().collect::<Vec<_>>(), ["a and b together", "add d"]);
+        assert!(!p.join("c.txt").exists());
+        assert!(p.join("b.txt").exists());
+
+        // Undo brings back the original history.
+        undo::undo(p).unwrap();
+        assert_eq!(git::head_sha(p).unwrap(), before);
+
+        // A stale list (commit not in range) is rejected.
+        let err = rebase::run(p, &base, &[step(StepKind::Pick, 0, None)]).unwrap_err();
+        assert!(err.0.contains("맞지 않습니다"));
     }
 
     #[test]

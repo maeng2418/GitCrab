@@ -1450,3 +1450,66 @@ body.resizing {
   padding-top: 0;
   margin-left: auto;
 }
+
+/* ---------- Interactive rebase ---------- */
+.rebase-dialog {
+  width: min(760px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+.rebase-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.rebase-row {
+  display: grid;
+  grid-template-columns: 16px 96px 60px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.rebase-row:last-child {
+  border-bottom: none;
+}
+.rebase-row.dragging {
+  opacity: 0.5;
+}
+.rebase-row select {
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.rebase-row textarea {
+  font-size: 12px;
+  resize: vertical;
+}
+.rebase-row.k-drop .rebase-subject {
+  text-decoration: line-through;
+  color: var(--dim);
+}
+.rebase-row.k-squash,
+.rebase-row.k-fixup {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.rebase-row.k-reword {
+  box-shadow: inset 3px 0 0 var(--accent-2);
+}
+.rebase-subject {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drag-handle {
+  cursor: grab;
+  color: var(--dim);
+  font-size: 11px;
+}
+.rebase-move {
+  display: inline-flex;
+}

@@ -226,6 +226,7 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
         }
         Action::Merge { target } => moved_head(format!("{target} 머지"), &before, &after, "--keep"),
         Action::Rebase { onto } => moved_head(format!("{onto} 위로 리베이스"), &before, &after, "--keep"),
+        Action::InteractiveRebase { .. } => moved_head("인터랙티브 리베이스".into(), &before, &after, "--keep"),
         Action::CherryPick { sha } => moved_head(format!("체리픽 {}", short(Some(sha))), &before, &after, "--keep"),
         Action::Revert { sha } => moved_head(format!("리버트 {}", short(Some(sha))), &before, &after, "--keep"),
         Action::Pull { .. } => moved_head("Pull".into(), &before, &after, "--keep"),

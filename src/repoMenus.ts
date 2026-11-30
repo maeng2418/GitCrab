@@ -26,6 +26,8 @@ export interface MenuContext {
   isHidden: (fullName: string) => boolean;
   toggleSolo: (fullName: string) => void;
   toggleHidden: (fullName: string) => void;
+  /** Opens the interactive rebase editor for commits after `base`. */
+  interactiveRebase: (base: string) => void;
 }
 
 const short = (sha: string) => sha.slice(0, 7);
@@ -170,6 +172,9 @@ export function commitMenu(ctx: MenuContext, row: GraphRow, onStageAll: () => vo
     { label: "여기서 브랜치 만들기", hint: "⌘B", onClick: () => void f.createBranch(row.sha, label) },
     ...(row.sha !== ctx.head ? [{ label: "커밋 체리픽", onClick: () => void ctx.run({ type: "cherryPick", sha: row.sha }) }] : []),
     ...(ctx.current ? [{ label: `${ctx.current} 브랜치를 이 커밋으로 리셋`, submenu: resetSubmenu(ctx, row.sha, short(row.sha)) }] : []),
+    ...(ctx.current && row.sha !== ctx.head
+      ? [{ label: `${ctx.current} 브랜치를 여기서부터 인터랙티브 리베이스`, onClick: () => ctx.interactiveRebase(row.sha) }]
+      : []),
     { label: "커밋 되돌리기 (revert)", onClick: () => void ctx.run({ type: "revert", sha: row.sha }) },
     "separator",
     ...locals.filter((b) => !b.isHead).map((b) => ({ label: `${b.name} 삭제`, danger: true, onClick: () => void f.deleteBranch(b.name) })),

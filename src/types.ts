@@ -140,6 +140,7 @@ export type Action =
   | { type: "deleteRemoteBranch"; remote: string; branch: string }
   | { type: "merge"; target: string }
   | { type: "rebase"; onto: string }
+  | { type: "interactiveRebase"; base: string; steps: RebaseStep[] }
   | { type: "cherryPick"; sha: string }
   | { type: "revert"; sha: string }
   | { type: "reset"; target: string; mode: ResetMode }
@@ -169,4 +170,18 @@ export interface GitConfig {
 export interface UndoState {
   undo: string | null;
   redo: string | null;
+}
+
+export type RebaseStepKind = "pick" | "reword" | "squash" | "fixup" | "drop";
+
+export interface RebaseStep {
+  kind: RebaseStepKind;
+  sha: string;
+  message: string | null;
+}
+
+export interface RebasePlan {
+  commits: { sha: string; author: string; message: string }[];
+  hasMerges: boolean;
+  branch: string | null;
 }

@@ -23,7 +23,7 @@ pub fn set_settings(s: RuntimeSettings) {
     *SETTINGS.write().unwrap() = Some(s);
 }
 
-fn shell_quote(s: &str) -> String {
+pub fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
@@ -72,7 +72,17 @@ fn base_command(repo: &Path) -> Command {
 
 /// Runs git and returns stdout as bytes. Non-zero exit becomes an error carrying stderr.
 pub fn run_bytes(repo: &Path, args: &[&str], stdin: Option<&[u8]>) -> GitResult<Vec<u8>> {
+    run_bytes_env(repo, args, stdin, &[])
+}
+
+/// [`run`] with extra environment variables (e.g. a scripted sequence editor).
+pub fn run_env(repo: &Path, args: &[&str], envs: &[(&str, &str)]) -> GitResult<String> {
+    run_bytes_env(repo, args, None, envs).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+fn run_bytes_env(repo: &Path, args: &[&str], stdin: Option<&[u8]>, envs: &[(&str, &str)]) -> GitResult<Vec<u8>> {
     let mut cmd = base_command(repo);
+    cmd.envs(envs.iter().copied());
     cmd.args(args)
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
