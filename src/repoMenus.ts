@@ -46,7 +46,7 @@ export function flows(ctx: MenuContext) {
       if (name) await run({ type: "createBranch", name, start, checkout: true });
     },
     async renameBranch(old: string) {
-      const name = await dialogs.prompt({ title: `${old} 이름 바꾸기`, initial: old, confirmLabel: "이름 바꾸기" });
+      const name = (await dialogs.prompt({ title: "브랜치 이름 바꾸기", label: `현재 이름: ${old}`, initial: old, confirmLabel: "이름 바꾸기" }))?.trim();
       if (name && name !== old) await run({ type: "renameBranch", old, new: name });
     },
     async deleteBranch(name: string) {
@@ -170,6 +170,7 @@ export function commitMenu(ctx: MenuContext, row: GraphRow, onStageAll: () => vo
     "separator",
     { label: "이 커밋 체크아웃 (detached)", onClick: () => void ctx.run({ type: "checkout", target: row.sha }) },
     { label: "여기서 브랜치 만들기", hint: "⌘B", onClick: () => void f.createBranch(row.sha, label) },
+    ...locals.map((b) => ({ label: `${b.name} 이름 바꾸기`, onClick: () => void f.renameBranch(b.name) })),
     ...(row.sha !== ctx.head ? [{ label: "커밋 체리픽", onClick: () => void ctx.run({ type: "cherryPick", sha: row.sha }) }] : []),
     ...(ctx.current ? [{ label: `${ctx.current} 브랜치를 이 커밋으로 리셋`, submenu: resetSubmenu(ctx, row.sha, short(row.sha)) }] : []),
     ...(ctx.current && row.sha !== ctx.head

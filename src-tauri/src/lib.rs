@@ -767,6 +767,26 @@ mod integration {
     }
 
     #[test]
+    fn rename_branch_keeps_head_and_can_be_undone() {
+        use actions::Action::*;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "a", "a");
+        let names = |p: &std::path::Path| refs::load(p).unwrap().locals.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
+        // Renaming the checked-out branch keeps it checked out.
+        run_recorded(p, RenameBranch { old: "main".into(), new: "trunk".into() }).unwrap();
+        assert_eq!(names(p), ["trunk"]);
+        assert_eq!(git::current_branch(p).as_deref(), Some("trunk"));
+        undo::undo(p).unwrap();
+        assert_eq!(names(p), ["main"]);
+        // An existing or malformed name is refused and nothing changes.
+        act(p, CreateBranch { name: "topic".into(), start: "HEAD".into(), checkout: false });
+        assert!(actions::execute(p, RenameBranch { old: "main".into(), new: "topic".into() }).is_err());
+        assert!(actions::execute(p, RenameBranch { old: "main".into(), new: "bad name..".into() }).is_err());
+        assert_eq!(names(p), ["main", "topic"]);
+    }
+
+    #[test]
     fn solo_and_hide_change_walked_commits() {
         use actions::Action::*;
         let dir = init();
