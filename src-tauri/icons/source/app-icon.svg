@@ -1,65 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- GitCrab app icon: brushed-silver geometric crab on a black tile; a git graph grows out of the shell. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024">
+  <!-- GitCrab app icon: a silver crab on a black tile whose shell seam grows into a git branch trident. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#303033"/>
-      <stop offset="0.5" stop-color="#19191b"/>
+      <stop offset="0" stop-color="#2c2c2f"/>
+      <stop offset="0.5" stop-color="#18181a"/>
       <stop offset="1" stop-color="#0c0c0d"/>
     </linearGradient>
-    <linearGradient id="silver" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="#fafafa"/>
-      <stop offset="0.35" stop-color="#b9babd"/>
-      <stop offset="0.55" stop-color="#ececee"/>
-      <stop offset="0.8" stop-color="#a4a5a9"/>
-      <stop offset="1" stop-color="#d9dadc"/>
+    <linearGradient id="silver" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#fbfbfb"/>
+      <stop offset="0.35" stop-color="#b4b5b9"/>
+      <stop offset="0.55" stop-color="#eeeef0"/>
+      <stop offset="0.8" stop-color="#a6a7ab"/>
+      <stop offset="1" stop-color="#dcdddf"/>
     </linearGradient>
+    <!-- Left half of the crab; mirrored for the right. -->
+    <g id="half">
+      <!-- claw: crescent, inner blade, wrist -->
+      <path d="M262 512A150 150 0 0 1 362 250Q250 372 330 486Z"/>
+      <path d="M342 480Q418 418 396 306Q352 392 342 480Z"/>
+      <path d="M276 528L334 500L392 536L352 574Z"/>
+      <!-- legs: out, then a pointed tip down -->
+      <path d="M352 606L296 614L256 668L254 730L292 676L316 652L366 640Z"/>
+      <path d="M400 676L346 712L330 752L372 812L370 748L428 706Z"/>
+    </g>
     <mask id="glyph" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
-      <!-- silver parts -->
       <g fill="#fff">
-        <path d="M352 590C352 505 440 472 512 472C584 472 672 505 672 590C672 652 610 692 512 692C414 692 352 652 352 590Z"/>
-        <!-- claws: crescent + thumb, arm segment -->
-        <path d="M265 505A135 135 0 0 1 357 262Q255 370 325 480Z"/>
-        <path d="M759 505A135 135 0 0 0 667 262Q769 370 699 480Z"/>
-        <path d="M335 478Q405 425 393 318Q360 395 335 478Z"/>
-        <path d="M689 478Q619 425 631 318Q664 395 689 478Z"/>
-        <path d="M285 515L325 492L385 540L355 572Z"/>
-        <path d="M739 515L699 492L639 540L669 572Z"/>
-        <!-- segmented, tapering legs -->
-        <path d="M377.6 571.1L291.3 538.6L281.6 562.7L366.4 598.9ZM266.0 543.4L222.5 587.2L237.6 603.2L283.8 562.3ZM212.6 604.1L201.6 679.2L208.4 680.8L234.0 609.5ZM657.6 598.9L742.4 562.7L732.7 538.6L646.4 571.1ZM740.2 562.3L786.4 603.2L801.5 587.2L758.0 543.4ZM790.0 609.5L815.6 680.8L822.4 679.2L811.4 604.1ZM365.6 610.2L279.8 626.1L284.0 651.7L370.4 639.8ZM260.2 640.5L231.2 703.9L251.0 713.6L283.6 652.0ZM227.7 723.0L241.5 790.3L248.5 789.7L249.6 720.9ZM653.6 639.8L740.0 651.7L744.2 626.1L658.4 610.2ZM740.4 652.0L773.0 713.6L792.8 703.9L763.8 640.5ZM774.4 720.9L775.5 789.7L782.5 790.3L796.3 723.0ZM385.4 653.5L332.1 700.5L348.7 720.5L404.6 676.5ZM321.6 721.1L319.5 782.3L341.4 783.7L347.5 722.8ZM321.8 800.1L346.7 851.1L353.3 848.9L342.6 793.2ZM619.4 676.5L675.3 720.5L691.9 700.5L638.6 653.5ZM676.5 722.8L682.6 783.7L704.5 782.3L702.4 721.1ZM681.4 793.2L670.7 848.9L677.3 851.1L702.2 800.1Z"/>
-        <circle cx="440" cy="450" r="15"/>
-        <circle cx="584" cy="450" r="15"/>
+        <use xlink:href="#half"/>
+        <use xlink:href="#half" transform="translate(1024 0) scale(-1 1)"/>
+        <!-- shell: domed top, faceted underside -->
+        <path d="M326 588C350 512 432 482 512 482C592 482 674 512 698 588L596 708H428Z"/>
+        <!-- branch nodes -->
+        <circle cx="512" cy="222" r="27"/>
+        <circle cx="450" cy="296" r="25"/>
+        <circle cx="574" cy="296" r="25"/>
       </g>
-      <g fill="none" stroke="#fff">
-        <path stroke-width="14" stroke-linecap="round" d="M458 492L440 450M566 492L584 450"/>
-        <!-- git graph above the shell -->
-        <path stroke-width="12" stroke-linecap="round" d="M512 472V210M512 452C512 410 455 420 455 370V290M512 452C512 410 569 420 569 370V290"/>
-      </g>
-      <g fill="#fff">
-        <circle cx="512" cy="210" r="24"/>
-        <circle cx="512" cy="330" r="24"/>
-        <circle cx="455" cy="370" r="24"/>
-        <circle cx="455" cy="290" r="24"/>
-        <circle cx="569" cy="370" r="24"/>
-        <circle cx="569" cy="290" r="24"/>
-      </g>
-      <!-- dark parts: node holes, and the graph engraved into the shell -->
-      <g fill="#000">
-        <circle cx="512" cy="210" r="12"/>
-        <circle cx="512" cy="330" r="12"/>
-        <circle cx="455" cy="370" r="12"/>
-        <circle cx="455" cy="290" r="12"/>
-        <circle cx="569" cy="370" r="12"/>
-        <circle cx="569" cy="290" r="12"/>
-        <circle cx="512" cy="512" r="25"/>
-        <circle cx="512" cy="640" r="25"/>
-        <circle cx="580" cy="545" r="25"/>
-      </g>
-      <path fill="none" stroke="#000" stroke-width="12" stroke-linecap="round" d="M512 472V640M512 640L580 545"/>
-      <g fill="#fff">
-        <circle cx="512" cy="512" r="12"/>
-        <circle cx="512" cy="640" r="12"/>
-        <circle cx="580" cy="545" r="12"/>
-      </g>
+      <!-- git branch trident above the shell -->
+      <path fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"
+        d="M512 484V240M512 426L450 366V310M512 426L574 366V310"/>
+      <!-- the trunk continues as an engraved seam in the shell -->
+      <path fill="none" stroke="#000" stroke-width="13" stroke-linecap="round" d="M512 478V668"/>
     </mask>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
