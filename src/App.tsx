@@ -51,6 +51,11 @@ function Shell() {
   const [error, setError] = useState<string | null>(null);
   const { tabs, activeId } = state;
   const active = tabs.find((t) => t.id === activeId) ?? tabs[0];
+  // Tabs that have been shown at least once; only these mount their RepoView.
+  const [visited, setVisited] = useState<Set<string>>(() => new Set([active.id]));
+  useEffect(() => {
+    setVisited((v) => (v.has(active.id) ? v : new Set(v).add(active.id)));
+  }, [active.id]);
 
   useEffect(() => {
     if (prefs.rememberTabs) localStorage.setItem(TABS_KEY, JSON.stringify(state));
@@ -240,14 +245,17 @@ function Shell() {
           // Repo tabs stay mounted so switching keeps selection, scroll and diff state.
           <div key={t.id} className="tab-page" hidden={t.id !== active.id}>
             {t.repo ? (
-              <RepoView
-                repo={t.repo}
-                active={t.id === active.id && !prefsOpen}
-                onUnavailable={(err) => {
-                  setError(`${t.repo}을(를) 열 수 없습니다.\n${err}`);
-                  setState((s) => ({ ...s, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, repo: null } : x)) }));
-                }}
-              />
+              // Mount lazily: a repo tab loads on first show, then stays mounted.
+              t.id === active.id || visited.has(t.id) ? (
+                <RepoView
+                  repo={t.repo}
+                  active={t.id === active.id && !prefsOpen}
+                  onUnavailable={(err) => {
+                    setError(`${t.repo}을(를) 열 수 없습니다.\n${err}`);
+                    setState((s) => ({ ...s, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, repo: null } : x)) }));
+                  }}
+                />
+              ) : null
             ) : (
               <NewTab recent={recent} openRepos={openRepos} onPick={() => void pickRepo()} onOpen={(r) => void openRepo(r, t.id)} />
             )}
