@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
+import { countRender } from "../renderCount";
 import { api } from "../api";
 import { DEFAULT_PREFS, usePrefs } from "../prefs";
 import type { CommitDetail, FileChange, RebasePlan, RebaseStep } from "../types";
@@ -39,7 +40,8 @@ interface Reword {
 }
 
 /** Unchanged files from "View all files" have an empty status. */
-export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectCommit, wipCount, onViewChanges, busy, head, onReword }: Props) {
+export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectCommit, wipCount, onViewChanges, busy, head, onReword }: Props) {
+  countRender("CommitPanel");
   const { prefs, update } = usePrefs();
   const viewAll = prefs.viewAllFiles;
   const [tree, setTree] = useState<{ sha: string; paths: string[] } | null>(null);
@@ -264,4 +266,4 @@ export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectComm
       </section>
     </div>
   );
-}
+});

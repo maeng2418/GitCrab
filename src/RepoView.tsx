@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { planRefresh, wipFlipped } from "./refreshPlan";
-import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, Operation, Refs, Status, Visibility, Fingerprint } from "./types";
+import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, Refs, RemoteBranch, Stash, Status, Tag, Visibility, Fingerprint } from "./types";
+import { useEvent } from "./useEvent";
 import { GraphView } from "./components/GraphView";
 import { StagingPanel, templateDraft, type CommitDraft } from "./components/StagingPanel";
 import { CommitPanel } from "./components/CommitPanel";
@@ -19,6 +20,8 @@ import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMen
 
 const WIP = "WIP";
 const POLL_MS = 4000;
+// Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
+const EMPTY_ROWS: GraphRow[] = [];
 
 const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
@@ -481,10 +484,78 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [active, graph, selected, diffTarget, stageAll, unstageAll, selectRow, f, current, run, prefs.autoPrune, toggleLeft, leftOpen]);
 
-  const rowMenu = (e: React.MouseEvent, row: GraphRow) => {
+  // Stable callbacks for the memoized panels: identity never changes, the latest closure is always called.
+  const rowMenu = useEvent((e: React.MouseEvent, row: GraphRow) => {
     selectRow(row.sha);
     openMenu(e, commitMenu(menuCtx, row, stageAll, unstageAll));
-  };
+  });
+  const onSelectSha = useEvent((sha: string) => jumpTo(sha));
+  const onCheckoutLocal = useEvent((b: LocalBranch) => void run({ type: "checkout", target: b.name }));
+  const onCheckoutRemote = useEvent((r: RemoteBranch) => void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch }));
+  const onLocalMenu = useEvent((e: React.MouseEvent, b: LocalBranch) => openMenu(e, localBranchMenu(menuCtx, b)));
+  const onRemoteMenu = useEvent((e: React.MouseEvent, r: RemoteBranch) => openMenu(e, remoteBranchMenu(menuCtx, r)));
+  const onTagMenu = useEvent((e: React.MouseEvent, t: Tag) => openMenu(e, tagMenu(menuCtx, t)));
+  const onStashMenu = useEvent((e: React.MouseEvent, s: Stash) => openMenu(e, stashMenu(menuCtx, s)));
+  const onToggleSolo = useEvent((full: string) => toggleSolo(full));
+  const onToggleHidden = useEvent((full: string) => toggleHidden(full));
+  const onRefDoubleClick = useEvent((ref: RefLabel) => {
+    if (ref.kind === "local" && !ref.isHead) void run({ type: "checkout", target: ref.name });
+    else if (ref.kind === "remote") {
+      const r = refs?.remotes.find((x) => x.name === ref.name);
+      if (r) void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch });
+    }
+  });
+  const onLoadMore = useEvent(() => loadMore());
+  const onWipSummary = useEvent((summary: string) => setDraft((d) => ({ ...d, summary })));
+  const onCloseDiff = useEvent(() => setDiffTarget(null));
+  const onExternal = useEvent(() => {
+    if (!diffTarget) return;
+    api
+      .openDiffTool(
+        repo,
+        prefs.diffTool,
+        diffTarget.kind === "working"
+          ? { kind: "working", path: diffTarget.file.path, staged: diffTarget.staged }
+          : { kind: "commit", sha: diffTarget.sha, path: diffTarget.file.path },
+      )
+      .catch((e) => notify("error", errorText(e)));
+  });
+  const onHunk = useEvent((i: number) => {
+    if (diffTarget?.kind !== "working") return;
+    void runOp(() => api.applyHunk(repo, diffTarget.file.path, i, diffTarget.staged), undefined, "status");
+  });
+  const onFile = useEvent(() => {
+    if (diffTarget?.kind !== "working") return;
+    void runOp(() => (diffTarget.staged ? api.unstage(repo, [diffTarget.file.path]) : api.stage(repo, [diffTarget.file.path])), undefined, "status");
+  });
+  const onOpenWorkingFile = useEvent((file: FileChange, staged: boolean) => setDiffTarget({ kind: "working", file, staged }));
+  const onStage = useEvent((paths: string[]) => void runOp(() => api.stage(repo, paths), undefined, "status"));
+  const onUnstage = useEvent((paths: string[]) => void runOp(() => api.unstage(repo, paths), undefined, "status"));
+  const onStageAll = useEvent(() => stageAll());
+  const onUnstageAll = useEvent(() => unstageAll());
+  const onCommit = useEvent((message: string, stageAllFirst: boolean) => commit(message, stageAllFirst));
+  const onMergeTool = useEvent((path: string) => {
+    notify("info", "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.");
+    api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
+  });
+  const onOpenCommitFile = useEvent((file: FileChange) => {
+    if (selected) setDiffTarget({ kind: "commit", sha: selected, file });
+  });
+  const onViewChanges = useEvent(() => selectRow(WIP));
+  const onReword = useEvent((base: string, steps: RebaseStep[]) => void run({ type: "interactiveRebase", base, steps }));
+
+  // Derived props with stable identity while their data is unchanged.
+  const rows = graph?.rows ?? EMPTY_ROWS;
+  const shownCommits = useMemo(() => rows.filter((r) => !r.isWip).length, [rows]);
+  const stagingActivePath = useMemo(
+    () => (diffTarget?.kind === "working" ? { path: diffTarget.file.path, staged: diffTarget.staged } : null),
+    [diffTarget],
+  );
+  const wipCount = useMemo(
+    () => (status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0),
+    [status],
+  );
+  const commitActivePath = diffTarget?.kind === "commit" ? diffTarget.file.path : null;
 
   const op = status?.operation ?? null;
   const repoName = repo.split("/").pop() ?? repo;
@@ -555,20 +626,20 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           <LeftPanel
             ref={filterRef}
             refs={refs}
-            shownCommits={graph?.rows.filter((r) => !r.isWip).length ?? 0}
+            shownCommits={shownCommits}
             filter={filter}
             onFilter={setFilter}
             soloed={soloed}
             hidden={hidden}
-            onToggleSolo={toggleSolo}
-            onToggleHidden={toggleHidden}
-            onSelectSha={jumpTo}
-            onCheckoutLocal={(b) => void run({ type: "checkout", target: b.name })}
-            onCheckoutRemote={(r) => void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch })}
-            onLocalMenu={(e, b) => openMenu(e, localBranchMenu(menuCtx, b))}
-            onRemoteMenu={(e, r) => openMenu(e, remoteBranchMenu(menuCtx, r))}
-            onTagMenu={(e, t) => openMenu(e, tagMenu(menuCtx, t))}
-            onStashMenu={(e, s) => openMenu(e, stashMenu(menuCtx, s))}
+            onToggleSolo={onToggleSolo}
+            onToggleHidden={onToggleHidden}
+            onSelectSha={onSelectSha}
+            onCheckoutLocal={onCheckoutLocal}
+            onCheckoutRemote={onCheckoutRemote}
+            onLocalMenu={onLocalMenu}
+            onRemoteMenu={onRemoteMenu}
+            onTagMenu={onTagMenu}
+            onStashMenu={onStashMenu}
             onHoverSha={setHoverSha}
           />
         )}
@@ -600,57 +671,28 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               diff={diff}
               loading={diffLoading}
               busy={!!busy}
-              onClose={() => setDiffTarget(null)}
-              onExternal={() =>
-                api
-                  .openDiffTool(
-                    repo,
-                    prefs.diffTool,
-                    diffTarget.kind === "working"
-                      ? { kind: "working", path: diffTarget.file.path, staged: diffTarget.staged }
-                      : { kind: "commit", sha: diffTarget.sha, path: diffTarget.file.path },
-                  )
-                  .catch((e) => notify("error", errorText(e)))
-              }
-              onHunk={
-                diffTarget.kind === "working"
-                  ? (i) => void runOp(() => api.applyHunk(repo, diffTarget.file.path, i, diffTarget.staged), undefined, "status")
-                  : undefined
-              }
-              onFile={
-                diffTarget.kind === "working"
-                  ? () =>
-                      void runOp(
-                        () => (diffTarget.staged ? api.unstage(repo, [diffTarget.file.path]) : api.stage(repo, [diffTarget.file.path])),
-                        undefined,
-                        "status",
-                      )
-                  : undefined
-              }
+              onClose={onCloseDiff}
+              onExternal={onExternal}
+              onHunk={diffTarget.kind === "working" ? onHunk : undefined}
+              onFile={diffTarget.kind === "working" ? onFile : undefined}
             />
           ) : (
             <GraphView
-              rows={graph?.rows ?? []}
+              rows={rows}
               columns={graph?.columns ?? 1}
               head={graph?.head ?? null}
               status={status}
               selected={selected}
               onSelect={selectRow}
               onRowContextMenu={rowMenu}
-              onRefDoubleClick={(ref) => {
-                if (ref.kind === "local" && !ref.isHead) void run({ type: "checkout", target: ref.name });
-                else if (ref.kind === "remote") {
-                  const r = refs?.remotes.find((x) => x.name === ref.name);
-                  if (r) void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch });
-                }
-              }}
+              onRefDoubleClick={onRefDoubleClick}
               truncated={graph?.truncated ?? false}
               loadingMore={loadingMore}
-              onLoadMore={loadMore}
+              onLoadMore={onLoadMore}
               me={me}
               linked={hoverSha}
               wipSummary={draft.summary}
-              onWipSummary={(summary) => setDraft((d) => ({ ...d, summary }))}
+              onWipSummary={onWipSummary}
             />
           )}
         </div>
@@ -670,32 +712,29 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               status={status}
               branch={current}
               busy={!!busy}
-              activePath={diffTarget?.kind === "working" ? { path: diffTarget.file.path, staged: diffTarget.staged } : null}
-              onOpenFile={(file: FileChange, staged) => setDiffTarget({ kind: "working", file, staged })}
-              onStage={(paths) => void runOp(() => api.stage(repo, paths), undefined, "status")}
-              onUnstage={(paths) => void runOp(() => api.unstage(repo, paths), undefined, "status")}
-              onStageAll={stageAll}
-              onUnstageAll={unstageAll}
-              onCommit={commit}
+              activePath={stagingActivePath}
+              onOpenFile={onOpenWorkingFile}
+              onStage={onStage}
+              onUnstage={onUnstage}
+              onStageAll={onStageAll}
+              onUnstageAll={onUnstageAll}
+              onCommit={onCommit}
               draft={draft}
               onDraft={setDraft}
-              onMergeTool={(path) => {
-                notify("info", "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.");
-                api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
-              }}
+              onMergeTool={onMergeTool}
             />
           ) : selected && selected !== WIP ? (
             <CommitPanel
               repo={repo}
               detail={detail}
-              activePath={diffTarget?.kind === "commit" ? diffTarget.file.path : null}
-              onOpenFile={(file) => setDiffTarget({ kind: "commit", sha: selected, file })}
-              onSelectCommit={jumpTo}
-              wipCount={status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0}
-              onViewChanges={() => selectRow(WIP)}
+              activePath={commitActivePath}
+              onOpenFile={onOpenCommitFile}
+              onSelectCommit={onSelectSha}
+              wipCount={wipCount}
+              onViewChanges={onViewChanges}
               busy={!!busy}
               head={graph?.head ?? null}
-              onReword={(base, steps) => void run({ type: "interactiveRebase", base, steps })}
+              onReword={onReword}
             />
           ) : (
             <div className="panel">

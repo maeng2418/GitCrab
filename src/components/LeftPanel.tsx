@@ -1,5 +1,6 @@
-import { Fragment, forwardRef, useMemo, useState, type ReactNode } from "react";
+import { Fragment, forwardRef, memo, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, EyeIcon, EyeOffIcon, HeadIcon, LocalIcon, SoloIcon, RemoteIcon, StashIcon, TagIcon } from "./icons";
+import { countRender } from "../renderCount";
 import type { LocalBranch, Refs, RemoteBranch, Stash, Tag } from "../types";
 
 interface TreeNode<T> {
@@ -96,7 +97,8 @@ interface Props {
   onHoverSha: (sha: string | null) => void;
 }
 
-export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(props, filterRef) {
+export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftPanel(props, filterRef) {
+  countRender("LeftPanel");
   const { refs, filter, soloed, hidden } = props;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["tags"]));
   const toggle = (key: string) =>
@@ -303,5 +305,5 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
       </div>
     </nav>
   );
-});
+}));
 

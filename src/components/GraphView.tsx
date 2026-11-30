@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { countRender } from "../renderCount";
 import type { GraphRow, RefLabel, Segment, Status } from "../types";
 import { fullDate, relativeTime } from "../format";
 import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
@@ -154,7 +155,8 @@ const ROW_PAD = 8;
 const DROP_ORDER: Sized[] = ["sha", "date", "author", "refs", "graph"];
 const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 600], author: [40, 400], date: [50, 260], sha: [40, 200] };
 
-export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, loadingMore, onLoadMore, me, linked, wipSummary, onWipSummary }: Props) {
+export const GraphView = memo(function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, loadingMore, onLoadMore, me, linked, wipSummary, onWipSummary }: Props) {
+  countRender("GraphView");
   const { prefs, update } = usePrefs();
   const openMenu = useContextMenu();
   const cols = prefs.columns;
@@ -384,4 +386,4 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
       </div>
     </div>
   );
-}
+});

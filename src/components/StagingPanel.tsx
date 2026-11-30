@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
+import { countRender } from "../renderCount";
 import { usePrefs } from "../prefs";
 import type { FileChange, Status } from "../types";
 import { FileList, FileListToolbar } from "./FileList";
@@ -94,7 +95,8 @@ export function templateDraft(prefs: { useCommitTemplate: boolean; commitTemplat
   return { summary: summary ?? "", description: rest.join("\n").trim() };
 }
 
-export function StagingPanel(props: Props) {
+export const StagingPanel = memo(function StagingPanel(props: Props) {
+  countRender("StagingPanel");
   const { status, branch, busy, activePath } = props;
   const { prefs } = usePrefs();
   const { summary: tplSummary, description: tplDescription } = templateDraft(prefs);
@@ -259,4 +261,4 @@ export function StagingPanel(props: Props) {
       </section>
     </div>
   );
-}
+});

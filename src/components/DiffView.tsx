@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { memo, useState } from "react";
+import { countRender } from "../renderCount";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
 import { toSplitRows } from "../diffSplit";
 import { usePrefs } from "../prefs";
@@ -89,7 +90,8 @@ interface Props {
   onExternal?: () => void;
 }
 
-export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile, onExternal }: Props) {
+export const DiffView = memo(function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile, onExternal }: Props) {
+  countRender("DiffView");
   const { file } = target;
   const isWorking = target.kind === "working";
   const staged = isWorking && target.staged;
@@ -159,4 +161,4 @@ export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile,
       </div>
     </div>
   );
-}
+});
