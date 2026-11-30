@@ -652,6 +652,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               onSelectCommit={jumpTo}
               wipCount={status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0}
               onViewChanges={() => selectRow(WIP)}
+              busy={!!busy}
+              onReword={(base, steps) => void run({ type: "interactiveRebase", base, steps })}
             />
           ) : (
             <div className="panel">

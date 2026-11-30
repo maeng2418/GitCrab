@@ -2080,3 +2080,75 @@ body.resizing-y {
 .lp-group ul {
   padding: 0;
 }
+
+/* ---------- Reword a commit from the detail panel ---------- */
+.commit-message-box {
+  position: relative;
+}
+.commit-message-box .reword-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+  background: var(--bg);
+}
+.commit-message-box.editable:hover .reword-btn,
+.reword-btn:focus-visible {
+  opacity: 1;
+}
+.commit-message-box.editable:hover {
+  border-color: color-mix(in srgb, var(--text) 25%, transparent);
+}
+.commit-message-box.rewording {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-height: 120px;
+  border-color: var(--focus);
+  overflow: hidden;
+}
+.reword-summary {
+  font-weight: 600;
+}
+.reword-description {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  line-height: 1.5;
+}
+.reword-actions {
+  padding: 0 12px 8px;
+}
+.reword-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.reword-actions .dialog-error {
+  margin: 0 0 8px;
+}
+.reword-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.reword-buttons .btn {
+  justify-content: center;
+}
+.btn.reword-ok {
+  border-color: var(--st-added);
+  background: color-mix(in srgb, var(--st-added) 20%, transparent);
+}
+.btn.reword-ok:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-added) 45%, transparent);
+  border-color: var(--st-added);
+}
+.btn.reword-cancel {
+  border-color: var(--st-deleted);
+  background: color-mix(in srgb, var(--st-deleted) 18%, transparent);
+}
+.btn.reword-cancel:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-deleted) 40%, transparent);
+  border-color: var(--st-deleted);
+}
