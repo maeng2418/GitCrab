@@ -144,6 +144,12 @@ async fn github_add_ssh_key(account: Option<String>, public_key: String, title: 
     blocking(move || github::add_ssh_key(account.as_deref(), &PathBuf::from(public_key), &title)).await
 }
 
+/// SSH keys already registered with the account, as `type body`.
+#[tauri::command]
+async fn github_ssh_keys(account: Option<String>) -> Result<Vec<String>, String> {
+    blocking(move || github::registered_keys(account.as_deref())).await
+}
+
 #[tauri::command]
 fn github_login_cancel() {
     github::cancel();
@@ -342,6 +348,7 @@ pub fn run() {
             list_ssh_keys,
             github_login,
             github_add_ssh_key,
+            github_ssh_keys,
             github_login_cancel,
             open_github_device_page,
             open_diff_tool,

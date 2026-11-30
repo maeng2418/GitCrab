@@ -35,6 +35,8 @@ export const api = {
   githubLogin: () => invoke<string>("github_login"),
   /** Registers `publicKey` (a .pub file path) as an SSH key of `account` (null = gh's active account). */
   githubAddSshKey: (account: string | null, publicKey: string, title: string) => invoke<void>("github_add_ssh_key", { account, publicKey, title }),
+  /** Keys registered with the account, each as "type body" (no comment). */
+  githubSshKeys: (account: string | null) => invoke<string[]>("github_ssh_keys", { account }),
   githubLoginCancel: () => invoke<void>("github_login_cancel"),
   openGithubDevicePage: () => invoke<void>("open_github_device_page"),
   listSshKeys: () => invoke<SshKey[]>("list_ssh_keys"),

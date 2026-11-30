@@ -141,8 +141,11 @@ function PublicKey({ privateKey }: { privateKey: string }) {
 }
 
 /** Registers a public key with the profile's GitHub account; offers a fresh sign-in when the saved one may not add keys. */
-function RegisterKeyButton({ account, publicPath, onError }: { account: string; publicPath: string; onError: (msg: string) => void }) {
+function RegisterKeyButton({ account, publicPath, registered, onError }: { account: string; publicPath: string; registered: boolean; onError: (msg: string) => void }) {
   const [state, setState] = useState<"idle" | "busy" | "done" | "needLogin">("idle");
+  useEffect(() => {
+    if (registered) setState("done");
+  }, [registered]);
   const register = async () => {
     setState("busy");
     try {
@@ -216,6 +219,20 @@ function ExistingKeys(p: {
 }) {
   const [keys, setKeys] = useState<SshKey[] | null>(null);
   const [showOthers, setShowOthers] = useState(false);
+  // Keys the account already has, so they show as registered instead of offering a doomed upload.
+  const [onGithub, setOnGithub] = useState<string[]>([]);
+  useEffect(() => {
+    let stale = false;
+    setOnGithub([]);
+    api
+      .githubSshKeys(p.account || null)
+      .then((list) => !stale && setOnGithub(list))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [p.account]);
+  const isRegistered = (k: SshKey) => onGithub.includes(k.publicKey.split(/\s+/).slice(0, 2).join(" "));
   const ownedKey = p.owned.join("\n");
   useEffect(() => {
     api.listSshKeys().then(setKeys).catch(() => setKeys([]));
@@ -247,7 +264,7 @@ function ExistingKeys(p: {
               {paths(k)}
               <div className="row-inline">
                 <CopyButton text={k.publicKey} label="공개키 복사" />
-                <RegisterKeyButton account={p.account} publicPath={k.publicPath} onError={p.onError} />
+                <RegisterKeyButton account={p.account} publicPath={k.publicPath} registered={isRegistered(k)} onError={p.onError} />
                 {k.privatePath === p.selected ? (
                   <span className="ssh-key-tag on">선택됨</span>
                 ) : (

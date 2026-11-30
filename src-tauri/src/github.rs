@@ -31,11 +31,50 @@ if [ -n "$GITCRAB_GH_USER" ]; then
 fi
 gh api user/keys -f title="$GITCRAB_KEY_TITLE" -F key=@"$GITCRAB_KEY_FILE" --jq .id 2>&1"#;
 
+/// Prints the account's registered SSH keys, one `type body` per line.
+const LIST_KEYS_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || exit 127
+if [ -n "$GITCRAB_GH_USER" ]; then
+  GH_TOKEN="$(env -u GITHUB_TOKEN -u GH_TOKEN gh auth token -h github.com -u "$GITCRAB_GH_USER" 2>/dev/null)"
+  [ -n "$GH_TOKEN" ] || exit 4
+  export GH_TOKEN
+fi
+gh api --paginate 'user/keys?per_page=100' --jq '.[].key'"#;
+
+/// `type body` of a public key line, without the trailing comment.
+fn key_identity(line: &str) -> Option<String> {
+    let mut parts = line.split_whitespace();
+    Some(format!("{} {}", parts.next()?, parts.next()?))
+}
+
+fn valid_account(account: Option<&str>) -> GitResult<Option<&str>> {
+    let account = account.map(str::trim).filter(|a| !a.is_empty());
+    if account.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
+        return Err(GitError("GitHub 계정 이름에는 영문, 숫자, -, _ 만 쓸 수 있습니다".into()));
+    }
+    Ok(account)
+}
+
+/// SSH keys registered with `account` (None = gh's active account), as `type body`.
+pub fn registered_keys(account: Option<&str>) -> GitResult<Vec<String>> {
+    let account = valid_account(account)?;
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let out = Command::new(shell)
+        .args(["-lc", LIST_KEYS_SCRIPT])
+        .env("GITCRAB_GH_USER", account.unwrap_or(""))
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("NO_COLOR", "1")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    if !out.status.success() {
+        return Err(GitError("GitHub에 등록된 SSH 키를 확인할 수 없습니다".into()));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).lines().filter_map(key_identity).collect())
+}
+
 /// Why GitHub refused the key, in the user's terms.
 fn explain_add_key_failure(output: &str) -> String {
-    if output.contains("key is already in use") {
-        "이 공개키는 이미 GitHub 계정(이 계정 또는 다른 계정)에 등록되어 있습니다. 계정마다 다른 키가 필요합니다".into()
-    } else if output.contains("HTTP 404") || output.contains("HTTP 403") || output.contains("public_key") {
+    if output.contains("HTTP 404") || output.contains("HTTP 403") || output.contains("public_key") {
         "이 로그인에는 SSH 키 등록 권한이 없습니다. 환경설정 → 프로필에서 GitHub 로그인을 다시 하세요".into()
     } else {
         output.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("SSH 키 등록에 실패했습니다").trim().to_string()
@@ -44,10 +83,7 @@ fn explain_add_key_failure(output: &str) -> String {
 
 /// Registers `<private>.pub` as an SSH key of `account` (None = gh's active account).
 pub fn add_ssh_key(account: Option<&str>, public_key: &std::path::Path, title: &str) -> GitResult<()> {
-    let account = account.map(str::trim).filter(|a| !a.is_empty());
-    if account.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
-        return Err(GitError("GitHub 계정 이름에는 영문, 숫자, -, _ 만 쓸 수 있습니다".into()));
-    }
+    let account = valid_account(account)?;
     // Only ever upload a public key file.
     if public_key.extension().is_none_or(|x| x != "pub") || !public_key.is_file() {
         return Err(GitError(format!("공개키 파일(.pub)이 아닙니다: {}", public_key.display())));
@@ -70,6 +106,14 @@ pub fn add_ssh_key(account: Option<&str>, public_key: &std::path::Path, title: &
         return Err(GitError(format!("gh에 {a} 계정이 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요")));
     }
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if text.contains("key is already in use") {
+        // Already on this very account is the wanted end state, not a failure.
+        let mine = std::fs::read_to_string(public_key).ok().and_then(|k| key_identity(&k));
+        if mine.is_some_and(|k| registered_keys(account).is_ok_and(|keys| keys.contains(&k))) {
+            return Ok(());
+        }
+        return Err(GitError("이 공개키는 다른 GitHub 계정에 이미 등록되어 있습니다. 계정마다 다른 키가 필요합니다".into()));
+    }
     Err(GitError(explain_add_key_failure(&text)))
 }
 
@@ -162,7 +206,9 @@ mod tests {
 
     #[test]
     fn explains_github_refusals() {
-        assert!(explain_add_key_failure("gh: Validation Failed (HTTP 422)\nkey is already in use").contains("이미"));
+        assert_eq!(key_identity("ssh-ed25519 AAAA me@example.com\n").as_deref(), Some("ssh-ed25519 AAAA"));
+        assert_eq!(key_identity("ssh-ed25519 AAAA").as_deref(), Some("ssh-ed25519 AAAA"));
+        assert_eq!(key_identity("garbage"), None);
         assert!(explain_add_key_failure("gh: Not Found (HTTP 404)").contains("다시"));
         assert_eq!(explain_add_key_failure("boom\n"), "boom");
     }
