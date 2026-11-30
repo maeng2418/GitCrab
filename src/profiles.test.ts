@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveIdentity, identityChanges, initProfiles, type Profile } from "./profiles";
+import { activeFirst, effectiveIdentity, identityChanges, initProfiles, type Profile } from "./profiles";
 
 const fakeStore = (data: Record<string, string> = {}) => ({
   data,
@@ -47,6 +47,12 @@ describe("profiles", () => {
     const applied = { "user.name": "Kim", "user.email": "kim@home.example" };
     expect(identityChanges(home, { ...applied, "core.sshCommand": "ssh -i '/k' -o IdentitiesOnly=yes" })).toEqual([["core.sshCommand", null]]);
     expect(identityChanges(home, { ...applied, "core.sshCommand": "ssh -F ~/custom" })).toEqual([]);
+  });
+  it("lists the active profile first and keeps the rest in order", () => {
+    const ids = (active: string) => activeFirst([{ ...home, id: "a" }, { ...home, id: "b" }, { ...home, id: "c" }], active).map((p) => p.id);
+    expect(ids("c")).toEqual(["c", "a", "b"]);
+    expect(ids("a")).toEqual(["a", "b", "c"]);
+    expect(ids("gone")).toEqual(["a", "b", "c"]);
   });
   it("prefers local config over global", () => {
     const id = effectiveIdentity({ global: { "user.name": "G", "user.email": "g@x" }, local: { "user.email": "l@x" } });

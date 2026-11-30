@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { api } from "./api";
 import type { GitConfig } from "./types";
 
@@ -88,8 +88,13 @@ function setList(next: Profile[]) {
 
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
+/** `profiles` with the active one moved to the front. */
+export const activeFirst = (profiles: Profile[], activeId: string) => [...profiles.filter((p) => p.id === activeId), ...profiles.filter((p) => p.id !== activeId)];
+
 export function useProfiles(): { profiles: Profile[]; active: Profile | null } {
-  const profiles = useSyncExternalStore(subscribe, () => list);
+  const saved = useSyncExternalStore(subscribe, () => list);
+  // The profile in use is listed first; the others keep their saved order.
+  const profiles = useMemo(() => activeFirst(saved, ACTIVE_PROFILE_ID), [saved]);
   return { profiles, active: profiles.find((p) => p.id === ACTIVE_PROFILE_ID) ?? null };
 }
 
