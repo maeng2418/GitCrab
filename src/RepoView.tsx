@@ -3,6 +3,8 @@ import { api } from "./api";
 import { usePrefs } from "./prefs";
 import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, Operation, Refs, Status, Visibility } from "./types";
 import { GraphView } from "./components/GraphView";
+import { CommitSearch } from "./components/CommitSearch";
+import { searchRows } from "./commitSearch";
 import { StagingPanel, templateDraft, type CommitDraft } from "./components/StagingPanel";
 import { CommitPanel } from "./components/CommitPanel";
 import { DiffView } from "./components/DiffView";
@@ -82,6 +84,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [filter, setFilter] = useState("");
   const [me, setMe] = useState<Identity | null>(null);
   const [hoverSha, setHoverSha] = useState<string | null>(null);
+  const [search, setSearch] = useState<{ query: string; focusKey: number } | null>(null);
   // Lives here so the WIP row and the staging panel edit the same message, and it survives switching commits.
   const [draft, setDraft] = useState<CommitDraft>(() => templateDraft(prefs));
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
@@ -402,6 +405,14 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     });
   }, []);
 
+  // Find-in-graph (Cmd/Ctrl+F): the graph must be showing, so an open diff is closed.
+  const openSearch = useCallback(() => {
+    setDiffTarget(null);
+    setSearch((s) => ({ query: s?.query ?? "", focusKey: (s?.focusKey ?? 0) + 1 }));
+  }, []);
+  const matches = useMemo(() => (search && graph ? searchRows(graph.rows, search.query) : []), [search?.query, graph]); // eslint-disable-line react-hooks/exhaustive-deps
+  const matchSet = useMemo(() => (search?.query.trim() ? new Set(matches) : null), [matches, search?.query]);
+
   // Shortcuts for the visible tab (mirroring the analysed git client keymap).
   useEffect(() => {
     if (!active) return;
@@ -425,6 +436,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       } else if (mod && !e.shiftKey && key === "j") {
         e.preventDefault();
         toggleLeft();
+      } else if (mod && !e.altKey && !e.shiftKey && key === "f") {
+        e.preventDefault();
+        openSearch();
       } else if (mod && e.altKey && e.code === "KeyF") {
         e.preventDefault();
         if (!leftOpen) toggleLeft();
@@ -441,7 +455,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, graph, selected, diffTarget, stageAll, unstageAll, selectRow, f, current, run, prefs.autoPrune, toggleLeft, leftOpen]);
+  }, [active, graph, selected, diffTarget, stageAll, unstageAll, selectRow, f, current, run, prefs.autoPrune, toggleLeft, leftOpen, openSearch]);
 
   const rowMenu = (e: React.MouseEvent, row: GraphRow) => {
     selectRow(row.sha);
@@ -478,6 +492,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         onEditor={() => external("editor")}
         onFolder={() => external("folder")}
         onRefresh={() => void refresh()}
+        onSearch={openSearch}
       />
       {op && (
         <div className="op-banner" role="status">
@@ -556,6 +571,19 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               </button>
             </div>
           )}
+          {search && !diffTarget && (
+            <CommitSearch
+              query={search.query}
+              onQuery={(query) => setSearch((s) => (s ? { ...s, query } : s))}
+              matches={matches}
+              selected={selected}
+              onSelect={selectRow}
+              onClose={() => setSearch(null)}
+              searched={graph?.rows.filter((r) => !r.isWip).length ?? 0}
+              truncated={graph?.truncated ?? false}
+              focusKey={search.focusKey}
+            />
+          )}
           {diffTarget ? (
             <DiffView
               target={diffTarget}
@@ -609,6 +637,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               onLoadMore={loadMore}
               me={me}
               linked={hoverSha}
+              matches={matchSet}
               wipSummary={draft.summary}
               onWipSummary={(summary) => setDraft((d) => ({ ...d, summary }))}
             />

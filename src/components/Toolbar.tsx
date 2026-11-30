@@ -12,6 +12,7 @@ import {
   PushIcon,
   RedoIcon,
   RefreshIcon,
+  SearchIcon,
   StashIcon,
   TerminalIcon,
   UndoIcon,
@@ -50,6 +51,7 @@ interface Props {
   onEditor: () => void;
   onFolder: () => void;
   onRefresh: () => void;
+  onSearch: () => void;
 }
 
 function ToolButton(p: { icon: ReactNode; label: string; title?: string; disabled?: boolean; showLabel: boolean; onClick: () => void }) {
@@ -138,6 +140,7 @@ export function Toolbar(p: Props) {
       <ToolButton icon={<TerminalIcon size={16} />} label="터미널" showLabel={p.showLabels} onClick={p.onTerminal} />
       <ToolButton icon={<EditorIcon size={16} />} label="에디터" showLabel={p.showLabels} onClick={p.onEditor} />
       <ToolButton icon={<FolderIcon size={16} />} label="폴더" showLabel={p.showLabels} onClick={p.onFolder} />
+      <ToolButton icon={<SearchIcon size={16} />} label="검색" title="커밋 검색 (⌘F)" showLabel={p.showLabels} onClick={p.onSearch} />
       <span className="tool-divider" />
       {p.busy ? (
         <span className="busy-label" role="status">

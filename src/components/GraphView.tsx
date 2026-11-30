@@ -140,6 +140,8 @@ interface Props {
   /** Commit to highlight because its ref is hovered elsewhere (left panel). */
   linked?: string | null;
   /** Commit summary draft, editable from the WIP row like GitKraken. */
+  /** Search results: other commits are dimmed while a search is active. */
+  matches?: Set<string> | null;
   wipSummary: string;
   onWipSummary: (summary: string) => void;
 }
@@ -154,7 +156,7 @@ const ROW_PAD = 8;
 const DROP_ORDER: Sized[] = ["sha", "date", "author", "refs", "graph"];
 const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 600], author: [40, 400], date: [50, 260], sha: [40, 200] };
 
-export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, loadingMore, onLoadMore, me, linked, wipSummary, onWipSummary }: Props) {
+export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, loadingMore, onLoadMore, me, linked, matches, wipSummary, onWipSummary }: Props) {
   const { prefs, update } = usePrefs();
   const openMenu = useContextMenu();
   const cols = prefs.columns;
@@ -307,7 +309,7 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
             return (
               <div
                 key={row.sha}
-                className={`graph-row graph-grid${isSelected ? " selected" : ""}${row.isWip ? " wip" : ""}${others ? " others" : ""}${row.sha === linked ? " linked" : ""}`}
+                className={`graph-row graph-grid${isSelected ? " selected" : ""}${row.isWip ? " wip" : ""}${others ? " others" : ""}${row.sha === linked ? " linked" : ""}${matches ? (matches.has(row.sha) ? " match" : " search-miss") : ""}`}
                 style={{ top: index * ROW_HEIGHT }}
                 onClick={() => onSelect(row.sha)}
                 onContextMenu={(e) => onRowContextMenu(e, row)}
