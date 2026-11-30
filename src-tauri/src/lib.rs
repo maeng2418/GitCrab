@@ -76,6 +76,20 @@ fn commit_recorded(repo: &std::path::Path, message: &str, options: status::Commi
 }
 
 #[tauri::command]
+async fn open_diff_tool(repo: String, tool: String, spec: external::DiffSpec) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || external::open_diff_tool(&PathBuf::from(repo), &tool, &spec))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn open_merge_tool(repo: String, tool: String, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || external::open_merge_tool(&PathBuf::from(repo), &tool, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn generate_ssh_key(path: String, kind: String, comment: String, passphrase: String) -> Result<String, String> {
     blocking(move || ssh::generate(&PathBuf::from(path), &kind, &comment, &passphrase)).await
 }
@@ -256,6 +270,8 @@ pub fn run() {
             get_undo_state,
             get_rebase_plan,
             generate_ssh_key,
+            open_diff_tool,
+            open_merge_tool,
             read_public_key,
             undo_last,
             redo_last,
@@ -432,6 +448,42 @@ mod integration {
         // A stale list (commit not in range) is rejected.
         let err = rebase::run(p, &base, &[step(StepKind::Pick, 0, None)]).unwrap_err();
         assert!(err.0.contains("맞지 않습니다"));
+    }
+
+    #[test]
+    fn external_merge_tool_resolves_conflict() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::write(p.join("c.txt"), "base\n").unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "base").unwrap();
+        sh(p, &["checkout", "-q", "-b", "other"]);
+        fs::write(p.join("c.txt"), "theirs\n").unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "theirs").unwrap();
+        sh(p, &["checkout", "-q", "main"]);
+        fs::write(p.join("c.txt"), "ours\n").unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "ours").unwrap();
+        assert!(actions::execute(p, Action::Merge { target: "other".into() }).unwrap().conflicts);
+
+        // A scripted "tool" that writes the resolution and reports success.
+        sh(p, &["config", "mergetool.fake.cmd", "printf 'resolved\\n' > \"$MERGED\""]);
+        sh(p, &["config", "mergetool.fake.trustExitCode", "true"]);
+        external::open_merge_tool(p, "fake", "c.txt").unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !status::load(p).unwrap().conflicted.is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let s = status::load(p).unwrap();
+        assert!(s.conflicted.is_empty());
+        assert_eq!(s.staged[0].path, "c.txt");
+        assert_eq!(fs::read_to_string(p.join("c.txt")).unwrap(), "resolved\n");
+        assert!(!p.join("c.txt.orig").exists());
+
+        // An unknown tool fails fast with git's message.
+        assert!(external::open_diff_tool(p, "no-such-tool", &external::DiffSpec::Working { path: "c.txt".into(), staged: true }).is_err());
     }
 
     #[test]

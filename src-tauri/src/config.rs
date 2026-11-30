@@ -16,6 +16,8 @@ pub const KEYS: &[&str] = &[
     "init.defaultBranch",
     "pull.rebase",
     "core.autocrlf",
+    "diff.tool",
+    "merge.tool",
 ];
 
 #[derive(Debug, Clone, Serialize)]

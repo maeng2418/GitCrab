@@ -85,9 +85,11 @@ interface Props {
   onClose: () => void;
   onHunk?: (index: number) => void;
   onFile?: () => void;
+  /** Opens the file in the configured external diff tool. */
+  onExternal?: () => void;
 }
 
-export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile }: Props) {
+export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile, onExternal }: Props) {
   const { file } = target;
   const isWorking = target.kind === "working";
   const staged = isWorking && target.staged;
@@ -125,6 +127,11 @@ export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile 
             Split
           </button>
         </div>
+        {onExternal && file.status !== "?" && file.status !== "" && (
+          <button className="btn" onClick={onExternal} title="Preferences > 외부 도구에서 설정한 diff 도구로 열기">
+            외부 Diff
+          </button>
+        )}
         {isWorking && onFile && (
           <button className="btn" disabled={busy} onClick={onFile}>
             {staged ? "파일 언스테이징" : "파일 스테이징"}

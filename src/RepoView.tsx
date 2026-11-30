@@ -546,6 +546,17 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               loading={diffLoading}
               busy={!!busy}
               onClose={() => setDiffTarget(null)}
+              onExternal={() =>
+                api
+                  .openDiffTool(
+                    repo,
+                    prefs.diffTool,
+                    diffTarget.kind === "working"
+                      ? { kind: "working", path: diffTarget.file.path, staged: diffTarget.staged }
+                      : { kind: "commit", sha: diffTarget.sha, path: diffTarget.file.path },
+                  )
+                  .catch((e) => notify("error", errorText(e)))
+              }
               onHunk={
                 diffTarget.kind === "working"
                   ? (i) => void runOp(() => api.applyHunk(repo, diffTarget.file.path, i, diffTarget.staged))
@@ -604,6 +615,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               onStageAll={stageAll}
               onUnstageAll={unstageAll}
               onCommit={commit}
+              onMergeTool={(path) => {
+                notify("info", "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.");
+                api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
+              }}
             />
           ) : selected && selected !== WIP ? (
             <CommitPanel

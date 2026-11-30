@@ -10,6 +10,12 @@ export const api = {
   generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) =>
     invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
   readPublicKey: (path: string) => invoke<string>("read_public_key", { path }),
+  openDiffTool: (
+    repo: string,
+    tool: string,
+    spec: { kind: "working"; path: string; staged: boolean } | { kind: "commit"; sha: string; path: string },
+  ) => invoke<void>("open_diff_tool", { repo, tool, spec }),
+  openMergeTool: (repo: string, tool: string, path: string) => invoke<void>("open_merge_tool", { repo, tool, path }),
   rebasePlan: (repo: string, base: string) => invoke<RebasePlan>("get_rebase_plan", { repo, base }),
   undoState: (repo: string) => invoke<UndoState>("get_undo_state", { repo }),
   undo: (repo: string) => invoke<string>("undo_last", { repo }),

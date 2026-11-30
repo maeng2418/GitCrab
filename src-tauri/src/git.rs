@@ -53,7 +53,8 @@ impl From<GitError> for String {
 
 pub type GitResult<T> = Result<T, GitError>;
 
-fn base_command(repo: &Path) -> Command {
+/// A git command with the app's standard environment (for long-running children).
+pub fn base_command(repo: &Path) -> Command {
     let mut cmd = Command::new("git");
     cmd.arg("-C")
         .arg(repo)

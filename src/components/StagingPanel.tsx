@@ -17,6 +17,7 @@ function FileRow({
   busy,
   onOpen,
   onAction,
+  extra,
 }: {
   file: FileChange;
   label: { dir: string; name: string };
@@ -26,6 +27,7 @@ function FileRow({
   busy: boolean;
   onOpen: () => void;
   onAction?: () => void;
+  extra?: { label: string; onClick: () => void };
 }) {
   const { dir, name } = label;
   const code = file.status === "?" ? "N" : file.status;
@@ -38,6 +40,18 @@ function FileRow({
         <span className="dim">{dir}</span>
         {name}
       </span>
+      {extra && (
+        <button
+          className="btn small row-action"
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            extra.onClick();
+          }}
+        >
+          {extra.label}
+        </button>
+      )}
       {onAction && actionLabel && (
         <button
           className="btn small row-action"
@@ -65,6 +79,7 @@ interface Props {
   onStageAll: () => void;
   onUnstageAll: () => void;
   onCommit: (message: string, stageAllFirst: boolean) => Promise<boolean>;
+  onMergeTool: (path: string) => void;
 }
 
 export function StagingPanel(props: Props) {
@@ -131,6 +146,7 @@ export function StagingPanel(props: Props) {
                 busy={busy}
                 active={isActive(f, false)}
                 actionLabel="해결됨으로 표시"
+                extra={{ label: "머지 도구", onClick: () => props.onMergeTool(f.path) }}
                 onOpen={() => props.onOpenFile(f, false)}
                 onAction={() => props.onStage([f.path])}
               />

@@ -72,6 +72,35 @@ function NumberInput({ value, min, max, onChange }: { value: number; min: number
   );
 }
 
+const TOOLS: [string, string][] = [
+  ["vscode", "Visual Studio Code"],
+  ["opendiff", "FileMerge (Xcode)"],
+  ["smerge", "Sublime Merge"],
+  ["bc", "Beyond Compare"],
+  ["kdiff3", "KDiff3"],
+  ["meld", "Meld"],
+  ["p4merge", "P4Merge"],
+  ["vimdiff", "vimdiff (터미널)"],
+];
+
+function ToolSelect({ value, onChange, configured }: { value: string; onChange: (v: string) => void; configured: string }) {
+  const known = value === "" || TOOLS.some(([id]) => id === value);
+  return (
+    <div className="row-inline">
+      <select className="input" value={known ? value : "__custom"} onChange={(e) => onChange(e.target.value === "__custom" ? value || "mytool" : e.target.value)}>
+        <option value="">git 설정 사용{configured ? ` (${configured})` : " (미설정)"}</option>
+        {TOOLS.map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+        <option value="__custom">직접 입력…</option>
+      </select>
+      {!known && <CommitInput value={value} onCommit={onChange} mono placeholder="git 도구 이름" />}
+    </div>
+  );
+}
+
 function PublicKey({ privateKey }: { privateKey: string }) {
   const [key, setKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -465,6 +494,12 @@ export function Preferences({ activeRepo, onClose, onError }: Props) {
         </Field>
         <Field label="외부 터미널 앱" help="macOS 앱 이름. 예: Terminal, iTerm, Warp, Ghostty">
           <CommitInput value={prefs.terminalApp} placeholder="Terminal" onCommit={(v) => update({ terminalApp: v })} />
+        </Field>
+        <Field label="외부 Diff 도구" help="git difftool로 실행합니다. 비워 두면 git config의 diff.tool을 따릅니다.">
+          <ToolSelect value={prefs.diffTool} onChange={(v) => update({ diffTool: v })} configured={g("diff.tool") || l("diff.tool")} />
+        </Field>
+        <Field label="외부 Merge 도구" help="충돌 파일에서 실행합니다 (git mergetool). 도구에서 저장하고 닫으면 해결로 표시됩니다.">
+          <ToolSelect value={prefs.mergeTool} onChange={(v) => update({ mergeTool: v })} configured={g("merge.tool") || l("merge.tool")} />
         </Field>
       </>
     ),

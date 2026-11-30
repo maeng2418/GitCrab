@@ -42,6 +42,9 @@ export interface Prefs {
   // External tools
   editorCommand: string;
   terminalApp: string;
+  /** git difftool / mergetool names; empty = git config default. */
+  diffTool: string;
+  mergeTool: string;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -73,6 +76,8 @@ export const DEFAULT_PREFS: Prefs = {
   showLineNumbers: true,
   editorCommand: "code",
   terminalApp: "Terminal",
+  diffTool: "",
+  mergeTool: "",
 };
 
 const KEY = "gitcrab.prefs";
