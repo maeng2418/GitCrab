@@ -1,9 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Action, RebasePlan, UndoState, CommitDetail, FileDiff, GitConfig, Graph, Outcome, Refs, Status, Visibility } from "./types";
 
+export interface RemoteRepo {
+  owner: string;
+  name: string;
+  private: boolean;
+  archived: boolean;
+  url: string;
+}
+
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
   cloneRepo: (url: string, parent: string, name: string | null, shallow: boolean) => invoke<string>("clone_repo", { url, parent, name, shallow }),
+  githubRepos: () => invoke<RemoteRepo[]>("list_github_repos"),
   initRepo: (parent: string, name: string, branch: string, readme: boolean) => invoke<string>("init_repo", { parent, name, branch, readme }),
   initialRepo: () => invoke<string | null>("initial_repo"),
   graph: (repo: string, limit?: number, visibility?: Visibility) => invoke<Graph>("get_graph", { repo, limit, visibility }),

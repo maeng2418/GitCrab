@@ -36,6 +36,11 @@ async fn clone_repo(url: String, parent: String, name: Option<String>, shallow: 
 }
 
 #[tauri::command]
+async fn list_github_repos() -> Result<Vec<newrepo::RemoteRepo>, String> {
+    blocking(newrepo::github_repos).await
+}
+
+#[tauri::command]
 async fn init_repo(parent: String, name: String, branch: String, readme: bool) -> Result<String, String> {
     blocking(move || newrepo::init(&parent, &name, &branch, readme)).await
 }
@@ -287,6 +292,7 @@ pub fn run() {
             open_repo,
             clone_repo,
             init_repo,
+            list_github_repos,
             initial_repo,
             get_graph,
             get_refs,

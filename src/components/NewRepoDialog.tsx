@@ -1,6 +1,49 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api } from "../api";
+import { api, type RemoteRepo } from "../api";
+
+const REPOS_KEY = "gitcrab.githubRepos";
+const MAX_OPTIONS = 60;
+
+/** The account's GitHub repositories: shown from cache at once, refreshed in the background. */
+function useGithubRepos(enabled: boolean) {
+  const [repos, setRepos] = useState<RemoteRepo[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(REPOS_KEY) ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [state, setState] = useState<"loading" | "ready" | string>("loading");
+  useEffect(() => {
+    if (!enabled) return;
+    let stale = false;
+    api
+      .githubRepos()
+      .then((list) => {
+        if (stale) return;
+        setRepos(list);
+        setState("ready");
+        localStorage.setItem(REPOS_KEY, JSON.stringify(list));
+      })
+      .catch((e) => !stale && setState(String(e).replace(/^Error: /, "")));
+    return () => {
+      stale = true;
+    };
+  }, [enabled]);
+  return { repos, state };
+}
+
+/** Repositories whose "owner/name" contains every typed term; typing a URL turns the list off. */
+export function filterRepos(repos: RemoteRepo[], query: string): RemoteRepo[] {
+  const q = query.trim().toLowerCase();
+  if (/[:@]|^https?/.test(q)) return [];
+  const terms = q.split(/\s+/).filter(Boolean);
+  return repos.filter((r) => {
+    const full = `${r.owner}/${r.name}`.toLowerCase();
+    return terms.every((t) => full.includes(t));
+  });
+}
 
 const PARENT_KEY = "gitcrab.newRepoDir";
 
@@ -28,10 +71,19 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   const [readme, setReadme] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const github = useGithubRepos(mode === "clone");
+  const options = listOpen ? filterRepos(github.repos, url) : [];
+  const shown = options.slice(0, MAX_OPTIONS);
+  const pick = (r: RemoteRepo) => {
+    setUrl(r.url);
+    setListOpen(false);
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) {
+      if (e.key === "Escape" && !busy && !document.querySelector(".repo-options")) {
         e.stopPropagation();
         onCancel();
       }
@@ -77,17 +129,81 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
       >
         <h3>{clone ? "저장소 Clone" : "새 저장소 만들기"}</h3>
         {clone && (
-          <label className="newrepo-field">
-            <span>저장소 URL</span>
-            <input
-              className="input mono"
-              autoFocus
-              placeholder="git@github.com:org/repo.git 또는 https://…"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              disabled={busy}
-            />
-          </label>
+          <div className="newrepo-field">
+            <label htmlFor="newrepo-url">저장소 (GitHub에서 검색하거나 URL 입력)</label>
+            <div className="repo-combo">
+              <input
+                id="newrepo-url"
+                className="input mono"
+                autoFocus
+                role="combobox"
+                aria-expanded={shown.length > 0}
+                aria-controls="newrepo-options"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="저장소 이름 검색 · git@github.com:org/repo.git · https://…"
+                value={url}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                  setListOpen(true);
+                  setCursor(0);
+                }}
+                onFocus={() => setListOpen(true)}
+                onBlur={() => setListOpen(false)}
+                onKeyDown={(e) => {
+                  if (shown.length === 0) return;
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setCursor((c) => (c + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+                  } else if (e.key === "Enter") {
+                    e.preventDefault();
+                    pick(shown[Math.min(cursor, shown.length - 1)]);
+                  } else if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setListOpen(false);
+                  }
+                }}
+                disabled={busy}
+              />
+              {shown.length > 0 && (
+                <ul id="newrepo-options" className="repo-options" role="listbox">
+                  {shown.map((r, i) => (
+                    <Fragment key={`${r.owner}/${r.name}`}>
+                      {(i === 0 || shown[i - 1].owner !== r.owner) && <li className="repo-owner">{r.owner}</li>}
+                      <li
+                        role="option"
+                        aria-selected={i === cursor}
+                        className={`repo-option${i === cursor ? " on" : ""}${r.archived ? " archived" : ""}`}
+                        ref={i === cursor ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+                        // mousedown: pick before the input's blur closes the list.
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          pick(r);
+                        }}
+                        onMouseEnter={() => setCursor(i)}
+                      >
+                        <span className="repo-vis" title={r.private ? "비공개" : "공개"}>
+                          {r.private ? "🔒" : "○"}
+                        </span>
+                        <span className="repo-name">{r.name}</span>
+                        {r.archived && <span className="dim small">보관됨</span>}
+                      </li>
+                    </Fragment>
+                  ))}
+                  {options.length > shown.length && <li className="repo-more">외 {(options.length - shown.length).toLocaleString()}개 — 이름을 더 입력해 좁히세요</li>}
+                </ul>
+              )}
+            </div>
+            <span className="repo-status">
+              {github.state === "loading"
+                ? github.repos.length
+                  ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 (목록 새로 고치는 중…)`
+                  : "GitHub 저장소 목록 불러오는 중…"
+                : github.state === "ready"
+                  ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개에서 검색`
+                  : `GitHub 목록을 불러오지 못했습니다 (${github.state}). URL은 직접 입력할 수 있습니다.`}
+            </span>
+          </div>
         )}
         <label className="newrepo-field">
           <span>{clone ? "Clone할 위치" : "만들 위치"}</span>

@@ -84,9 +84,69 @@ pub fn init(parent: &str, name: &str, branch: &str, readme: bool) -> GitResult<S
     Ok(dir.to_string_lossy().into_owned())
 }
 
+/// A repository the signed-in GitHub account can clone.
+#[derive(Debug, Clone, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteRepo {
+    pub owner: String,
+    pub name: String,
+    pub private: bool,
+    pub archived: bool,
+    /// Clone URL in the protocol `gh` is configured for.
+    pub url: String,
+}
+
+const GH_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "gh CLI가 설치되어 있지 않습니다" >&2; exit 127; }
+echo "PROTO $(gh config get git_protocol -h github.com 2>/dev/null)"
+gh api --paginate 'user/repos?per_page=100&sort=full_name' --jq '.[] | [.owner.login, .name, .private, .archived, .ssh_url, .clone_url] | @tsv'"#;
+
+fn parse_github_repos(out: &str) -> Vec<RemoteRepo> {
+    let https = out.lines().next().is_some_and(|l| l.trim() == "PROTO https");
+    out.lines()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            (f.len() == 6).then(|| RemoteRepo {
+                owner: f[0].to_string(),
+                name: f[1].to_string(),
+                private: f[2] == "true",
+                archived: f[3] == "true",
+                url: f[if https { 5 } else { 4 }].to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Lists the account's repositories (own, collaborator and organisation) through the `gh` CLI,
+/// reusing its login. A login shell is used so Homebrew's `gh` is found when launched from Finder.
+pub fn github_repos() -> GitResult<Vec<RemoteRepo>> {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let out = std::process::Command::new(shell)
+        .args(["-lc", GH_SCRIPT])
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("NO_COLOR", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("gh 실행 실패");
+        return Err(GitError(line.trim().to_string()));
+    }
+    Ok(parse_github_repos(&String::from_utf8_lossy(&out.stdout)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_gh_repo_list_in_the_configured_protocol() {
+        let rows = "o\tr\ttrue\tfalse\tgit@github.com:o/r.git\thttps://github.com/o/r.git\n";
+        let ssh = parse_github_repos(&format!("PROTO ssh\n{rows}"));
+        assert_eq!(ssh, vec![RemoteRepo { owner: "o".into(), name: "r".into(), private: true, archived: false, url: "git@github.com:o/r.git".into() }]);
+        assert_eq!(parse_github_repos(&format!("PROTO https\n{rows}"))[0].url, "https://github.com/o/r.git");
+        assert!(parse_github_repos("PROTO \ngarbage\n").is_empty());
+    }
 
     #[test]
     fn derives_clone_folder_names() {
