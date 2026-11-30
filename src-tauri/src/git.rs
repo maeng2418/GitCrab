@@ -28,12 +28,15 @@ pub fn shell_quote(s: &str) -> String {
 }
 
 /// `GIT_SSH_COMMAND` pinning one private key, or None to use the default SSH setup.
+///
+/// `accept-new` records the key of a host seen for the first time (the app cannot answer ssh's
+/// yes/no prompt) and still refuses a host whose recorded key has changed.
 pub fn ssh_command(s: &RuntimeSettings) -> Option<String> {
     let key = s.ssh_private_key.as_deref().filter(|k| !k.trim().is_empty())?;
     if s.use_ssh_agent {
         return None;
     }
-    Some(format!("ssh -i {} -o IdentitiesOnly=yes", shell_quote(key)))
+    Some(format!("ssh -i {} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new", shell_quote(key)))
 }
 
 #[derive(Debug)]
@@ -172,7 +175,7 @@ mod tests {
     #[test]
     fn ssh_command_quotes_key_and_respects_agent() {
         let mut s = RuntimeSettings { use_ssh_agent: false, ssh_private_key: Some("/Users/me/my key's/id".into()) };
-        assert_eq!(ssh_command(&s).unwrap(), "ssh -i '/Users/me/my key'\\''s/id' -o IdentitiesOnly=yes");
+        assert_eq!(ssh_command(&s).unwrap(), "ssh -i '/Users/me/my key'\\''s/id' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new");
         s.use_ssh_agent = true;
         assert!(ssh_command(&s).is_none());
         assert!(ssh_command(&RuntimeSettings::default()).is_none());
