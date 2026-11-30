@@ -1,0 +1,106 @@
+import type { PullMode } from "../types";
+import { useContextMenu } from "./ContextMenu";
+
+export type PullChoice = PullMode | "fetch";
+
+export const PULL_LABEL: Record<PullChoice, string> = {
+  fetch: "Fetch All",
+  merge: "Pull (가능하면 fast-forward)",
+  ffOnly: "Pull (fast-forward만)",
+  rebase: "Pull (rebase)",
+};
+
+interface Props {
+  repoName: string;
+  repoPath: string;
+  branch: string | null;
+  detached: boolean;
+  busy: string | null;
+  showLabels: boolean;
+  defaultPull: PullChoice;
+  stashCount: number;
+  leftOpen: boolean;
+  onToggleLeft: () => void;
+  onPull: (choice: PullChoice, makeDefault: boolean) => void;
+  onPush: () => void;
+  onBranch: () => void;
+  onStash: () => void;
+  onPop: () => void;
+  onTerminal: () => void;
+  onEditor: () => void;
+  onFolder: () => void;
+  onRefresh: () => void;
+}
+
+function ToolButton(p: { icon: string; label: string; title?: string; disabled?: boolean; showLabel: boolean; onClick: () => void }) {
+  return (
+    <button className="tool-btn" disabled={p.disabled} onClick={p.onClick} title={p.title ?? p.label} aria-label={p.label}>
+      <span className="tool-icon" aria-hidden>
+        {p.icon}
+      </span>
+      {p.showLabel && <span className="tool-label">{p.label}</span>}
+    </button>
+  );
+}
+
+export function Toolbar(p: Props) {
+  const openMenu = useContextMenu();
+  const busy = !!p.busy;
+  const pullDisabled = busy || (p.detached && p.defaultPull !== "fetch");
+
+  return (
+    <header className="toolbar">
+      <button className="tool-btn" onClick={p.onToggleLeft} title="좌측 패널 (⌘J)" aria-label="좌측 패널 토글">
+        <span className="tool-icon">{p.leftOpen ? "◧" : "▢"}</span>
+      </button>
+      <div className="repo-crumb" title={p.repoPath}>
+        <span className="crumb-label">저장소</span>
+        <span className="crumb-value">{p.repoName}</span>
+      </div>
+      <span className="crumb-sep">›</span>
+      <div className="repo-crumb">
+        <span className="crumb-label">브랜치</span>
+        <span className={`crumb-value mono${p.branch ? "" : " warn"}`}>{p.branch ?? "HEAD 분리됨"}</span>
+      </div>
+      <span className="spacer" />
+      <div className="split-btn">
+        <ToolButton
+          icon="⤓"
+          label="Pull"
+          title={`${PULL_LABEL[p.defaultPull]} (⌘L: Fetch)`}
+          disabled={pullDisabled}
+          showLabel={p.showLabels}
+          onClick={() => p.onPull(p.defaultPull, false)}
+        />
+        <button
+          className="tool-caret"
+          disabled={busy}
+          aria-label="Pull 옵션"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            openMenu(
+              { clientX: r.left, clientY: r.bottom + 2 },
+              (Object.keys(PULL_LABEL) as PullChoice[]).map((choice) => ({
+                label: `${choice === p.defaultPull ? "✓ " : "   "}${PULL_LABEL[choice]}`,
+                disabled: p.detached && choice !== "fetch",
+                onClick: () => p.onPull(choice, true),
+              })),
+            );
+          }}
+        >
+          ▾
+        </button>
+      </div>
+      <ToolButton icon="⤒" label="Push" disabled={busy || !p.branch} showLabel={p.showLabels} onClick={p.onPush} />
+      <ToolButton icon="⎇" label="Branch" title="브랜치 만들기 (⌘B)" disabled={busy} showLabel={p.showLabels} onClick={p.onBranch} />
+      <ToolButton icon="⊟" label="Stash" disabled={busy} showLabel={p.showLabels} onClick={p.onStash} />
+      <ToolButton icon="⊞" label="Pop" title="최근 stash pop" disabled={busy || p.stashCount === 0} showLabel={p.showLabels} onClick={p.onPop} />
+      <span className="tool-divider" />
+      <ToolButton icon="›_" label="터미널" showLabel={p.showLabels} onClick={p.onTerminal} />
+      <ToolButton icon="✎" label="에디터" showLabel={p.showLabels} onClick={p.onEditor} />
+      <ToolButton icon="▤" label="폴더" showLabel={p.showLabels} onClick={p.onFolder} />
+      <span className="tool-divider" />
+      {p.busy ? <span className="busy-label">{p.busy}…</span> : <ToolButton icon="↻" label="새로고침" showLabel={p.showLabels} onClick={p.onRefresh} />}
+    </header>
+  );
+}

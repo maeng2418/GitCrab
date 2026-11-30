@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { api } from "./api";
+import { PrefsProvider, usePrefs } from "./prefs";
+import { ContextMenuProvider } from "./components/ContextMenu";
+import { DialogProvider } from "./components/Dialogs";
+import { TabBar, type TabInfo } from "./components/TabBar";
+import { NewTab } from "./components/NewTab";
+import { Preferences } from "./components/Preferences";
+import { RepoView } from "./RepoView";
+
+const TABS_KEY = "gitcrab.tabs";
+const RECENT_KEY = "gitcrab.recent";
+const LEGACY_REPO_KEY = "gitcrab.repo";
+const MAX_CLOSED = 10;
+
+const newId = () => Math.random().toString(36).slice(2, 10);
+const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
+
+function loadRecent(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+function loadTabs(remember: boolean): { tabs: TabInfo[]; activeId: string } {
+  if (remember) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(TABS_KEY) ?? "null");
+      if (saved?.tabs?.length) return saved;
+    } catch {
+      /* fall through */
+    }
+  }
+  // Migrate the single-repo setting from before tabs existed.
+  const legacy = localStorage.getItem(LEGACY_REPO_KEY);
+  const first = { id: newId(), repo: remember ? legacy : null };
+  return { tabs: [first], activeId: first.id };
+}
+
+function Shell() {
+  const { prefs } = usePrefs();
+  const [state, setState] = useState(() => loadTabs(prefs.rememberTabs));
+  const [closed, setClosed] = useState<TabInfo[]>([]);
+  const [recent, setRecent] = useState<string[]>(loadRecent);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { tabs, activeId } = state;
+  const active = tabs.find((t) => t.id === activeId) ?? tabs[0];
+
+  useEffect(() => {
+    if (prefs.rememberTabs) localStorage.setItem(TABS_KEY, JSON.stringify(state));
+    else localStorage.removeItem(TABS_KEY);
+  }, [state, prefs.rememberTabs]);
+
+  const rememberRecent = (root: string) => {
+    const next = [root, ...loadRecent().filter((r) => r !== root)].slice(0, 20);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    setRecent(next);
+  };
+
+  /** Opens a repo in `tabId`, or focuses the tab that already has it. */
+  const openRepo = useCallback(async (path: string, tabId?: string) => {
+    try {
+      const root = await api.openRepo(path);
+      rememberRecent(root);
+      setState((s) => {
+        const existing = s.tabs.find((t) => t.repo === root);
+        if (existing) return { ...s, activeId: existing.id };
+        const target = tabId ?? s.activeId;
+        const targetTab = s.tabs.find((t) => t.id === target);
+        if (targetTab && !targetTab.repo) {
+          return { tabs: s.tabs.map((t) => (t.id === target ? { ...t, repo: root } : t)), activeId: target };
+        }
+        const tab = { id: newId(), repo: root };
+        return { tabs: [...s.tabs, tab], activeId: tab.id };
+      });
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }, []);
+
+  const pickRepo = useCallback(async () => {
+    const dir = await open({ directory: true, title: "Git 저장소 열기" });
+    if (typeof dir === "string") await openRepo(dir);
+  }, [openRepo]);
+
+  // `gitcrab <path>` / GITCRAB_REPO opens a tab on launch.
+  useEffect(() => {
+    api
+      .initialRepo()
+      .then((path) => {
+        if (path) void openRepo(path);
+      })
+      .catch(() => {});
+  }, [openRepo]);
+
+  const newTab = useCallback(() => {
+    const tab = { id: newId(), repo: null };
+    setState((s) => ({ tabs: [...s.tabs, tab], activeId: tab.id }));
+  }, []);
+
+  const closeTabs = useCallback(
+    (ids: string[]) => {
+      const closing = tabs.filter((t) => ids.includes(t.id) && t.repo);
+      setClosed((c) => [...c, ...closing].slice(-MAX_CLOSED));
+      setState((s) => {
+        const remaining = s.tabs.filter((t) => !ids.includes(t.id));
+        if (remaining.length === 0) {
+          const tab = { id: newId(), repo: null };
+          return { tabs: [tab], activeId: tab.id };
+        }
+        if (!ids.includes(s.activeId)) return { ...s, tabs: remaining };
+        // Focus the neighbour of the closed active tab.
+        const idx = s.tabs.findIndex((t) => t.id === s.activeId);
+        return { tabs: remaining, activeId: remaining[Math.min(idx, remaining.length - 1)].id };
+      });
+    },
+    [tabs],
+  );
+
+  const reopen = useCallback(() => {
+    const last = closed[closed.length - 1];
+    if (!last) return;
+    setClosed((c) => c.slice(0, -1));
+    if (last.repo) void openRepo(last.repo, "__new__");
+  }, [closed, openRepo]);
+
+  const select = useCallback((id: string) => setState((s) => ({ ...s, activeId: id })), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".dialog-backdrop")) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+      if (mod && !e.shiftKey && key === "t") {
+        e.preventDefault();
+        newTab();
+      } else if (mod && e.shiftKey && key === "t") {
+        e.preventDefault();
+        reopen();
+      } else if (mod && !e.shiftKey && key === "w") {
+        e.preventDefault();
+        if (prefsOpen) setPrefsOpen(false);
+        else closeTabs([activeId]);
+      } else if (mod && key === "o") {
+        e.preventDefault();
+        void pickRepo();
+      } else if (mod && key === ",") {
+        e.preventDefault();
+        setPrefsOpen((o) => !o);
+      } else if (mod && /^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        const target = e.key === "9" ? tabs[tabs.length - 1] : tabs[Number(e.key) - 1];
+        if (target) select(target.id);
+      } else if (e.ctrlKey && e.key === "Tab") {
+        e.preventDefault();
+        const idx = tabs.findIndex((t) => t.id === activeId);
+        const next = tabs[(idx + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length];
+        select(next.id);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tabs, activeId, newTab, reopen, closeTabs, pickRepo, select, prefsOpen]);
+
+  const openRepos = useMemo(() => new Set(tabs.map((t) => t.repo).filter((r): r is string => !!r)), [tabs]);
+
+  return (
+    <div className="app">
+      <TabBar
+        tabs={tabs}
+        activeId={active.id}
+        canReopen={closed.length > 0}
+        onSelect={select}
+        onClose={(id) => closeTabs([id])}
+        onCloseOthers={(id) => closeTabs(tabs.filter((t) => t.id !== id).map((t) => t.id))}
+        onCloseRight={(id) => closeTabs(tabs.slice(tabs.findIndex((t) => t.id === id) + 1).map((t) => t.id))}
+        onNew={newTab}
+        onReopen={reopen}
+        onPrefs={() => setPrefsOpen((o) => !o)}
+      />
+      <div className="tab-pages">
+        {tabs.map((t) => (
+          // Repo tabs stay mounted so switching keeps selection, scroll and diff state.
+          <div key={t.id} className="tab-page" hidden={t.id !== active.id}>
+            {t.repo ? (
+              <RepoView
+                repo={t.repo}
+                active={t.id === active.id && !prefsOpen}
+                onUnavailable={(err) => {
+                  setError(`${t.repo}을(를) 열 수 없습니다.\n${err}`);
+                  setState((s) => ({ ...s, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, repo: null } : x)) }));
+                }}
+              />
+            ) : (
+              <NewTab recent={recent} openRepos={openRepos} onPick={() => void pickRepo()} onOpen={(r) => void openRepo(r, t.id)} />
+            )}
+          </div>
+        ))}
+        {prefsOpen && <Preferences activeRepo={active.repo} onClose={() => setPrefsOpen(false)} onError={setError} />}
+      </div>
+      {error && (
+        <div className="toasts">
+          <div className="toast error" role="alert">
+            <pre>{error}</pre>
+            <button className="btn ghost small" onClick={() => setError(null)}>
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <PrefsProvider>
+      <DialogProvider>
+        <ContextMenuProvider>
+          <Shell />
+        </ContextMenuProvider>
+      </DialogProvider>
+    </PrefsProvider>
+  );
+}
