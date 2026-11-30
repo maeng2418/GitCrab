@@ -4,7 +4,8 @@ import { fullDate, relativeTime } from "../format";
 import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
 import { Resizer } from "./Resizer";
 import { groupRefs, remoteName, type ChipGroup } from "../refGroups";
-import { HeadIcon, LocalIcon, RemoteIcon, TagIcon } from "./icons";
+import { GearIcon, HeadIcon, LocalIcon, RemoteIcon, TagIcon } from "./icons";
+import { useContextMenu } from "./ContextMenu";
 import { DiffStats } from "./DiffStats";
 import { countDiffStats } from "../diffStats";
 import { authorColor, initials, isMine, type Identity } from "../authors";
@@ -150,6 +151,7 @@ const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 6
 
 export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, me, linked, wipSummary, onWipSummary }: Props) {
   const { prefs, update } = usePrefs();
+  const openMenu = useContextMenu();
   const cols = prefs.columns;
   const layout = prefs.layout;
   const setWidth = (k: keyof Prefs["layout"], v: number) => update({ layout: { ...prefs.layout, [k]: v } });
@@ -213,10 +215,33 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
     return countDiffStats(byPath.values());
   }, [status]);
 
+  const columnMenu = (e: { clientX: number; clientY: number; preventDefault?: () => void }) =>
+    openMenu(e, [
+      ...ORDER.map((k) =>
+        k === "message"
+          ? { label: LABEL[k], checked: true, disabled: true, hint: "항상 표시" }
+          : {
+              label: LABEL[k],
+              checked: cols[k],
+              hint: cols[k] && autoHidden.includes(k) ? "창이 좁아 숨김" : undefined,
+              onClick: () => update({ columns: { ...cols, [k]: !cols[k] } }),
+            },
+      ),
+      "separator",
+      {
+        label: "컬럼 표시·너비 초기화",
+        onClick: () => {
+          const { left, side, messageBox } = layout;
+          update({ columns: DEFAULT_PREFS.columns, layout: { ...DEFAULT_PREFS.layout, left, side, messageBox } });
+        },
+      },
+    ]);
+
   return (
     <div className="graph" ref={boxRef} style={{ ["--graph-w" as string]: `${graphWidth}px`, ["--graph-cols" as string]: template }}>
       <div
         className="graph-header graph-grid"
+        onContextMenu={columnMenu}
         title={autoHidden.length ? `창이 좁아 숨긴 컬럼: ${autoHidden.map((k) => LABEL[k]).join(", ")}` : undefined}
       >
         {visible.map((k) => {
@@ -239,6 +264,17 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
             </span>
           );
         })}
+        <button
+          className="graph-columns-btn"
+          aria-label="표시할 컬럼 선택"
+          title="표시할 컬럼 (헤더 우클릭으로도 열 수 있음)"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            columnMenu({ clientX: r.right, clientY: r.bottom + 2 });
+          }}
+        >
+          <GearIcon size={13} />
+        </button>
       </div>
       <div className="graph-scroll" ref={scrollRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
         {rows.length === 0 && <div className="empty">아직 커밋이 없습니다. 파일을 만들고 첫 커밋을 해 보세요.</div>}

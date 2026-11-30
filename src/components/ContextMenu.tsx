@@ -8,6 +8,8 @@ export type MenuItem =
       danger?: boolean;
       disabled?: boolean;
       hint?: string;
+      /** Renders a check column; true shows the mark. */
+      checked?: boolean;
       submenu?: MenuItem[];
     };
 
@@ -52,7 +54,8 @@ function MenuList({ items, x, y, onDone }: { items: MenuItem[]; x: number; y: nu
         ) : (
           <li
             key={i}
-            role="menuitem"
+            role={item.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
+            aria-checked={item.checked}
             aria-disabled={item.disabled}
             className={`ctx-item${item.danger ? " danger" : ""}${item.disabled ? " disabled" : ""}${openSub === i ? " open" : ""}`}
             onMouseEnter={() => setOpenSub(item.submenu ? i : null)}
@@ -63,6 +66,7 @@ function MenuList({ items, x, y, onDone }: { items: MenuItem[]; x: number; y: nu
               item.onClick?.();
             }}
           >
+            {item.checked !== undefined && <span className="ctx-check" aria-hidden>{item.checked ? "✓" : ""}</span>}
             <span className="ctx-label">{item.label}</span>
             {item.hint && <span className="ctx-hint">{item.hint}</span>}
             {item.submenu && <span className="ctx-arrow">›</span>}

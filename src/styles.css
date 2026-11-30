@@ -214,6 +214,7 @@ button {
   align-items: center;
 }
 .graph-header {
+  position: relative;
   height: 28px;
   padding-right: 8px;
   border-bottom: 1px solid var(--line);
@@ -1918,6 +1919,38 @@ body.resizing * {
 }
 .graph-row.selected .lane-band {
   opacity: 0.42;
+}
+
+/* ---------- Graph column picker ---------- */
+.graph-columns-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--dim);
+  cursor: pointer;
+  z-index: 3;
+}
+.graph-columns-btn:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.graph-columns-btn:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ctx-check {
+  width: 12px;
+  margin-right: -8px;
+  text-align: center;
 }
 
 /* ---------- Commit detail (GitKraken layout) ---------- */
