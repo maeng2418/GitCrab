@@ -25,6 +25,8 @@ interface Props {
   wipCount: number;
   onViewChanges: () => void;
   busy: boolean;
+  /** Current HEAD sha; whether a commit can be reworded depends on it. */
+  head: string | null;
   /** Rewrites the commit message by rebasing the commits after `base`. */
   onReword: (base: string, steps: RebaseStep[]) => void;
 }
@@ -37,7 +39,7 @@ interface Reword {
 }
 
 /** Unchanged files from "View all files" have an empty status. */
-export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectCommit, wipCount, onViewChanges, busy, onReword }: Props) {
+export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectCommit, wipCount, onViewChanges, busy, head, onReword }: Props) {
   const { prefs, update } = usePrefs();
   const viewAll = prefs.viewAllFiles;
   const [tree, setTree] = useState<{ sha: string; paths: string[] } | null>(null);
@@ -77,6 +79,9 @@ export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectComm
   const [rewordable, setRewordable] = useState<{ sha: string; plan: RebasePlan } | null>(null);
   const parent = detail && detail.parents.length === 1 ? detail.parents[0] : null;
   useEffect(() => {
+    // HEAD moved (checkout, commit, rebase): forget the old answer and any edit based on it.
+    setRewordable(null);
+    setReword(null);
     if (!sha || !parent) return;
     let stale = false;
     api
@@ -86,7 +91,7 @@ export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectComm
     return () => {
       stale = true;
     };
-  }, [repo, sha, parent]);
+  }, [repo, sha, parent, head]);
   const rewordPlan = rewordable && rewordable.sha === sha && parent ? rewordable.plan : null;
 
   const [reword, setReword] = useState<Reword | null>(null);

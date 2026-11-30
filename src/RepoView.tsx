@@ -653,6 +653,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               wipCount={status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0}
               onViewChanges={() => selectRow(WIP)}
               busy={!!busy}
+              head={graph?.head ?? null}
               onReword={(base, steps) => void run({ type: "interactiveRebase", base, steps })}
             />
           ) : (
