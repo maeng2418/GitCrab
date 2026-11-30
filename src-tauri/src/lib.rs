@@ -217,7 +217,7 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu};
     let app_sub = Submenu::with_items(
         app,
-        "gitcrab",
+        "GitCrab",
         true,
         &[
             &P::about(app, None, None)?,
@@ -304,7 +304,7 @@ pub fn run() {
             get_file_at,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running gitcrab");
+        .expect("error while running GitCrab");
 }
 
 #[cfg(test)]

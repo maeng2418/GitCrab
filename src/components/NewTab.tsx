@@ -12,7 +12,7 @@ export function NewTab({ recent, openRepos, onPick, onOpen }: Props) {
   const list = recent.filter((r) => r.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="welcome">
-      <h1>gitcrab</h1>
+      <h1>GitCrab</h1>
       <p className="dim">저장소를 열어 그래프, 스테이징, 브랜치 작업을 시작하세요.</p>
       <button className="btn primary" onClick={onPick}>
         저장소 열기… (⌘O)

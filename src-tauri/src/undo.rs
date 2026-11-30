@@ -1,4 +1,4 @@
-//! App-level undo/redo for operations started from gitcrab.
+//! App-level undo/redo for operations started from GitCrab.
 //!
 //! Each recorded operation stores the git commands that reverse and replay it,
 //! plus the repository state those commands expect. Before undoing or redoing
