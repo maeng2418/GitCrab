@@ -131,9 +131,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Identity-stable: Shell passes an inline closure, which must not retrigger refresh, the poll or auto-fetch.
   const reportUnavailable = useEvent(onUnavailable);
 
-  const refresh = useCallback(async () => {
+  // `passive` (background poll / auto-fetch follow-up) avoids git calls that rewrite the index.
+  const refresh = useCallback(async (passive = false) => {
     try {
-      const state = await api.repoState(repo, commitLimit, visibility);
+      const state = await api.repoState(repo, commitLimit, visibility, passive);
       setUndoState(state.undo);
       fp.current = state.fingerprint;
       loaded.current = true;
@@ -151,11 +152,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
 
   // Status only: skips the graph and refs. Promotes to a full refresh when the WIP row appears or disappears.
   // `silent` is for the background poll: a failure is reported by the next explicit refresh, not on every tick.
-  const refreshStatus = useCallback(async (silent = false) => {
+  // `passive` is kept separate from `silent` (they coincide today); a promoted full refresh inherits it.
+  const refreshStatus = useCallback(async (silent = false, passive = false) => {
     try {
-      const next = await api.statusState(repo);
+      const next = await api.statusState(repo, passive);
       if (wipFlipped(statusRef.current, next.status)) {
-        await refresh();
+        await refresh(passive);
         return;
       }
       applyStatus(next.status);
@@ -188,8 +190,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     const next = await api.fingerprint(repo);
     const cost = performance.now() - t0;
     const plan = planRefresh(fp.current, next);
-    if (plan === "status") await refreshStatus(true);
-    else if (plan === "full") await refresh();
+    if (plan === "status") await refreshStatus(true, true);
+    else if (plan === "full") await refresh(true);
     return cost;
   }, [repo, refresh, refreshStatus]);
 

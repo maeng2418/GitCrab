@@ -46,10 +46,11 @@ fn join<T>(h: thread::ScopedJoinHandle<'_, T>) -> T {
     h.join().expect("git worker thread panicked")
 }
 
-pub fn load(repo: &Path, limit: usize, visibility: &Visibility) -> GitResult<RepoState> {
+/// `passive` loads the status without touching the index (for background polling).
+pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -> GitResult<RepoState> {
     // Status, refs and the log are independent git calls, so run them side by side.
     let (status, branch_refs, head, early_log) = thread::scope(|s| {
-        let a = s.spawn(|| status::load(repo));
+        let a = s.spawn(|| if passive { status::load_passive(repo) } else { status::load(repo) });
         let b = s.spawn(|| (git::current_branch(repo), refs::load(repo)));
         let c = s.spawn(|| {
             let head = git::head_sha(repo);
@@ -106,8 +107,8 @@ pub fn fingerprint(repo: &Path) -> GitResult<Fingerprint> {
     Ok(Fingerprint { status: fp(&status?), refs: refs_part? })
 }
 
-pub fn status_state(repo: &Path) -> GitResult<StatusState> {
-    let status = status::load(repo)?;
+pub fn status_state(repo: &Path, passive: bool) -> GitResult<StatusState> {
+    let status = if passive { status::load_passive(repo)? } else { status::load(repo)? };
     let fingerprint = fp(&status);
     Ok(StatusState { status, fingerprint })
 }

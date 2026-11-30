@@ -45,8 +45,12 @@ async fn get_repo_state(
     repo: String,
     limit: Option<usize>,
     visibility: Option<graph::Visibility>,
+    passive: Option<bool>,
 ) -> Result<snapshot::RepoState, String> {
-    blocking(move || snapshot::load(&PathBuf::from(repo), limit.unwrap_or(2000), &visibility.unwrap_or_default())).await
+    blocking(move || {
+        snapshot::load(&PathBuf::from(repo), limit.unwrap_or(2000), &visibility.unwrap_or_default(), passive.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -55,8 +59,8 @@ async fn get_fingerprint(repo: String) -> Result<snapshot::Fingerprint, String> 
 }
 
 #[tauri::command]
-async fn get_status_state(repo: String) -> Result<snapshot::StatusState, String> {
-    blocking(move || snapshot::status_state(&PathBuf::from(repo))).await
+async fn get_status_state(repo: String, passive: Option<bool>) -> Result<snapshot::StatusState, String> {
+    blocking(move || snapshot::status_state(&PathBuf::from(repo), passive.unwrap_or(false))).await
 }
 
 #[tauri::command]
@@ -337,6 +341,20 @@ mod integration {
         assert!(passive.is_clean());
         assert_eq!(fs::read(&index).unwrap(), before, "passive status must not rewrite the index");
         assert!(status::load(p).unwrap().is_clean());
+    }
+
+    #[test]
+    fn passive_snapshot_and_status_state_leave_the_index_alone() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "1\n", "one");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        fs::write(p.join("a"), "1\n").unwrap();
+        let index = p.join(".git/index");
+        let before = fs::read(&index).unwrap();
+        assert!(snapshot::status_state(p, true).unwrap().status.is_clean());
+        assert!(snapshot::load(p, 100, &Default::default(), true).unwrap().status.is_clean());
+        assert_eq!(fs::read(&index).unwrap(), before, "passive calls must not rewrite the index");
     }
 
     #[test]
@@ -784,7 +802,7 @@ mod integration {
         sh(p, &["tag", "-a", "v1", "-m", "v1"]);
         fs::write(p.join("a"), "dirty\n").unwrap();
 
-        let s = snapshot::load(p, 100, &Default::default()).unwrap();
+        let s = snapshot::load(p, 100, &Default::default(), false).unwrap();
         assert!(s.graph.rows[0].is_wip);
         assert_eq!(s.graph.branch.as_deref(), Some("main"));
         let names: Vec<_> = s.graph.rows[1].refs.iter().map(|r| r.name.as_str()).collect();
@@ -793,7 +811,7 @@ mod integration {
         assert_eq!(s.status.unstaged[0].path, "a");
         let fp = snapshot::fingerprint(p).unwrap();
         assert_eq!((fp.status.as_str(), fp.refs.as_str()), (s.fingerprint.status.as_str(), s.fingerprint.refs.as_str()));
-        assert_eq!(snapshot::status_state(p).unwrap().fingerprint, fp.status);
+        assert_eq!(snapshot::status_state(p, false).unwrap().fingerprint, fp.status);
     }
 
     #[test]
@@ -826,9 +844,9 @@ mod integration {
         for name in ["repo_state", "fingerprint", "status_state"] {
             let t = std::time::Instant::now();
             match name {
-                "repo_state" => drop(snapshot::load(p, 2000, &Default::default()).unwrap()),
+                "repo_state" => drop(snapshot::load(p, 2000, &Default::default(), false).unwrap()),
                 "fingerprint" => drop(snapshot::fingerprint(p).unwrap()),
-                _ => drop(snapshot::status_state(p).unwrap()),
+                _ => drop(snapshot::status_state(p, false).unwrap()),
             }
             println!("{name}: {} ms", t.elapsed().as_millis());
         }

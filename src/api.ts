@@ -4,8 +4,9 @@ import type { Action, RebasePlan, CommitDetail, FileDiff, Fingerprint, GitConfig
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
   initialRepo: () => invoke<string | null>("initial_repo"),
-  repoState: (repo: string, limit?: number, visibility?: Visibility) => invoke<RepoState>("get_repo_state", { repo, limit, visibility }),
-  statusState: (repo: string) => invoke<StatusState>("get_status_state", { repo }),
+  repoState: (repo: string, limit?: number, visibility?: Visibility, passive?: boolean) =>
+    invoke<RepoState>("get_repo_state", { repo, limit, visibility, passive }),
+  statusState: (repo: string, passive?: boolean) => invoke<StatusState>("get_status_state", { repo, passive }),
   fingerprint: (repo: string) => invoke<Fingerprint>("get_fingerprint", { repo }),
   action: (repo: string, action: Action) => invoke<Outcome>("run_action", { repo, action }),
   generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) =>

@@ -355,7 +355,7 @@ pub fn assemble(
 
 #[cfg(test)]
 pub fn load(repo: &Path, limit: usize, visibility: &Visibility) -> GitResult<Graph> {
-    Ok(crate::snapshot::load(repo, limit, visibility)?.graph)
+    Ok(crate::snapshot::load(repo, limit, visibility, false)?.graph)
 }
 
 #[cfg(test)]
