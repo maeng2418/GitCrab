@@ -1,0 +1,216 @@
+import { useEffect, useState } from "react";
+import { usePrefs } from "../prefs";
+import type { FileChange, Status } from "../types";
+import { STATUS_LABEL, splitPath } from "../format";
+
+const SUMMARY_SOFT_LIMIT = 72;
+
+function FileRow({
+  file,
+  active,
+  actionLabel,
+  busy,
+  onOpen,
+  onAction,
+}: {
+  file: FileChange;
+  active: boolean;
+  actionLabel?: string;
+  busy: boolean;
+  onOpen: () => void;
+  onAction?: () => void;
+}) {
+  const { dir, name } = splitPath(file.path);
+  const code = file.status === "?" ? "N" : file.status;
+  return (
+    <li className={`file-row${active ? " active" : ""}`} onClick={onOpen} title={file.path}>
+      <span className={`status-badge s-${code}`} title={STATUS_LABEL[file.status]}>
+        {code === "N" ? "+" : code}
+      </span>
+      <span className="file-name">
+        <span className="dim">{dir}</span>
+        {name}
+      </span>
+      {onAction && actionLabel && (
+        <button
+          className="btn small row-action"
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            onAction();
+          }}
+        >
+          {actionLabel}
+        </button>
+      )}
+    </li>
+  );
+}
+
+interface Props {
+  status: Status;
+  branch: string | null;
+  busy: boolean;
+  activePath: { path: string; staged: boolean } | null;
+  onOpenFile: (file: FileChange, staged: boolean) => void;
+  onStage: (paths: string[]) => void;
+  onUnstage: (paths: string[]) => void;
+  onStageAll: () => void;
+  onUnstageAll: () => void;
+  onCommit: (message: string, stageAllFirst: boolean) => Promise<boolean>;
+}
+
+export function StagingPanel(props: Props) {
+  const { status, branch, busy, activePath } = props;
+  const { prefs } = usePrefs();
+  const template = prefs.useCommitTemplate ? prefs.commitTemplate : "";
+  const [tplSummary, ...tplRest] = template.split("\n");
+  const tplDescription = tplRest.join("\n").trim();
+  const [summary, setSummary] = useState(tplSummary ?? "");
+  const [description, setDescription] = useState(tplDescription);
+
+  // During a merge/cherry-pick, prefill the message git prepared (MERGE_MSG).
+  const pending = status.operationMessage;
+  useEffect(() => {
+    if (!pending) return;
+    const [first, ...rest] = pending.split("\n");
+    setSummary((s) => (s.trim() && s !== tplSummary ? s : first));
+    setDescription((d) => (d.trim() && d !== tplDescription ? d : rest.join("\n").trim()));
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const message = description.trim() ? `${summary.trim()}\n\n${description.trim()}` : summary.trim();
+  const canCommit = !busy && summary.trim().length > 0 && (status.staged.length > 0 || status.operation === "merge");
+  const canCommitAll = !busy && summary.trim().length > 0 && (status.staged.length > 0 || status.unstaged.length > 0);
+
+  const submit = async (stageAllFirst: boolean) => {
+    if (stageAllFirst ? !canCommitAll : !canCommit) return;
+    if (await props.onCommit(message, stageAllFirst)) {
+      setSummary(tplSummary ?? "");
+      setDescription(tplDescription);
+    }
+  };
+
+  // Cmd/Ctrl+Enter commits staged files; with Shift it stages everything first.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      void submit(e.shiftKey);
+    }
+  };
+
+  const isActive = (f: FileChange, staged: boolean) => activePath?.path === f.path && activePath.staged === staged;
+
+  return (
+    <div className="panel staging">
+      <div className="panel-title">
+        <span>작업 중인 변경</span>
+        {branch && <span className="branch-pill">⎇ {branch}</span>}
+      </div>
+
+      {status.conflicted.length > 0 && (
+        <section className="file-section conflicted">
+          <header>
+            <span>충돌 ({status.conflicted.length})</span>
+          </header>
+          <p className="hint">충돌을 해결한 뒤 파일을 스테이징하면 해결로 표시됩니다.</p>
+          <ul>
+            {status.conflicted.map((f) => (
+              <FileRow
+                key={f.path}
+                file={f}
+                busy={busy}
+                active={isActive(f, false)}
+                actionLabel="해결됨으로 표시"
+                onOpen={() => props.onOpenFile(f, false)}
+                onAction={() => props.onStage([f.path])}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="file-section">
+        <header>
+          <span>Unstaged ({status.unstaged.length})</span>
+          <button className="btn small" disabled={busy || status.unstaged.length === 0} onClick={props.onStageAll} title="⌘⇧S">
+            모두 스테이징
+          </button>
+        </header>
+        <ul>
+          {status.unstaged.map((f) => (
+            <FileRow
+              key={f.path}
+              file={f}
+              busy={busy}
+              active={isActive(f, false)}
+              actionLabel="Stage"
+              onOpen={() => props.onOpenFile(f, false)}
+              onAction={() => props.onStage([f.path])}
+            />
+          ))}
+          {status.unstaged.length === 0 && <li className="hint">변경 없음</li>}
+        </ul>
+      </section>
+
+      <section className="file-section">
+        <header>
+          <span>Staged ({status.staged.length})</span>
+          <button className="btn small" disabled={busy || status.staged.length === 0} onClick={props.onUnstageAll} title="⌘⇧U">
+            모두 언스테이징
+          </button>
+        </header>
+        <ul>
+          {status.staged.map((f) => (
+            <FileRow
+              key={f.path}
+              file={f}
+              busy={busy}
+              active={isActive(f, true)}
+              actionLabel="Unstage"
+              onOpen={() => props.onOpenFile(f, true)}
+              onAction={() => props.onUnstage([f.path])}
+            />
+          ))}
+          {status.staged.length === 0 && <li className="hint">스테이징된 파일 없음</li>}
+        </ul>
+      </section>
+
+      <section className="commit-box">
+        <div className="summary-row">
+          <input
+            className="input"
+            placeholder="커밋 요약"
+            value={summary}
+            onChange={(e) => setSummary(e.target.value)}
+            onKeyDown={onKeyDown}
+            aria-label="커밋 요약"
+          />
+          <span className={`counter${summary.length > SUMMARY_SOFT_LIMIT ? " over" : ""}`}>
+            {SUMMARY_SOFT_LIMIT - summary.length}
+          </span>
+        </div>
+        <textarea
+          className="input"
+          placeholder="설명 (선택)"
+          rows={4}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          onKeyDown={onKeyDown}
+          aria-label="커밋 설명"
+        />
+        <button className="btn primary" disabled={!canCommit} onClick={() => void submit(false)} title="⌘Enter">
+          {status.operation === "merge"
+            ? "머지 커밋"
+            : status.staged.length > 0
+              ? `파일 ${status.staged.length}개 커밋`
+              : "스테이징된 파일 없음"}
+        </button>
+        <p className="hint">
+          ⌘Enter 커밋 · ⌘⇧Enter 전체 스테이징 후 커밋
+          {prefs.pushAfterCommit && " · 커밋 후 자동 push"}
+          {prefs.skipHooks && " · hook 건너뜀"}
+        </p>
+      </section>
+    </div>
+  );
+}
