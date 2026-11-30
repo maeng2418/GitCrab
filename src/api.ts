@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Action, RebasePlan, UndoState, CommitDetail, FileDiff, GitConfig, Graph, Outcome, Refs, Status, Visibility } from "./types";
+import type { Action, RebasePlan, CommitDetail, FileDiff, Fingerprint, GitConfig, Outcome, RepoState, StatusState, Visibility } from "./types";
 
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
   initialRepo: () => invoke<string | null>("initial_repo"),
-  graph: (repo: string, limit?: number, visibility?: Visibility) => invoke<Graph>("get_graph", { repo, limit, visibility }),
-  refs: (repo: string) => invoke<Refs>("get_refs", { repo }),
+  repoState: (repo: string, limit?: number, visibility?: Visibility) => invoke<RepoState>("get_repo_state", { repo, limit, visibility }),
+  statusState: (repo: string) => invoke<StatusState>("get_status_state", { repo }),
+  fingerprint: (repo: string) => invoke<Fingerprint>("get_fingerprint", { repo }),
   action: (repo: string, action: Action) => invoke<Outcome>("run_action", { repo, action }),
   generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) =>
     invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
@@ -17,10 +18,8 @@ export const api = {
   ) => invoke<void>("open_diff_tool", { repo, tool, spec }),
   openMergeTool: (repo: string, tool: string, path: string) => invoke<void>("open_merge_tool", { repo, tool, path }),
   rebasePlan: (repo: string, base: string) => invoke<RebasePlan>("get_rebase_plan", { repo, base }),
-  undoState: (repo: string) => invoke<UndoState>("get_undo_state", { repo }),
   undo: (repo: string) => invoke<string>("undo_last", { repo }),
   redo: (repo: string) => invoke<string>("redo_last", { repo }),
-  status: (repo: string) => invoke<Status>("get_status", { repo }),
   workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean) =>
     invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked }),
   stage: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),

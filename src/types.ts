@@ -185,3 +185,21 @@ export interface RebasePlan {
   hasMerges: boolean;
   branch: string | null;
 }
+
+export interface Fingerprint {
+  status: string;
+  refs: string;
+}
+
+export interface RepoState {
+  graph: Graph;
+  status: Status;
+  refs: Refs;
+  undo: UndoState;
+  fingerprint: Fingerprint;
+}
+
+export interface StatusState {
+  status: Status;
+  fingerprint: string;
+}
