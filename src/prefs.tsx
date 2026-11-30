@@ -142,11 +142,19 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   // Do not lose the last change when the window closes inside the debounce period.
   useEffect(() => {
     const flush = () => persist.flush();
+    // Some WebViews fire neither pagehide nor beforeunload on quit; hidden/blur are the fallback.
+    const flushIfHidden = () => {
+      if (document.hidden) persist.flush();
+    };
     window.addEventListener("pagehide", flush);
     window.addEventListener("beforeunload", flush);
+    window.addEventListener("blur", flush);
+    document.addEventListener("visibilitychange", flushIfHidden);
     return () => {
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("blur", flush);
+      document.removeEventListener("visibilitychange", flushIfHidden);
     };
   }, []);
 

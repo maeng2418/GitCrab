@@ -144,7 +144,7 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
           </button>
         )}
         {isWorking && onFile && (
-          <button className="btn" disabled={busy} onClick={onFile}>
+          <button className="btn" disabled={busy || loading} onClick={onFile}>
             {staged ? "파일 언스테이징" : "파일 스테이징"}
           </button>
         )}
@@ -165,7 +165,7 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
             <div className="hunk-header">
               <span className="mono">{hunk.header}</span>
               {hunkActions && (
-                <button className="btn small" disabled={busy} onClick={() => onHunk(hi)}>
+                <button className="btn small" disabled={busy || loading} onClick={() => onHunk(hi)}>
                   {hunkLabel}
                 </button>
               )}

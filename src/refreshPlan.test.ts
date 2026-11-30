@@ -24,3 +24,9 @@ test("wipFlipped is true only when the tree goes clean <-> dirty", () => {
   expect(wipFlipped(st(0, 0), st(0, 1))).toBe(true);
   expect(wipFlipped(null, st(0, 0))).toBe(true); // nothing loaded yet
 });
+
+test("wipFlipped treats a conflicted-only tree as dirty", () => {
+  const conflicted: Status = { ...st(0, 0), conflicted: [{ path: "c", origPath: null, status: "U" }] };
+  expect(wipFlipped(st(0, 0), conflicted)).toBe(true);
+  expect(wipFlipped(conflicted, st(0, 1))).toBe(false);
+});

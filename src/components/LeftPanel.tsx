@@ -239,12 +239,15 @@ export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftP
     setRange((prev) => (sameRange(prev, next) ? prev : next));
   }, []);
   const onScroll = useCallback(() => {
+    // A hovered row that scrolls out of the window unmounts without a mouseleave; clear the linked highlight.
+    // The parent's setHoverSha(null) bails out when already null, so this costs no render.
+    onHoverSha(null);
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
       syncRange();
     });
-  }, [syncRange]);
+  }, [syncRange, onHoverSha]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
   useLayoutEffect(syncRange, [syncRange, offsets, viewport]);
   useLayoutEffect(() => {
