@@ -1,10 +1,49 @@
+<div align="center">
+
+<img src=".github/assets/icon.png" width="128" height="128" alt="GitCrab 아이콘" />
+
 # GitCrab
 
-커밋 그래프를 중심으로 쓰는 데스크톱 Git 클라이언트입니다. Tauri 2(Rust)와 React 19로 만들었고, 설치된 앱 번들은 약 7MB입니다.
+**커밋 그래프를 중심으로 쓰는 가볍고 빠른 데스크톱 Git 클라이언트**
+
+[![Tauri](https://img.shields.io/badge/Tauri-2.12-24C8D8?logo=tauri&logoColor=white)](https://tauri.app)
+[![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Rust](https://img.shields.io/badge/Rust-1.95-000000?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)](https://vite.dev)
+![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)-lightgrey?logo=apple)
+
+[다운로드](#다운로드) · [주요 기능](#주요-기능) · [개발](#개발) · [단축키](#단축키)
+
+<img src=".github/assets/main.png" alt="커밋 그래프, 브랜치 목록, 커밋 상세가 보이는 GitCrab 메인 화면" />
+
+</div>
+
+Tauri 2(Rust)와 React 19로 만들었습니다. 설치 파일은 약 5MB, 설치된 앱은 약 8MB입니다.
 
 Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설치된 `git` CLI를 그대로 실행합니다. 터미널에서 쓰는 설정, 훅, SSH 구성이 앱에서도 똑같이 적용됩니다.
 
-> 현재 macOS에서만 빌드하고 사용해 봤습니다. Windows와 Linux용 아이콘과 일부 분기 코드는 있지만 검증하지 않았습니다.
+## 다운로드
+
+**[최신 버전 받기 (Releases)](../../releases/latest)** — `GitCrab_0.1.0_aarch64.dmg`, Apple Silicon Mac용
+
+1. `.dmg`를 열고 GitCrab을 Applications 폴더로 끌어다 놓습니다.
+2. 앱이 서명·공증되어 있지 않아 처음 실행할 때 macOS가 막습니다. 터미널에서 아래 명령을 한 번 실행합니다.
+
+   ```sh
+   xattr -cr /Applications/GitCrab.app
+   ```
+
+3. GitCrab을 엽니다.
+
+`git`이 설치되어 있어야 합니다. Intel Mac용 빌드는 없으며, 아래 [빌드와 설치](#빌드와-설치)대로 직접 빌드하면 됩니다.
+
+## 화면
+
+| 스테이징과 diff | 프로필 |
+|---|---|
+| <img src=".github/assets/diff.png" alt="hunk 단위 diff와 스테이징 패널" /> | <img src=".github/assets/profiles.png" alt="프로필별 작성자와 GitHub 계정 설정" /> |
+| 파일·hunk 단위로 스테이징하고 바로 커밋합니다. | 회사·개인 프로필을 전환하면 탭, 설정, 작성자가 함께 바뀝니다. |
 
 ## 주요 기능
 
@@ -97,9 +136,9 @@ pnpm tauri build --bundles app
 cp -R src-tauri/target/release/bundle/macos/GitCrab.app /Applications/
 ```
 
-`.dmg`까지 만들려면 `--bundles app` 없이 `pnpm tauri build`를 실행합니다.
+배포용 `.dmg`는 `pnpm tauri build --bundles app,dmg`로 만듭니다. 결과물은 `src-tauri/target/release/bundle/dmg/`에 생깁니다.
 
-앱은 서명과 공증을 하지 않습니다. 직접 빌드한 Mac에서는 그대로 열리지만, 다른 Mac으로 옮기면 Gatekeeper가 막습니다.
+직접 빌드한 Mac에서는 앱이 그대로 열립니다. macOS에서만 빌드하고 사용해 봤고, Windows와 Linux는 검증하지 않았습니다.
 
 ## 단축키
 
