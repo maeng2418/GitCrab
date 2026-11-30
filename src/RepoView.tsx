@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
-import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, Operation, Refs, Status, Visibility } from "./types";
+import { planRefresh, wipFlipped } from "./refreshPlan";
+import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, Refs, RemoteBranch, Stash, Status, Tag, Visibility, Fingerprint } from "./types";
+import { useEvent } from "./useEvent";
+import { LruCache } from "./lruCache";
 import { GraphView } from "./components/GraphView";
 import { CommitSearch } from "./components/CommitSearch";
 import { searchRows } from "./commitSearch";
@@ -12,6 +15,7 @@ import { LeftPanel } from "./components/LeftPanel";
 import { Resizer } from "./components/Resizer";
 import { InteractiveRebase } from "./components/InteractiveRebase";
 import { DEFAULT_PREFS } from "./prefs";
+import { pollDelay } from "./pollDelay";
 import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
@@ -20,7 +24,8 @@ import { effectiveIdentity, IDENTITY_EVENT } from "./profiles";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
 const WIP = "WIP";
-const POLL_MS = 4000;
+// Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
+const EMPTY_ROWS: GraphRow[] = [];
 
 const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
@@ -91,7 +96,19 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null });
   const filterRef = useRef<HTMLInputElement>(null);
-  const signature = useRef("");
+  // Fingerprint of the last loaded state; the poll compares against it.
+  const fp = useRef<Fingerprint | null>(null);
+  const statusRef = useRef<Status | null>(null);
+  const diffTargetRef = useRef<DiffTarget | null>(null);
+  // Per-repo caches (one RepoView per repo); a sha's details and per-file diff are immutable.
+  const detailCache = useRef(new LruCache<string, CommitDetail>(200));
+  const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
+  const polling = useRef(false);
+  const busyRef = useRef<string | null>(null);
+  // Bumped to refetch the working-tree diff; commit diffs only refetch when the target changes.
+  const [diffEpoch, setDiffEpoch] = useState(0);
+  busyRef.current = busy;
+  diffTargetRef.current = diffTarget;
   const loaded = useRef(false);
 
   const notify = useCallback((kind: Toast["kind"], message: string) => {
@@ -110,28 +127,50 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     setCommitLimit((n) => n + Math.max(prefs.graphCommitLimit, 500));
   }, [prefs.graphCommitLimit]);
 
-  const refresh = useCallback(async () => {
+  const applyStatus = useCallback((st: Status) => {
+    statusRef.current = st;
+    setStatus(st);
+    if (diffTargetRef.current?.kind === "working") setDiffEpoch((n) => n + 1);
+  }, []);
+
+  // Identity-stable: Shell passes an inline closure, which must not retrigger refresh, the poll or auto-fetch.
+  const reportUnavailable = useEvent(onUnavailable);
+
+  // `passive` (background poll / auto-fetch follow-up) avoids git calls that rewrite the index.
+  const refresh = useCallback(async (passive = false) => {
     try {
-      const [g, s, r, u] = await Promise.all([
-        api.graph(repo, commitLimit, visibility),
-        api.status(repo),
-        api.refs(repo),
-        api.undoState(repo),
-      ]);
-      setUndoState(u);
-      signature.current = JSON.stringify([s, r]);
+      const state = await api.repoState(repo, commitLimit, visibility, passive);
+      setUndoState(state.undo);
+      fp.current = state.fingerprint;
       loaded.current = true;
-      setGraph(g);
-      setStatus(s);
-      setRefs(r);
-      setSelected((cur) => (cur && g.rows.some((row) => row.sha === cur) ? cur : (g.rows[0]?.sha ?? null)));
+      setGraph(state.graph);
+      applyStatus(state.status);
+      setRefs(state.refs);
+      setSelected((cur) => (cur && state.graph.rows.some((row) => row.sha === cur) ? cur : (state.graph.rows[0]?.sha ?? null)));
     } catch (e) {
-      if (!loaded.current) onUnavailable(errorText(e));
+      if (!loaded.current) reportUnavailable(errorText(e));
       else notify("error", errorText(e));
     } finally {
       setLoadingMore(false);
     }
-  }, [repo, commitLimit, visibility, notify, onUnavailable]);
+  }, [repo, commitLimit, visibility, notify, reportUnavailable, applyStatus]);
+
+  // Status only: skips the graph and refs. Promotes to a full refresh when the WIP row appears or disappears.
+  // `silent` is for the background poll: a failure is reported by the next explicit refresh, not on every tick.
+  // `passive` is kept separate from `silent` (they coincide today); a promoted full refresh inherits it.
+  const refreshStatus = useCallback(async (silent = false, passive = false) => {
+    try {
+      const next = await api.statusState(repo, passive);
+      if (wipFlipped(statusRef.current, next.status)) {
+        await refresh(passive);
+        return;
+      }
+      applyStatus(next.status);
+      if (fp.current) fp.current = { ...fp.current, status: next.fingerprint };
+    } catch (e) {
+      if (!silent) notify("error", errorText(e));
+    }
+  }, [repo, refresh, applyStatus, notify]);
 
   useEffect(() => {
     void refresh();
@@ -151,28 +190,82 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener(IDENTITY_EVENT, read);
   }, [repo, active]);
 
-  // Pick up changes made outside the app while this tab is visible.
+  // Compare the cheap fingerprint with the last loaded state and reload only what changed.
+  // Returns the wall-clock cost of the fingerprint call (one poll's git cost). Throws if the fingerprint fails.
+  const syncIfChanged = useCallback(async () => {
+    const t0 = performance.now();
+    const next = await api.fingerprint(repo);
+    const cost = performance.now() - t0;
+    const plan = planRefresh(fp.current, next);
+    if (plan === "status") await refreshStatus(true, true);
+    else if (plan === "full") await refresh(true);
+    return cost;
+  }, [repo, refresh, refreshStatus]);
+
+  // Pick up changes made outside the app while this tab is visible. One setTimeout chain: 4s when focused,
+  // slower in the background or on slow repositories, stopped while hidden (see pollDelay).
   useEffect(() => {
     if (!active) return;
-    const check = async () => {
-      try {
-        const [s, r] = await Promise.all([api.status(repo), api.refs(repo)]);
-        if (JSON.stringify([s, r]) !== signature.current) void refresh();
-      } catch {
-        /* reported by the next explicit refresh */
+    let stopped = false;
+    let inFlight = false;
+    let lastMs = 0;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (stopped) return;
+      const delay = pollDelay({ focused: document.hasFocus(), hidden: document.hidden, lastMs });
+      if (delay != null) timer = window.setTimeout(tick, delay);
+    };
+    async function tick() {
+      timer = undefined;
+      if (stopped || inFlight) return;
+      // Wait for the initial load (it fills fp) so the first poll cannot trigger a second full load.
+      if (!document.hidden && fp.current && !polling.current && !busyRef.current) {
+        inFlight = true;
+        polling.current = true;
+        try {
+          lastMs = await syncIfChanged();
+        } catch {
+          /* reported by the next explicit refresh */
+        } finally {
+          polling.current = false;
+          inFlight = false;
+        }
       }
+      schedule();
+    }
+    // Poll now and continue the chain from there; an in-flight poll reschedules itself.
+    const restart = () => {
+      if (stopped || inFlight) return;
+      window.clearTimeout(timer);
+      timer = undefined;
+      void tick();
     };
-    void check();
-    const id = window.setInterval(check, POLL_MS);
-    window.addEventListener("focus", check);
+    const onVisibility = () => {
+      if (document.hidden) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      } else restart();
+    };
+    void tick();
+    window.addEventListener("focus", restart);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.clearInterval(id);
-      window.removeEventListener("focus", check);
+      stopped = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", restart);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [active, repo, refresh]);
+  }, [active, syncIfChanged]);
 
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
+  // The working diff can change on disk without the status changing; refetch it when the window regains focus.
+  useEffect(() => {
+    if (!active) return;
+    const onFocus = () => {
+      if (diffTargetRef.current?.kind === "working") setDiffEpoch((n) => n + 1);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [active]);
 
   // Auto-fetch (Preferences > General). Silent unless it fails.
   useEffect(() => {
@@ -181,13 +274,15 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       if (busyRef.current || !refs?.remoteNames.length) return;
       try {
         await api.action(repo, { type: "fetch", prune: prefs.autoPrune });
-        void refresh();
       } catch {
         notify("warn", "자동 fetch에 실패했습니다. 직접 fetch해서 자세한 내용을 확인하세요.");
+        return;
       }
+      // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
+      syncIfChanged().catch(() => {});
     }, prefs.autoFetchMinutes * 60_000);
     return () => window.clearInterval(id);
-  }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, refs?.remoteNames.length, refresh, notify]);
+  }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, refs?.remoteNames.length, syncIfChanged, notify]);
 
   const run = useCallback(
     async (action: Action, opts?: { silent?: boolean }): Promise<RunResult> => {
@@ -210,7 +305,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   );
 
   const runOp = useCallback(
-    async (op: () => Promise<unknown>, label = "작업 중") => {
+    async (op: () => Promise<unknown>, label = "작업 중", scope: "status" | "full" = "full") => {
       setBusy(label);
       try {
         await op();
@@ -219,11 +314,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         notify("error", errorText(e));
         return false;
       } finally {
-        await refresh();
+        await (scope === "status" ? refreshStatus() : refresh());
         setBusy(null);
       }
     },
-    [notify, refresh],
+    [notify, refresh, refreshStatus],
   );
 
   const saveVisibility = useCallback(
@@ -273,21 +368,43 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       setDetail(null);
       return;
     }
+    const hit = detailCache.current.get(selected);
+    if (hit) {
+      setDetail(hit);
+      return;
+    }
     let stale = false;
     setDetail(null);
-    api
-      .commitDetail(repo, selected)
-      .then((d) => !stale && setDetail(d))
-      .catch((e) => !stale && notify("error", errorText(e)));
+    // Wait briefly so commits passed over during key-repeat are never requested.
+    const timer = setTimeout(() => {
+      api
+        .commitDetail(repo, selected)
+        .then((d) => {
+          detailCache.current.set(selected, d);
+          if (!stale) setDetail(d);
+        })
+        .catch((e) => !stale && notify("error", errorText(e)));
+    }, 60);
     return () => {
       stale = true;
+      clearTimeout(timer);
     };
   }, [repo, selected, notify]);
 
-  // Diff for the open file; re-runs after each refresh so hunks match the index.
+  // Diff for the open file; working diffs refetch on diffEpoch so hunks match the index.
   useEffect(() => {
     if (!diffTarget) {
       setDiff(null);
+      return;
+    }
+    // A commit's per-file diff never changes for a given sha; working-tree diffs and whole-file views
+    // (status "", full file contents) are never cached.
+    const cacheKey =
+      diffTarget.kind === "commit" && diffTarget.file.status !== "" ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}` : null;
+    const hit = cacheKey !== null ? commitDiffCache.current.get(cacheKey) : undefined;
+    if (hit) {
+      setDiff(hit);
+      setDiffLoading(false);
       return;
     }
     let stale = false;
@@ -299,13 +416,16 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           ? api.fileAt(repo, diffTarget.sha, diffTarget.file.path)
           : api.commitDiff(repo, diffTarget.sha, diffTarget.file.path, diffTarget.file.origPath);
     req
-      .then((d) => !stale && setDiff(d))
+      .then((d) => {
+        if (cacheKey !== null) commitDiffCache.current.set(cacheKey, d);
+        if (!stale) setDiff(d);
+      })
       .catch((e) => !stale && notify("error", errorText(e)))
       .finally(() => !stale && setDiffLoading(false));
     return () => {
       stale = true;
     };
-  }, [repo, diffTarget, status, notify]);
+  }, [repo, diffTarget, diffEpoch, notify]);
 
   // When staging moves a file between lists, follow it or close the diff.
   useEffect(() => {
@@ -366,8 +486,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     };
   }, [active, undoRedo]);
 
-  const stageAll = useCallback(() => void runOp(() => api.stageAll(repo)), [repo, runOp]);
-  const unstageAll = useCallback(() => void runOp(() => api.unstageAll(repo)), [repo, runOp]);
+  const stageAll = useCallback(() => void runOp(() => api.stageAll(repo), undefined, "status"), [repo, runOp]);
+  const unstageAll = useCallback(() => void runOp(() => api.unstageAll(repo), undefined, "status"), [repo, runOp]);
 
   const pull = useCallback(
     (choice: PullChoice, makeDefault: boolean) => {
@@ -460,10 +580,92 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [active, graph, selected, diffTarget, stageAll, unstageAll, selectRow, f, current, run, prefs.autoPrune, toggleLeft, leftOpen, openSearch]);
 
-  const rowMenu = (e: React.MouseEvent, row: GraphRow) => {
+  // Stable callbacks for the memoized panels: identity never changes, the latest closure is always called.
+  const rowMenu = useEvent((e: React.MouseEvent, row: GraphRow) => {
     selectRow(row.sha);
     openMenu(e, commitMenu(menuCtx, row, stageAll, unstageAll));
-  };
+  });
+  const onSelectSha = useEvent((sha: string) => jumpTo(sha));
+  const onCheckoutLocal = useEvent((b: LocalBranch) => void run({ type: "checkout", target: b.name }));
+  const onCheckoutRemote = useEvent((r: RemoteBranch) => void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch }));
+  const onLocalMenu = useEvent((e: React.MouseEvent, b: LocalBranch) => openMenu(e, localBranchMenu(menuCtx, b)));
+  const onRemoteMenu = useEvent((e: React.MouseEvent, r: RemoteBranch) => openMenu(e, remoteBranchMenu(menuCtx, r)));
+  const onTagMenu = useEvent((e: React.MouseEvent, t: Tag) => openMenu(e, tagMenu(menuCtx, t)));
+  const onStashMenu = useEvent((e: React.MouseEvent, s: Stash) => openMenu(e, stashMenu(menuCtx, s)));
+  const onToggleSolo = useEvent((full: string) => toggleSolo(full));
+  const onToggleHidden = useEvent((full: string) => toggleHidden(full));
+  const onRefDoubleClick = useEvent((ref: RefLabel) => {
+    if (ref.kind === "local" && !ref.isHead) void run({ type: "checkout", target: ref.name });
+    else if (ref.kind === "remote") {
+      const r = refs?.remotes.find((x) => x.name === ref.name);
+      if (r) void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch });
+    }
+  });
+  const onLoadMore = useEvent(() => loadMore());
+  const onWipSummary = useEvent((summary: string) => setDraft((d) => ({ ...d, summary })));
+  const onCloseDiff = useEvent(() => setDiffTarget(null));
+  const onExternal = useEvent(() => {
+    if (!diffTarget) return;
+    api
+      .openDiffTool(
+        repo,
+        prefs.diffTool,
+        diffTarget.kind === "working"
+          ? { kind: "working", path: diffTarget.file.path, staged: diffTarget.staged }
+          : { kind: "commit", sha: diffTarget.sha, path: diffTarget.file.path },
+      )
+      .catch((e) => notify("error", errorText(e)));
+  });
+  const onHunk = useEvent((i: number) => {
+    if (diffTarget?.kind !== "working") return;
+    void runOp(() => api.applyHunk(repo, diffTarget.file.path, i, diffTarget.staged), undefined, "status");
+  });
+  const onFile = useEvent(() => {
+    if (diffTarget?.kind !== "working") return;
+    void runOp(() => (diffTarget.staged ? api.unstage(repo, [diffTarget.file.path]) : api.stage(repo, [diffTarget.file.path])), undefined, "status");
+  });
+  const onOpenWorkingFile = useEvent((file: FileChange, staged: boolean) => setDiffTarget({ kind: "working", file, staged }));
+  const onStage = useEvent((paths: string[]) => void runOp(() => api.stage(repo, paths), undefined, "status"));
+  const onUnstage = useEvent((paths: string[]) => void runOp(() => api.unstage(repo, paths), undefined, "status"));
+  const onStageAll = useEvent(() => stageAll());
+  const onUnstageAll = useEvent(() => unstageAll());
+  const onCommit = useEvent((message: string, stageAllFirst: boolean) => commit(message, stageAllFirst));
+  const onDiscardAll = useEvent(async () => {
+    if (!status) return;
+    const n = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
+    const ok = await dialogs.confirm({
+      title: `변경된 파일 ${n}개를 모두 버릴까요?`,
+      message: "staged·unstaged 변경과 새로 만든 파일이 전부 삭제됩니다. 이 작업은 되돌릴 수 없습니다. (.gitignore로 무시되는 파일은 남습니다.)",
+      confirmLabel: "모두 버리기",
+      danger: true,
+    });
+    if (ok) {
+      setDiffTarget(null);
+      await run({ type: "discardAll" });
+    }
+  });
+  const onMergeTool = useEvent((path: string) => {
+    notify("info", "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.");
+    api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
+  });
+  const onOpenCommitFile = useEvent((file: FileChange) => {
+    if (selected) setDiffTarget({ kind: "commit", sha: selected, file });
+  });
+  const onViewChanges = useEvent(() => selectRow(WIP));
+  const onReword = useEvent((base: string, steps: RebaseStep[]) => void run({ type: "interactiveRebase", base, steps }));
+
+  // Derived props with stable identity while their data is unchanged.
+  const rows = graph?.rows ?? EMPTY_ROWS;
+  const shownCommits = useMemo(() => rows.filter((r) => !r.isWip).length, [rows]);
+  const stagingActivePath = useMemo(
+    () => (diffTarget?.kind === "working" ? { path: diffTarget.file.path, staged: diffTarget.staged } : null),
+    [diffTarget],
+  );
+  const wipCount = useMemo(
+    () => (status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0),
+    [status],
+  );
+  const commitActivePath = diffTarget?.kind === "commit" ? diffTarget.file.path : null;
 
   const op = status?.operation ?? null;
   const repoName = repo.split("/").pop() ?? repo;
@@ -535,20 +737,20 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           <LeftPanel
             ref={filterRef}
             refs={refs}
-            shownCommits={graph?.rows.filter((r) => !r.isWip).length ?? 0}
+            shownCommits={shownCommits}
             filter={filter}
             onFilter={setFilter}
             soloed={soloed}
             hidden={hidden}
-            onToggleSolo={toggleSolo}
-            onToggleHidden={toggleHidden}
-            onSelectSha={jumpTo}
-            onCheckoutLocal={(b) => void run({ type: "checkout", target: b.name })}
-            onCheckoutRemote={(r) => void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch })}
-            onLocalMenu={(e, b) => openMenu(e, localBranchMenu(menuCtx, b))}
-            onRemoteMenu={(e, r) => openMenu(e, remoteBranchMenu(menuCtx, r))}
-            onTagMenu={(e, t) => openMenu(e, tagMenu(menuCtx, t))}
-            onStashMenu={(e, s) => openMenu(e, stashMenu(menuCtx, s))}
+            onToggleSolo={onToggleSolo}
+            onToggleHidden={onToggleHidden}
+            onSelectSha={onSelectSha}
+            onCheckoutLocal={onCheckoutLocal}
+            onCheckoutRemote={onCheckoutRemote}
+            onLocalMenu={onLocalMenu}
+            onRemoteMenu={onRemoteMenu}
+            onTagMenu={onTagMenu}
+            onStashMenu={onStashMenu}
             onHoverSha={setHoverSha}
           />
         )}
@@ -593,56 +795,29 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               diff={diff}
               loading={diffLoading}
               busy={!!busy}
-              onClose={() => setDiffTarget(null)}
-              onExternal={() =>
-                api
-                  .openDiffTool(
-                    repo,
-                    prefs.diffTool,
-                    diffTarget.kind === "working"
-                      ? { kind: "working", path: diffTarget.file.path, staged: diffTarget.staged }
-                      : { kind: "commit", sha: diffTarget.sha, path: diffTarget.file.path },
-                  )
-                  .catch((e) => notify("error", errorText(e)))
-              }
-              onHunk={
-                diffTarget.kind === "working"
-                  ? (i) => void runOp(() => api.applyHunk(repo, diffTarget.file.path, i, diffTarget.staged))
-                  : undefined
-              }
-              onFile={
-                diffTarget.kind === "working"
-                  ? () =>
-                      void runOp(() =>
-                        diffTarget.staged ? api.unstage(repo, [diffTarget.file.path]) : api.stage(repo, [diffTarget.file.path]),
-                      )
-                  : undefined
-              }
+              onClose={onCloseDiff}
+              onExternal={onExternal}
+              onHunk={diffTarget.kind === "working" ? onHunk : undefined}
+              onFile={diffTarget.kind === "working" ? onFile : undefined}
             />
           ) : (
             <GraphView
-              rows={graph?.rows ?? []}
+              rows={rows}
               columns={graph?.columns ?? 1}
               head={graph?.head ?? null}
               status={status}
               selected={selected}
               onSelect={selectRow}
               onRowContextMenu={rowMenu}
-              onRefDoubleClick={(ref) => {
-                if (ref.kind === "local" && !ref.isHead) void run({ type: "checkout", target: ref.name });
-                else if (ref.kind === "remote") {
-                  const r = refs?.remotes.find((x) => x.name === ref.name);
-                  if (r) void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch });
-                }
-              }}
+              onRefDoubleClick={onRefDoubleClick}
               truncated={graph?.truncated ?? false}
               loadingMore={loadingMore}
-              onLoadMore={loadMore}
+              onLoadMore={onLoadMore}
               me={me}
               linked={hoverSha}
               matches={matchSet}
               wipSummary={draft.summary}
-              onWipSummary={(summary) => setDraft((d) => ({ ...d, summary }))}
+              onWipSummary={onWipSummary}
             />
           )}
         </div>
@@ -662,45 +837,30 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               status={status}
               branch={current}
               busy={!!busy}
-              activePath={diffTarget?.kind === "working" ? { path: diffTarget.file.path, staged: diffTarget.staged } : null}
-              onOpenFile={(file: FileChange, staged) => setDiffTarget({ kind: "working", file, staged })}
-              onStage={(paths) => void runOp(() => api.stage(repo, paths))}
-              onUnstage={(paths) => void runOp(() => api.unstage(repo, paths))}
-              onStageAll={stageAll}
-              onUnstageAll={unstageAll}
-              onCommit={commit}
+              activePath={stagingActivePath}
+              onOpenFile={onOpenWorkingFile}
+              onStage={onStage}
+              onUnstage={onUnstage}
+              onStageAll={onStageAll}
+              onUnstageAll={onUnstageAll}
+              onCommit={onCommit}
               draft={draft}
               onDraft={setDraft}
-              onDiscardAll={async () => {
-                const n = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
-                const ok = await dialogs.confirm({
-                  title: `변경된 파일 ${n}개를 모두 버릴까요?`,
-                  message: "staged·unstaged 변경과 새로 만든 파일이 전부 삭제됩니다. 이 작업은 되돌릴 수 없습니다. (.gitignore로 무시되는 파일은 남습니다.)",
-                  confirmLabel: "모두 버리기",
-                  danger: true,
-                });
-                if (ok) {
-                  setDiffTarget(null);
-                  await run({ type: "discardAll" });
-                }
-              }}
-              onMergeTool={(path) => {
-                notify("info", "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.");
-                api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
-              }}
+              onDiscardAll={onDiscardAll}
+              onMergeTool={onMergeTool}
             />
           ) : selected && selected !== WIP ? (
             <CommitPanel
               repo={repo}
               detail={detail}
-              activePath={diffTarget?.kind === "commit" ? diffTarget.file.path : null}
-              onOpenFile={(file) => setDiffTarget({ kind: "commit", sha: selected, file })}
-              onSelectCommit={jumpTo}
-              wipCount={status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0}
-              onViewChanges={() => selectRow(WIP)}
+              activePath={commitActivePath}
+              onOpenFile={onOpenCommitFile}
+              onSelectCommit={onSelectSha}
+              wipCount={wipCount}
+              onViewChanges={onViewChanges}
               busy={!!busy}
               head={graph?.head ?? null}
-              onReword={(base, steps) => void run({ type: "interactiveRebase", base, steps })}
+              onReword={onReword}
             />
           ) : (
             <div className="panel">

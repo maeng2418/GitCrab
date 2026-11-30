@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Profile } from "./profiles";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "./api";
+import { debounced } from "./debounce";
 import type { PullMode } from "./types";
 
 /** App preferences kept in localStorage. Git-level settings live in git config instead. */
@@ -93,6 +94,14 @@ export const DEFAULT_PREFS: Prefs = {
 
 const KEY = "gitcrab.prefs";
 
+const persist = debounced((p: Prefs) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p));
+  } catch {
+    // Storage full or unavailable: preferences stay in memory for this session.
+  }
+}, 300);
+
 /** Browser-like zoom steps. */
 export const ZOOM_LEVELS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
@@ -126,11 +135,31 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState<Prefs>(load);
 
   const update = useCallback((patch: Partial<Prefs>) => {
-    setPrefs((p) => {
-      const next = { ...p, ...patch };
-      localStorage.setItem(KEY, JSON.stringify(next));
-      return next;
-    });
+    setPrefs((p) => ({ ...p, ...patch }));
+  }, []);
+
+  // Writes are debounced so a drag does not serialise the whole object on every frame.
+  useEffect(() => {
+    persist(prefs);
+  }, [prefs]);
+
+  // Do not lose the last change when the window closes inside the debounce period.
+  useEffect(() => {
+    const flush = () => persist.flush();
+    // Some WebViews fire neither pagehide nor beforeunload on quit; hidden/blur are the fallback.
+    const flushIfHidden = () => {
+      if (document.hidden) persist.flush();
+    };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    window.addEventListener("blur", flush);
+    document.addEventListener("visibilitychange", flushIfHidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("blur", flush);
+      document.removeEventListener("visibilitychange", flushIfHidden);
+    };
   }, []);
 
   // Theme: "system" follows the OS appearance live.

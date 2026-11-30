@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
+import { countRender } from "../renderCount";
 import { api } from "../api";
 import { DEFAULT_PREFS, usePrefs } from "../prefs";
 import type { CommitDetail, FileChange, RebasePlan, RebaseStep } from "../types";
@@ -39,7 +40,8 @@ interface Reword {
 }
 
 /** Unchanged files from "View all files" have an empty status. */
-export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectCommit, wipCount, onViewChanges, busy, head, onReword }: Props) {
+export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectCommit, wipCount, onViewChanges, busy, head, onReword }: Props) {
+  countRender("CommitPanel");
   const { prefs, update } = usePrefs();
   const viewAll = prefs.viewAllFiles;
   const [tree, setTree] = useState<{ sha: string; paths: string[] } | null>(null);
@@ -84,12 +86,16 @@ export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectComm
     setReword(null);
     if (!sha || !parent) return;
     let stale = false;
-    api
-      .rebasePlan(repo, parent)
-      .then((plan) => !stale && setRewordable(!plan.hasMerges && plan.commits.some((c) => c.sha === sha) ? { sha, plan } : null))
-      .catch(() => !stale && setRewordable(null));
+    // Wait out key repeat over cached commits; each probe costs several git processes.
+    const timer = window.setTimeout(() => {
+      api
+        .rebasePlan(repo, parent)
+        .then((plan) => !stale && setRewordable(!plan.hasMerges && plan.commits.some((c) => c.sha === sha) ? { sha, plan } : null))
+        .catch(() => !stale && setRewordable(null));
+    }, 150);
     return () => {
       stale = true;
+      window.clearTimeout(timer);
     };
   }, [repo, sha, parent, head]);
   const rewordPlan = rewordable && rewordable.sha === sha && parent ? rewordable.plan : null;
@@ -244,6 +250,7 @@ export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectComm
           pathOf={pathOf}
           statusOf={statusOf}
           expandAll
+          limitKey={detail.sha}
           // With every file listed, only folders holding changes start open.
           defaultOpen={viewAll ? (dir) => changedDirs.has(dir) : undefined}
           renderFile={(f, { dir, name }, depth) => (
@@ -264,4 +271,4 @@ export function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectComm
       </section>
     </div>
   );
-}
+});

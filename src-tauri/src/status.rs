@@ -100,7 +100,17 @@ fn pending_message(git_dir: &Path) -> Option<String> {
 }
 
 pub fn load(repo: &Path) -> GitResult<Status> {
-    let raw = git::run(repo, &["status", "--porcelain=v2", "-z", "--untracked-files=all"])?;
+    load_with(repo, &[])
+}
+
+/// Same result as `load`, but never rewrites the index (GIT_OPTIONAL_LOCKS=0), so background
+/// polls cannot collide with the user's own git commands.
+pub fn load_passive(repo: &Path) -> GitResult<Status> {
+    load_with(repo, &[("GIT_OPTIONAL_LOCKS", "0")])
+}
+
+fn load_with(repo: &Path, envs: &[(&str, &str)]) -> GitResult<Status> {
+    let raw = git::run_env(repo, &["status", "--porcelain=v2", "-z", "--untracked-files=all"], envs)?;
     let mut st = parse(&raw);
     if let Ok(dir) = git::git_dir(repo) {
         st.operation = operation(&dir).map(String::from);

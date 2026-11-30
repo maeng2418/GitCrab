@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
+import { countRender } from "../renderCount";
+import { capHunks, MAX_DIFF_LINES } from "../diffLimit";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
 import { toSplitRows } from "../diffSplit";
 import { usePrefs } from "../prefs";
@@ -9,7 +11,7 @@ const MODE_KEY = "gitcrab.diffMode";
 
 const sign = (line: DiffLine) => (line.kind === "add" ? "+" : line.kind === "del" ? "−" : "");
 
-function UnifiedLines({ hunk }: { hunk: Hunk }) {
+const UnifiedLines = memo(function UnifiedLines({ hunk }: { hunk: Hunk }) {
   return (
     <table className="hunk-lines mono">
       <tbody>
@@ -24,7 +26,7 @@ function UnifiedLines({ hunk }: { hunk: Hunk }) {
       </tbody>
     </table>
   );
-}
+});
 
 /** One side of a split row; an empty cell keeps the two columns aligned. */
 function SplitHalf({ line, side }: { line: DiffLine | null; side: "old" | "new" }) {
@@ -56,7 +58,7 @@ function SplitHalf({ line, side }: { line: DiffLine | null; side: "old" | "new" 
   );
 }
 
-function SplitLines({ hunk }: { hunk: Hunk }) {
+const SplitLines = memo(function SplitLines({ hunk }: { hunk: Hunk }) {
   return (
     <table className="hunk-lines split mono">
       <colgroup>
@@ -75,7 +77,7 @@ function SplitLines({ hunk }: { hunk: Hunk }) {
       </tbody>
     </table>
   );
-}
+});
 
 interface Props {
   target: DiffTarget;
@@ -89,7 +91,8 @@ interface Props {
   onExternal?: () => void;
 }
 
-export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile, onExternal }: Props) {
+export const DiffView = memo(function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile, onExternal }: Props) {
+  countRender("DiffView");
   const { file } = target;
   const isWorking = target.kind === "working";
   const staged = isWorking && target.staged;
@@ -102,6 +105,19 @@ export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile,
     localStorage.setItem(MODE_KEY, m);
     setMode(m);
   };
+
+  // Reset "show all" when another diff is opened; a refetch of the same target keeps it.
+  const targetKey = `${target.kind}|${target.kind === "commit" ? target.sha : target.staged ? "staged" : "unstaged"}|${file.path}`;
+  const [showAll, setShowAll] = useState(false);
+  const [shownKey, setShownKey] = useState(targetKey);
+  if (shownKey !== targetKey) {
+    setShownKey(targetKey);
+    setShowAll(false);
+  }
+  const shown = useMemo(
+    () => (diff && !showAll ? capHunks(diff.hunks, MAX_DIFF_LINES) : { hunks: diff?.hunks ?? [], hidden: 0 }),
+    [diff, showAll],
+  );
 
   return (
     <div className="diff">
@@ -128,7 +144,7 @@ export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile,
           </button>
         )}
         {isWorking && onFile && (
-          <button className="btn" disabled={busy} onClick={onFile}>
+          <button className="btn" disabled={busy || loading} onClick={onFile}>
             {staged ? "파일 언스테이징" : "파일 스테이징"}
           </button>
         )}
@@ -143,20 +159,30 @@ export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile,
         {loading && !diff && <div className="empty">불러오는 중…</div>}
         {diff?.binary && <div className="empty">바이너리 파일이라 diff를 표시하지 않습니다.</div>}
         {diff && !diff.binary && diff.hunks.length === 0 && <div className="empty">표시할 변경이 없습니다.</div>}
-        {diff?.hunks.map((hunk, hi) => (
+        {/* Order and count are preserved by capHunks, so hi is the original hunk index. */}
+        {shown.hunks.map((hunk, hi) => (
           <section key={hi} className="hunk">
             <div className="hunk-header">
               <span className="mono">{hunk.header}</span>
               {hunkActions && (
-                <button className="btn small" disabled={busy} onClick={() => onHunk(hi)}>
+                <button className="btn small" disabled={busy || loading} onClick={() => onHunk(hi)}>
                   {hunkLabel}
                 </button>
               )}
             </div>
-            {mode === "split" ? <SplitLines hunk={hunk} /> : <UnifiedLines hunk={hunk} />}
+            {hunk.lines.length === 0 && shown.hidden > 0 ? null : mode === "split" ? (
+              <SplitLines hunk={hunk} />
+            ) : (
+              <UnifiedLines hunk={hunk} />
+            )}
           </section>
         ))}
+        {shown.hidden > 0 && (
+          <button className="link" onClick={() => setShowAll(true)}>
+            나머지 {shown.hidden.toLocaleString()}줄 표시
+          </button>
+        )}
       </div>
     </div>
   );
-}
+});

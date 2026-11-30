@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { GraphRow, RefLabel, Segment, Status } from "../types";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { countRender } from "../renderCount";
+import type { GraphRow, RefLabel, Status } from "../types";
+import { rowPaths } from "../graphPaths";
 import { fullDate, relativeTime } from "../format";
 import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
 import { Resizer } from "./Resizer";
@@ -7,7 +9,8 @@ import { groupRefs, remoteName, type ChipGroup } from "../refGroups";
 import { GearIcon, HeadIcon, LocalIcon, RemoteIcon, TagIcon } from "./icons";
 import { useContextMenu } from "./ContextMenu";
 import { DiffStats } from "./DiffStats";
-import { countDiffStats } from "../diffStats";
+import { countDiffStats, type DiffStats as Stats } from "../diffStats";
+import { sameRange, visibleRange, type Range } from "../virtual";
 import { authorColor, initials, isMine, type Identity } from "../authors";
 
 export const ROW_HEIGHT = 28;
@@ -16,8 +19,10 @@ const LANE_WIDTH = 16;
 const AVATAR_LANE_WIDTH = 22;
 const LANE_PAD = 12;
 const OVERSCAN = 12;
-/** Start loading older commits this many pixels before the end. */
-const LOAD_MORE_MARGIN = 600;
+/** Rows are mounted in blocks of this many, so scrolling re-renders only when a block boundary is crossed. */
+const RANGE_STEP = 8;
+/** Start loading older commits this many rows before the end (about 600px). */
+const LOAD_MORE_ROWS = Math.ceil(600 / ROW_HEIGHT);
 
 export const LANE_COLORS = [
   // GitKraken Dark graph-color-0..9
@@ -36,30 +41,24 @@ export const LANE_COLORS = [
 const laneColor = (i: number) => LANE_COLORS[i % LANE_COLORS.length];
 const laneX = (i: number, lane: number) => LANE_PAD + i * lane;
 
-function segmentPath(s: Segment, lane: number): string {
-  const x1 = laneX(s.from, lane);
-  const x2 = laneX(s.to, lane);
-  const mid = ROW_HEIGHT / 2;
-  const [y1, y2] = s.top ? [0, mid] : [mid, ROW_HEIGHT];
-  if (x1 === x2) return `M${x1} ${y1}L${x2} ${y2}`;
-  const c = (y1 + y2) / 2;
-  return `M${x1} ${y1}C${x1} ${c} ${x2} ${c} ${x2} ${y2}`;
-}
-
 function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width: number; lane: number; avatars: boolean; isHead: boolean }) {
   const cx = laneX(row.column, lane);
   const cy = ROW_HEIGHT / 2;
   const color = laneColor(row.color);
+  const paths = useMemo(
+    () => rowPaths(row.segments, lane, LANE_PAD, ROW_HEIGHT, LANE_COLORS.length, row.isWip),
+    [row.segments, lane, row.isWip],
+  );
   return (
     <svg width={width} height={ROW_HEIGHT} className="graph-svg" aria-hidden>
       {/* GitKraken-style strip from the node to the column edge, shown on hover / selection. */}
       <rect className="lane-band" x={cx} y={1} width={Math.max(0, width - cx)} height={ROW_HEIGHT - 2} fill={color} />
-      {row.segments.map((s, i) => (
+      {paths.map((p) => (
         <path
-          key={i}
-          d={segmentPath(s, lane)}
-          stroke={laneColor(s.color)}
-          strokeDasharray={row.isWip && !s.top ? "3 3" : undefined}
+          key={`${p.color}${p.dashed ? "d" : ""}`}
+          d={p.d}
+          stroke={LANE_COLORS[p.color]}
+          strokeDasharray={p.dashed ? "3 3" : undefined}
           strokeWidth={2}
           fill="none"
         />
@@ -123,6 +122,100 @@ function RefChips({ row, onDoubleClick }: { row: GraphRow; onDoubleClick: (ref: 
   );
 }
 
+interface RowViewProps {
+  row: GraphRow;
+  top: number;
+  selected: boolean;
+  linked: boolean;
+  isHead: boolean;
+  mine: boolean;
+  dimmed: boolean;
+  /** Search state of this row: "" while no search is active. */
+  match: "" | "match" | "search-miss";
+  /** visible.join(",") — a string so memo compares by value. */
+  cols: string;
+  graphWidth: number;
+  lane: number;
+  avatars: boolean;
+  relativeDates: boolean;
+  /** Math.floor(Date.now() / 60000); a change re-renders relative dates. */
+  minute: number;
+  /** "" unless row.isWip. */
+  wipSummary: string;
+  /** null unless row.isWip. */
+  wipStats: Stats | null;
+  onSelect: (sha: string) => void;
+  onContextMenu: (e: React.MouseEvent, row: GraphRow) => void;
+  onRefDoubleClick: (ref: RefLabel) => void;
+  onWipSummary: (summary: string) => void;
+}
+
+const GraphRowView = memo(function GraphRowView({ row, top, selected, linked, isHead, mine, dimmed, match, cols, graphWidth, lane, avatars, relativeDates, wipSummary, wipStats, onSelect, onContextMenu, onRefDoubleClick, onWipSummary }: RowViewProps) {
+  countRender("GraphRow");
+  const shown = cols.split(",");
+  const show = (k: Sized) => shown.includes(k);
+  return (
+    <div
+      className={`graph-row graph-grid${selected ? " selected" : ""}${row.isWip ? " wip" : ""}${dimmed ? " others" : ""}${linked ? " linked" : ""}${match ? ` ${match}` : ""}`}
+      style={{ top }}
+      onClick={() => onSelect(row.sha)}
+      onContextMenu={(e) => onContextMenu(e, row)}
+      role="row"
+      aria-selected={selected}
+    >
+      {show("refs") && (
+        <span className="cell refs">
+          <RefChips row={row} onDoubleClick={onRefDoubleClick} />
+        </span>
+      )}
+      {show("graph") && (
+        <span className="cell graph-cell" title={row.isWip ? undefined : row.author}>
+          <GraphCell row={row} width={graphWidth} lane={lane} avatars={avatars} isHead={isHead} />
+        </span>
+      )}
+      <span className="cell message" title={row.isWip ? undefined : row.subject} data-tip-clipped>
+        {!show("refs") && row.refs.length > 0 && <span className="inline-ref">{row.refs[0].name}</span>}
+        {row.isWip ? (
+          <span className="wip-line">
+            <input
+              className="wip-input"
+              placeholder="// WIP"
+              value={wipSummary}
+              aria-label="커밋 요약 (작업 중인 변경)"
+              onChange={(e) => onWipSummary(e.target.value)}
+              onFocus={() => onSelect(row.sha)}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            />
+            {wipStats && <DiffStats stats={wipStats} className="wip-stats" />}
+          </span>
+        ) : (
+          row.subject
+        )}
+      </span>
+      {show("author") && (
+        <span className={`cell author${mine ? " mine" : ""}`} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
+          {!row.isWip && (
+            <>
+              <span className="author-dot" style={{ background: authorColor(row.email, row.author) }}>
+                {initials(row.author)}
+              </span>
+              {mine && <span className="me-badge">나</span>}
+              {row.author}
+            </>
+          )}
+        </span>
+      )}
+      {show("date") && (
+        <span className="cell dim" title={row.isWip ? "" : fullDate(row.timestamp)}>
+          {row.isWip ? "" : relativeDates ? relativeTime(row.timestamp) : fullDate(row.timestamp)}
+        </span>
+      )}
+      {show("sha") && <span className="cell mono dim">{row.isWip ? "" : row.sha.slice(0, 7)}</span>}
+    </div>
+  );
+});
+
 interface Props {
   rows: GraphRow[];
   columns: number;
@@ -156,7 +249,8 @@ const ROW_PAD = 8;
 const DROP_ORDER: Sized[] = ["sha", "date", "author", "refs", "graph"];
 const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 600], author: [40, 400], date: [50, 260], sha: [40, 200] };
 
-export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, loadingMore, onLoadMore, me, linked, matches, wipSummary, onWipSummary }: Props) {
+export const GraphView = memo(function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, loadingMore, onLoadMore, me, linked, matches, wipSummary, onWipSummary }: Props) {
+  countRender("GraphView");
   const { prefs, update } = usePrefs();
   const openMenu = useContextMenu();
   const cols = prefs.columns;
@@ -165,8 +259,43 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
   // The message column always stays so rows remain readable.
   const wanted = ORDER.filter((k) => k === "message" || cols[k]);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  const scrollTopRef = useRef(0);
   const [viewport, setViewport] = useState(600);
+  const [range, setRange] = useState<Range>(() => visibleRange(0, 600, rows.length, ROW_HEIGHT, OVERSCAN, RANGE_STEP));
+  const rowCountRef = useRef(rows.length);
+  rowCountRef.current = rows.length;
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  // Flips only when scrollTop leaves or returns to 0, so it never re-renders per scroll event.
+  const [scrolled, setScrolled] = useState(false);
+  const frame = useRef(0);
+  // Recompute the mounted window from refs; keeps the old object when nothing changed so React bails out.
+  const syncRange = useCallback(() => {
+    const next = visibleRange(scrollTopRef.current, viewportRef.current, rowCountRef.current, ROW_HEIGHT, OVERSCAN, RANGE_STEP);
+    setRange((prev) => (sameRange(prev, next) ? prev : next));
+    setScrolled(scrollTopRef.current > 0);
+  }, []);
+  const onScroll = useCallback(
+    (e: React.UIEvent<HTMLDivElement>) => {
+      scrollTopRef.current = e.currentTarget.scrollTop;
+      if (frame.current) return;
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0;
+        syncRange();
+      });
+    },
+    [syncRange],
+  );
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useLayoutEffect(syncRange, [syncRange, viewport, rows.length]);
+  // Relative dates go stale; tick once a minute, and only while they are shown.
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000));
+  useEffect(() => {
+    if (!prefs.relativeDates) return;
+    setMinute(Math.floor(Date.now() / 60000));
+    const id = setInterval(() => setMinute(Math.floor(Date.now() / 60000)), 60000);
+    return () => clearInterval(id);
+  }, [prefs.relativeDates]);
   const boxRef = useRef<HTMLDivElement>(null);
   const [boxWidth, setBoxWidth] = useState(0);
   useLayoutEffect(() => {
@@ -192,7 +321,8 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
   const autoHidden = wanted.filter((k) => !visible.includes(k));
   const width = (k: Column) => (k === "message" ? `minmax(${MIN_MESSAGE}px, 1fr)` : `${px(k)}px`);
   const template = visible.map(width).join(" ");
-  const show = (k: Sized) => visible.includes(k);
+  const colsKey = visible.join(",");
+  const cellWidth = Math.max(graphWidth, fitWidth);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -220,15 +350,13 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
   const askedAt = useRef(0);
   useEffect(() => {
     if (!truncated || loadingMore || !prefs.graphLazyLoad || rows.length === 0 || askedAt.current === rows.length) return;
-    if (scrollTop + viewport < rows.length * ROW_HEIGHT - LOAD_MORE_MARGIN) return;
+    if (range.end < rows.length - LOAD_MORE_ROWS) return;
     // A list shorter than the viewport must not chain-load the whole history.
-    if (scrollTop === 0) return;
+    if (!scrolled) return;
     askedAt.current = rows.length;
     onLoadMore();
-  }, [scrollTop, viewport, rows.length, truncated, loadingMore, prefs.graphLazyLoad, onLoadMore]);
+  }, [range.end, scrolled, rows.length, truncated, loadingMore, prefs.graphLazyLoad, onLoadMore]);
 
-  const start = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-  const end = Math.min(rows.length, Math.ceil((scrollTop + viewport) / ROW_HEIGHT) + OVERSCAN);
   const wipStats = useMemo(() => {
     if (!status) return null;
     // A file both staged and unstaged counts once, by its working-tree state.
@@ -298,74 +426,37 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
           <GearIcon size={13} />
         </button>
       </div>
-      <div className="graph-scroll" ref={scrollRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+      <div className="graph-scroll" ref={scrollRef} onScroll={onScroll}>
         {rows.length === 0 && <div className="empty">아직 커밋이 없습니다. 파일을 만들고 첫 커밋을 해 보세요.</div>}
         <div style={{ height: rows.length * ROW_HEIGHT, position: "relative" }}>
-          {rows.slice(start, end).map((row, i) => {
-            const index = start + i;
-            const isSelected = row.sha === selected;
+          {rows.slice(range.start, range.end).map((row, i) => {
+            const index = range.start + i;
             const mine = !row.isWip && isMine(me, row.email, row.author);
             const others = !row.isWip && !mine && prefs.dimOthers;
             return (
-              <div
+              <GraphRowView
                 key={row.sha}
-                className={`graph-row graph-grid${isSelected ? " selected" : ""}${row.isWip ? " wip" : ""}${others ? " others" : ""}${row.sha === linked ? " linked" : ""}${matches ? (matches.has(row.sha) ? " match" : " search-miss") : ""}`}
-                style={{ top: index * ROW_HEIGHT }}
-                onClick={() => onSelect(row.sha)}
-                onContextMenu={(e) => onRowContextMenu(e, row)}
-                role="row"
-                aria-selected={isSelected}
-              >
-                {show("refs") && (
-                  <span className="cell refs">
-                    <RefChips row={row} onDoubleClick={onRefDoubleClick} />
-                  </span>
-                )}
-                {show("graph") && (
-                  <span className="cell graph-cell" title={row.isWip ? undefined : row.author}>
-                    <GraphCell row={row} width={Math.max(graphWidth, fitWidth)} lane={lane} avatars={prefs.graphAvatars} isHead={row.sha === head} />
-                  </span>
-                )}
-                <span className="cell message" title={row.isWip ? undefined : row.subject} data-tip-clipped>
-                  {!show("refs") && row.refs.length > 0 && <span className="inline-ref">{row.refs[0].name}</span>}
-                  {row.isWip ? (
-                    <span className="wip-line">
-                      <input
-                        className="wip-input"
-                        placeholder="// WIP"
-                        value={wipSummary}
-                        aria-label="커밋 요약 (작업 중인 변경)"
-                        onChange={(e) => onWipSummary(e.target.value)}
-                        onFocus={() => onSelect(row.sha)}
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => e.stopPropagation()}
-                      />
-                      {wipStats && <DiffStats stats={wipStats} className="wip-stats" />}
-                    </span>
-                  ) : (
-                    row.subject
-                  )}
-                </span>
-                {show("author") && (
-                  <span className={`cell author${mine ? " mine" : ""}`} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
-                    {!row.isWip && (
-                      <>
-                        <span className="author-dot" style={{ background: authorColor(row.email, row.author) }}>
-                          {initials(row.author)}
-                        </span>
-                        {mine && <span className="me-badge">나</span>}
-                        {row.author}
-                      </>
-                    )}
-                  </span>
-                )}
-                {show("date") && (
-                  <span className="cell dim" title={row.isWip ? "" : fullDate(row.timestamp)}>
-                    {row.isWip ? "" : prefs.relativeDates ? relativeTime(row.timestamp) : fullDate(row.timestamp)}
-                  </span>
-                )}
-                {show("sha") && <span className="cell mono dim">{row.isWip ? "" : row.sha.slice(0, 7)}</span>}
-              </div>
+                row={row}
+                top={index * ROW_HEIGHT}
+                selected={row.sha === selected}
+                linked={row.sha === linked}
+                isHead={row.sha === head}
+                mine={mine}
+                dimmed={others}
+                match={matches ? (matches.has(row.sha) ? "match" : "search-miss") : ""}
+                cols={colsKey}
+                graphWidth={cellWidth}
+                lane={lane}
+                avatars={prefs.graphAvatars}
+                relativeDates={prefs.relativeDates}
+                minute={minute}
+                wipSummary={row.isWip ? wipSummary : ""}
+                wipStats={row.isWip ? wipStats : null}
+                onSelect={onSelect}
+                onContextMenu={onRowContextMenu}
+                onRefDoubleClick={onRefDoubleClick}
+                onWipSummary={onWipSummary}
+              />
             );
           })}
         </div>
@@ -386,4 +477,4 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
       </div>
     </div>
   );
-}
+});
