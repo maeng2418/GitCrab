@@ -104,6 +104,9 @@ function ToolSelect({ value, onChange, configured }: { value: string; onChange: 
   );
 }
 
+/** File-name-safe tag for a profile's key, e.g. its GitHub login. */
+const keySlug = (s: string) => s.replace(/[^\w.-]+/g, "_").replace(/^[._-]+|[._-]+$/g, "") || "gitcrab";
+
 /** Name the key gets in GitHub's SSH key list. */
 const KEY_TITLE = "GitCrab";
 
@@ -178,31 +181,48 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 }
 
 /** Key pairs already on this machine: where they live, and a copy button for each public key. */
-function ExistingKeys(p: { selected: string; refresh: string; account: string; onUse: (privatePath: string) => void; onError: (msg: string) => void }) {
+function ExistingKeys(p: {
+  selected: string;
+  /** Private key paths that belong to the active profile. */
+  owned: string[];
+  profileName: string;
+  account: string;
+  onUse: (privatePath: string) => void;
+  onAdd: (privatePath: string) => void;
+  onRemove: (privatePath: string) => void;
+  onError: (msg: string) => void;
+}) {
   const [keys, setKeys] = useState<SshKey[] | null>(null);
+  const [showOthers, setShowOthers] = useState(false);
+  const ownedKey = p.owned.join("\n");
   useEffect(() => {
     api.listSshKeys().then(setKeys).catch(() => setKeys([]));
-  }, [p.refresh]);
+  }, [ownedKey]);
+  const mine = keys?.filter((k) => p.owned.includes(k.privatePath)) ?? [];
+  const others = keys?.filter((k) => !p.owned.includes(k.privatePath)) ?? [];
+  const paths = (k: SshKey) => (
+    <dl>
+      <dt>개인키</dt>
+      <dd className="mono small" title={k.privatePath}>
+        {k.privatePath}
+      </dd>
+      <dt>공개키</dt>
+      <dd className="mono small" title={k.publicPath}>
+        {k.publicPath}
+      </dd>
+    </dl>
+  );
   return (
-    <Field label="기존 SSH 키" help="~/.ssh 폴더와 ~/.ssh/config의 IdentityFile에서 찾은 키 쌍입니다.">
+    <Field label="이 프로필의 SSH 키" help={`"${p.profileName}" 프로필에서 만들었거나 추가한 키만 보입니다. 다른 프로필에는 보이지 않습니다.`}>
       {keys === null ? (
         <span className="pref-help">찾는 중…</span>
-      ) : keys.length === 0 ? (
-        <span className="pref-help">찾은 키가 없습니다. 아래에서 새로 만들 수 있습니다.</span>
+      ) : mine.length === 0 ? (
+        <span className="pref-help">이 프로필에 지정된 키가 없습니다. 아래에서 새로 만들거나 이 Mac의 키를 추가하세요.</span>
       ) : (
         <ul className="ssh-keys">
-          {keys.map((k) => (
+          {mine.map((k) => (
             <li key={k.privatePath} className="ssh-key">
-              <dl>
-                <dt>개인키</dt>
-                <dd className="mono small" title={k.privatePath}>
-                  {k.privatePath}
-                </dd>
-                <dt>공개키</dt>
-                <dd className="mono small" title={k.publicPath}>
-                  {k.publicPath}
-                </dd>
-              </dl>
+              {paths(k)}
               <div className="row-inline">
                 <CopyButton text={k.publicKey} label="공개키 복사" />
                 <RegisterKeyButton account={p.account} publicPath={k.publicPath} onError={p.onError} />
@@ -213,6 +233,28 @@ function ExistingKeys(p: { selected: string; refresh: string; account: string; o
                     개인키로 선택
                   </button>
                 )}
+                <button className="btn small ghost" title="이 프로필 목록에서만 뺍니다. 키 파일은 지우지 않습니다." onClick={() => p.onRemove(k.privatePath)}>
+                  목록에서 빼기
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <button className="link ssh-others-toggle" aria-expanded={showOthers} onClick={() => setShowOthers((v) => !v)}>
+          {showOthers ? "이 Mac의 다른 키 숨기기" : `이 Mac의 다른 키 ${others.length}개에서 추가…`}
+        </button>
+      )}
+      {showOthers && others.length > 0 && (
+        <ul className="ssh-keys">
+          {others.map((k) => (
+            <li key={k.privatePath} className="ssh-key other">
+              {paths(k)}
+              <div className="row-inline">
+                <button className="btn small" onClick={() => p.onAdd(k.privatePath)}>
+                  이 프로필에 추가
+                </button>
                 {k.inConfig && <span className="ssh-key-tag">~/.ssh/config에서 사용</span>}
               </div>
             </li>
@@ -226,6 +268,8 @@ function ExistingKeys(p: { selected: string; refresh: string; account: string; o
 function GenerateKey(p: {
   defaultComment: string;
   agentOn: boolean;
+  /** Suggested file name, distinct per profile so keys do not collide. */
+  defaultName: string;
   /** GitHub login of the active profile; empty when none is set. */
   account: string;
   onGenerated: (path: string) => void;
@@ -233,7 +277,7 @@ function GenerateKey(p: {
   onError: (msg: string) => void;
 }) {
   const [kind, setKind] = useState<"ed25519" | "rsa">("ed25519");
-  const [name, setName] = useState("id_ed25519_gitcrab");
+  const [name, setName] = useState(p.defaultName);
   const [comment, setComment] = useState(p.defaultComment);
   const [passphrase, setPassphrase] = useState("");
   const [busy, setBusy] = useState(false);
@@ -333,6 +377,9 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   const { prefs, update } = usePrefs();
   const { profiles, active } = useProfiles();
   const dialogs = useDialogs();
+  // Keys of this profile; the selected key always counts as one of them.
+  const ownedKeys = [...new Set([...prefs.sshKeys, prefs.sshPrivateKey].filter(Boolean))];
+  const withKey = (path: string) => [...new Set([...ownedKeys, path])];
   const [section, setSection] = useState<SectionId>(initialSection ?? "general");
   const [config, setConfig] = useState<GitConfig | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -506,7 +553,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
               disabled={prefs.useSshAgent}
               onClick={async () => {
                 const f = await pickFile("SSH 개인키 선택");
-                if (f) update({ sshPrivateKey: f });
+                if (f) update({ sshPrivateKey: f, sshKeys: withKey(f) });
               }}
             >
               찾아보기
@@ -520,11 +567,21 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           </div>
         </Field>
         {prefs.sshPrivateKey && <PublicKey privateKey={prefs.sshPrivateKey} />}
-        <ExistingKeys selected={prefs.sshPrivateKey} refresh={prefs.sshPrivateKey} account={active?.github ?? ""} onError={onError} onUse={(path) => update({ sshPrivateKey: path })} />
+        <ExistingKeys
+          selected={prefs.sshPrivateKey}
+          owned={ownedKeys}
+          profileName={active?.label || active?.email || "현재"}
+          account={active?.github ?? ""}
+          onError={onError}
+          onUse={(path) => update({ sshPrivateKey: path })}
+          onAdd={(path) => update({ sshKeys: withKey(path) })}
+          onRemove={(path) => update({ sshKeys: ownedKeys.filter((k) => k !== path), ...(prefs.sshPrivateKey === path ? { sshPrivateKey: "" } : {}) })}
+        />
         <GenerateKey
           defaultComment={g("user.email")}
           account={active?.github ?? ""}
-          onGenerated={(path) => update({ sshPrivateKey: path })}
+          defaultName={`id_ed25519_${keySlug(active?.github || active?.email.split("@")[0] || "")}`}
+          onGenerated={(path) => update({ sshPrivateKey: path, sshKeys: withKey(path) })}
           onUse={() => update({ useSshAgent: false })}
           agentOn={prefs.useSshAgent}
           onError={onError}

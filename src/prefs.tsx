@@ -18,6 +18,8 @@ export interface Prefs {
   // SSH
   useSshAgent: boolean;
   sshPrivateKey: string;
+  /** Private keys that belong to this profile; Preferences > SSH lists only these. */
+  sshKeys: string[];
   // UI
   theme: "dark" | "light" | "system";
   /** Whole-window zoom factor (Cmd +/- / 0). */
@@ -63,6 +65,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultPull: "merge",
   useSshAgent: true,
   sshPrivateKey: "",
+  sshKeys: [],
   theme: "dark",
   zoom: 1,
   showToolbarLabels: true,

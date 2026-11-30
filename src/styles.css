@@ -2551,3 +2551,13 @@ body.resizing-y {
 .gh-login-error {
   color: var(--st-deleted);
 }
+.ssh-others-toggle {
+  display: block;
+  margin: 8px 0;
+  font-size: 12px;
+  text-align: left;
+}
+.ssh-key.other {
+  background: none;
+  border-style: dashed;
+}
