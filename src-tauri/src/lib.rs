@@ -126,6 +126,16 @@ async fn read_public_key(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn list_ssh_keys() -> Result<Vec<ssh::SshKey>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+        ssh::list_keys(&PathBuf::from(home))
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn get_rebase_plan(repo: String, base: String) -> Result<rebase::RebasePlan, String> {
     blocking(move || rebase::plan(&PathBuf::from(repo), &base)).await
 }
@@ -300,6 +310,7 @@ pub fn run() {
             run_action,
             get_rebase_plan,
             generate_ssh_key,
+            list_ssh_keys,
             open_diff_tool,
             open_merge_tool,
             read_public_key,

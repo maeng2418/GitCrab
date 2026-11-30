@@ -9,6 +9,14 @@ export interface RemoteRepo {
   url: string;
 }
 
+export interface SshKey {
+  privatePath: string;
+  publicPath: string;
+  publicKey: string;
+  /** Named by an IdentityFile line in ~/.ssh/config. */
+  inConfig: boolean;
+}
+
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
   cloneRepo: (url: string, parent: string, name: string | null, shallow: boolean) => invoke<string>("clone_repo", { url, parent, name, shallow }),
@@ -23,6 +31,7 @@ export const api = {
   generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) =>
     invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
   readPublicKey: (path: string) => invoke<string>("read_public_key", { path }),
+  listSshKeys: () => invoke<SshKey[]>("list_ssh_keys"),
   openDiffTool: (
     repo: string,
     tool: string,

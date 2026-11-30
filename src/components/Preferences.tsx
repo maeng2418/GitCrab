@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { IDENTITY_EVENT, newProfileId, type Profile } from "../profiles";
 import { open } from "@tauri-apps/plugin-dialog";
 import { homeDir, join } from "@tauri-apps/api/path";
-import { api } from "../api";
+import { api, type SshKey } from "../api";
 import { DEFAULT_PREFS, ZOOM_LEVELS, usePrefs, type Prefs } from "../prefs";
 import type { GitConfig } from "../types";
 import { PULL_LABEL, type PullChoice } from "./Toolbar";
@@ -128,6 +128,67 @@ function PublicKey({ privateKey }: { privateKey: string }) {
           {copied ? "복사됨" : "공개키 복사"}
         </button>
       </div>
+    </Field>
+  );
+}
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      className="btn small"
+      onClick={() => {
+        void navigator.clipboard.writeText(text);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      {copied ? "복사됨" : label}
+    </button>
+  );
+}
+
+/** Key pairs already on this machine: where they live, and a copy button for each public key. */
+function ExistingKeys(p: { selected: string; refresh: string; onUse: (privatePath: string) => void }) {
+  const [keys, setKeys] = useState<SshKey[] | null>(null);
+  useEffect(() => {
+    api.listSshKeys().then(setKeys).catch(() => setKeys([]));
+  }, [p.refresh]);
+  return (
+    <Field label="기존 SSH 키" help="~/.ssh 폴더와 ~/.ssh/config의 IdentityFile에서 찾은 키 쌍입니다.">
+      {keys === null ? (
+        <span className="pref-help">찾는 중…</span>
+      ) : keys.length === 0 ? (
+        <span className="pref-help">찾은 키가 없습니다. 아래에서 새로 만들 수 있습니다.</span>
+      ) : (
+        <ul className="ssh-keys">
+          {keys.map((k) => (
+            <li key={k.privatePath} className="ssh-key">
+              <dl>
+                <dt>개인키</dt>
+                <dd className="mono small" title={k.privatePath}>
+                  {k.privatePath}
+                </dd>
+                <dt>공개키</dt>
+                <dd className="mono small" title={k.publicPath}>
+                  {k.publicPath}
+                </dd>
+              </dl>
+              <div className="row-inline">
+                <CopyButton text={k.publicKey} label="공개키 복사" />
+                {k.privatePath === p.selected ? (
+                  <span className="ssh-key-tag on">선택됨</span>
+                ) : (
+                  <button className="btn small" onClick={() => p.onUse(k.privatePath)}>
+                    개인키로 선택
+                  </button>
+                )}
+                {k.inConfig && <span className="ssh-key-tag">~/.ssh/config에서 사용</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </Field>
   );
 }
@@ -410,6 +471,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           </div>
         </Field>
         {prefs.sshPrivateKey && <PublicKey privateKey={prefs.sshPrivateKey} />}
+        <ExistingKeys selected={prefs.sshPrivateKey} refresh={prefs.sshPrivateKey} onUse={(path) => update({ sshPrivateKey: path })} />
         <GenerateKey
           defaultComment={g("user.email")}
           onGenerated={(path) => update({ sshPrivateKey: path })}
