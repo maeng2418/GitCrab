@@ -1,28 +1,156 @@
+import { useSyncExternalStore } from "react";
 import { api } from "./api";
 import type { GitConfig } from "./types";
 
-/** A saved git identity (e.g. work / personal) that can be applied to a repository or globally. */
+/**
+ * An app profile (e.g. work / personal). Each profile has its own preferences, open tabs and
+ * recent repositories; switching to one also writes its author to the global git config.
+ */
 export interface Profile {
   id: string;
   /** Shown in the switcher, e.g. "회사". */
   label: string;
   name: string;
   email: string;
-  /** Optional private key; applied as core.sshCommand so pushes use the matching account. */
-  sshKey: string;
 }
 
-export type ProfileScope = "local" | "global";
+type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+const LIST_KEY = "gitcrab.profiles";
+const ACTIVE_KEY = "gitcrab.activeProfile";
+/** Storage keys kept separately per profile, as `<key>:<profile id>`. */
+const SCOPED_KEYS = ["gitcrab.prefs", "gitcrab.tabs", "gitcrab.recent"];
+
+export const newProfileId = () => Math.random().toString(36).slice(2, 10);
+
+const parse = (raw: string | null): unknown => {
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Reads the profile list, creating it on first run. Data saved before profiles had their own
+ * preferences (un-suffixed keys) moves to the first profile, so nothing is lost.
+ */
+export function initProfiles(store: KeyValueStore, makeId: () => string = newProfileId): { profiles: Profile[]; activeId: string } {
+  const saved = parse(store.getItem(LIST_KEY));
+  if (Array.isArray(saved) && saved.length > 0) {
+    const profiles = saved as Profile[];
+    const active = store.getItem(ACTIVE_KEY);
+    return { profiles, activeId: profiles.some((p) => p.id === active) ? active! : profiles[0].id };
+  }
+
+  const { profiles: old, ...legacyPrefs } = (parse(store.getItem("gitcrab.prefs")) ?? {}) as Record<string, unknown>;
+  const identities = Array.isArray(old) ? (old as (Profile & { sshKey?: string })[]) : [];
+  const profiles: Profile[] = identities.length
+    ? identities.map((p) => ({ id: p.id, label: p.label, name: p.name, email: p.email }))
+    : [{ id: makeId(), label: "기본 프로필", name: "", email: "" }];
+  const activeId = profiles[0].id;
+
+  for (const key of SCOPED_KEYS) {
+    const value = store.getItem(key);
+    if (key !== "gitcrab.prefs" && value !== null) store.setItem(`${key}:${activeId}`, value);
+    store.removeItem(key);
+  }
+  profiles.forEach((p, i) => {
+    // A key that was attached to the identity becomes that profile's SSH preference.
+    const key = identities[i]?.sshKey?.trim();
+    store.setItem(`gitcrab.prefs:${p.id}`, JSON.stringify(key ? { ...legacyPrefs, useSshAgent: false, sshPrivateKey: key } : legacyPrefs));
+  });
+  store.setItem(LIST_KEY, JSON.stringify(profiles));
+  store.setItem(ACTIVE_KEY, activeId);
+  return { profiles, activeId };
+}
+
+// No storage outside the web view (unit tests): one unnamed profile, plain keys.
+const storage: KeyValueStore | null = typeof localStorage === "undefined" ? null : localStorage;
+const initial = storage ? initProfiles(storage) : { profiles: [], activeId: "" };
+
+/** Fixed for the life of the page: switching profile reloads the window. */
+export const ACTIVE_PROFILE_ID = initial.activeId;
+
+/** Storage key for data that belongs to the active profile. */
+export const profileKey = (base: string) => (ACTIVE_PROFILE_ID ? `${base}:${ACTIVE_PROFILE_ID}` : base);
+
+let list: Profile[] = initial.profiles;
+const listeners = new Set<() => void>();
+
+function setList(next: Profile[]) {
+  list = next;
+  storage?.setItem(LIST_KEY, JSON.stringify(next));
+  listeners.forEach((l) => l());
+}
+
+const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+
+export function useProfiles(): { profiles: Profile[]; active: Profile | null } {
+  const profiles = useSyncExternalStore(subscribe, () => list);
+  return { profiles, active: profiles.find((p) => p.id === ACTIVE_PROFILE_ID) ?? null };
+}
+
+/** Asks stores with pending debounced writes (preferences) to save now. */
+export const FLUSH_EVENT = "gitcrab:flush";
+/** Fired after the identity in git config changed, so views re-read it. */
+export const IDENTITY_EVENT = "gitcrab:identity";
 
 const MANAGED_SSH = /^ssh -i '.*' -o IdentitiesOnly=yes$/;
 
-const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-
-/** core.sshCommand that pins one key. */
-export const sshCommandFor = (key: string) => `ssh -i ${quote(key.trim())} -o IdentitiesOnly=yes`;
-
-/** True for values written by `sshCommandFor`; anything else is the user's own and is left alone. */
+/** True for a key-pinning core.sshCommand written by an earlier GitCrab version. */
 export const isManagedSshCommand = (value: string | undefined) => !!value && MANAGED_SSH.test(value);
+
+/** Global git config writes that make `profile` the author: [key, value | null (unset)]. Empty fields are left as they are. */
+export function identityChanges(profile: Profile, global: Record<string, string>): [string, string | null][] {
+  const changes: [string, string | null][] = [];
+  if (profile.name.trim() && profile.name.trim() !== global["user.name"]) changes.push(["user.name", profile.name.trim()]);
+  if (profile.email.trim() && profile.email.trim() !== global["user.email"]) changes.push(["user.email", profile.email.trim()]);
+  // The SSH key is now a per-profile preference; drop the global pin older versions wrote.
+  if (isManagedSshCommand(global["core.sshCommand"])) changes.push(["core.sshCommand", null]);
+  return changes;
+}
+
+/** Writes the profile's author to ~/.gitconfig. */
+export async function writeGlobalIdentity(profile: Profile): Promise<void> {
+  const config = await api.gitConfig(null);
+  for (const [key, value] of identityChanges(profile, config.global)) await api.setGitConfig(null, "global", key, value);
+  window.dispatchEvent(new Event(IDENTITY_EVENT));
+}
+
+/** True when ~/.gitconfig already carries this profile's author. */
+export const identityApplied = (profile: Profile, config: GitConfig) => identityChanges(profile, config.global).length === 0;
+
+/** Makes `id` the active profile: updates ~/.gitconfig, then reloads into that profile's tabs and preferences. */
+export async function switchProfile(id: string): Promise<void> {
+  const target = list.find((p) => p.id === id);
+  if (!target || id === ACTIVE_PROFILE_ID) return;
+  window.dispatchEvent(new Event(FLUSH_EVENT));
+  await writeGlobalIdentity(target);
+  storage?.setItem(ACTIVE_KEY, id);
+  window.location.reload();
+}
+
+/** Adds a profile that starts with the active profile's preferences and no open tabs. */
+export function addProfile(fields: Partial<Omit<Profile, "id">> = {}): Profile {
+  window.dispatchEvent(new Event(FLUSH_EVENT));
+  const profile: Profile = { id: newProfileId(), label: "", name: "", email: "", ...fields };
+  const prefs = storage?.getItem(profileKey("gitcrab.prefs"));
+  if (prefs) storage?.setItem(`gitcrab.prefs:${profile.id}`, prefs);
+  setList([...list, profile]);
+  return profile;
+}
+
+export function updateProfile(id: string, patch: Partial<Omit<Profile, "id">>) {
+  setList(list.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+}
+
+/** Deletes a profile with its saved tabs and preferences. The active profile cannot be removed. */
+export function removeProfile(id: string) {
+  if (id === ACTIVE_PROFILE_ID) return;
+  for (const key of SCOPED_KEYS) storage?.removeItem(`${key}:${id}`);
+  setList(list.filter((p) => p.id !== id));
+}
 
 /** Effective identity of a repository: local config wins over global. */
 export function effectiveIdentity(config: GitConfig): { name: string; email: string; local: boolean } {
@@ -30,33 +158,7 @@ export function effectiveIdentity(config: GitConfig): { name: string; email: str
   return { name: pick("user.name"), email: pick("user.email"), local: "user.email" in config.local || "user.name" in config.local };
 }
 
-/** The profile whose email (and name) is in effect, if any. */
-export function matchProfile(profiles: Profile[], identity: { name: string; email: string }): Profile | null {
-  const email = identity.email.trim().toLowerCase();
-  if (!email) return null;
-  const same = profiles.filter((p) => p.email.trim().toLowerCase() === email);
-  return same.find((p) => p.name.trim() === identity.name.trim()) ?? same[0] ?? null;
-}
-
-/** git config writes that switch `scope` to `profile`: [key, value | null (unset)]. */
-export function profileChanges(profile: Profile, current: Record<string, string>): [string, string | null][] {
-  const changes: [string, string | null][] = [
-    ["user.name", profile.name.trim() || null],
-    ["user.email", profile.email.trim() || null],
-  ];
-  if (profile.sshKey.trim()) changes.push(["core.sshCommand", sshCommandFor(profile.sshKey)]);
-  // Switching to a profile without a key drops the previous profile's key, never a hand-written command.
-  else if (isManagedSshCommand(current["core.sshCommand"])) changes.push(["core.sshCommand", null]);
-  return changes;
-}
-
-export async function applyProfile(repo: string | null, scope: ProfileScope, profile: Profile): Promise<void> {
-  const config = await api.gitConfig(repo);
-  for (const [key, value] of profileChanges(profile, config[scope])) await api.setGitConfig(repo, scope, key, value);
-  window.dispatchEvent(new Event(IDENTITY_EVENT));
-}
-
-/** Stops overriding the identity in this repository, so the global one applies again. */
+/** Stops overriding the identity in this repository, so the profile's author applies again. */
 export async function clearLocalIdentity(repo: string): Promise<void> {
   const config = await api.gitConfig(repo);
   await api.setGitConfig(repo, "local", "user.name", null);
@@ -64,8 +166,3 @@ export async function clearLocalIdentity(repo: string): Promise<void> {
   if (isManagedSshCommand(config.local["core.sshCommand"])) await api.setGitConfig(repo, "local", "core.sshCommand", null);
   window.dispatchEvent(new Event(IDENTITY_EVENT));
 }
-
-/** Fired after the identity in git config changed, so views re-read it. */
-export const IDENTITY_EVENT = "gitcrab:identity";
-
-export const newProfileId = () => Math.random().toString(36).slice(2, 10);

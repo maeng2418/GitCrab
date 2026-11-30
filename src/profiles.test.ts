@@ -1,29 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { effectiveIdentity, isManagedSshCommand, matchProfile, profileChanges, sshCommandFor, type Profile } from "./profiles";
+import { effectiveIdentity, identityChanges, initProfiles, type Profile } from "./profiles";
 
-const work: Profile = { id: "w", label: "회사", name: "Kim Work", email: "kim@corp.example", sshKey: "" };
-const home: Profile = { id: "h", label: "개인", name: "Kim", email: "Kim@Home.example", sshKey: "/Users/k/.ssh/id_home" };
+const fakeStore = (data: Record<string, string> = {}) => ({
+  data,
+  getItem: (k: string) => (k in data ? data[k] : null),
+  setItem: (k: string, v: string) => void (data[k] = v),
+  removeItem: (k: string) => void delete data[k],
+});
+
+const home: Profile = { id: "h", label: "개인", name: "Kim", email: "kim@home.example" };
 
 describe("profiles", () => {
-  it("matches the effective identity by email, case-insensitively", () => {
-    expect(matchProfile([work, home], { name: "Kim", email: "kim@home.example" })).toBe(home);
-    expect(matchProfile([work, home], { name: "x", email: "nobody@example.com" })).toBeNull();
-    expect(matchProfile([work, home], { name: "", email: "" })).toBeNull();
+  it("creates a default profile on first run and moves existing data into it", () => {
+    const store = fakeStore({ "gitcrab.prefs": '{"theme":"light","profiles":[]}', "gitcrab.tabs": '{"tabs":[1]}', "gitcrab.recent": '["/r"]' });
+    const { profiles, activeId } = initProfiles(store, () => "p1");
+    expect(profiles).toEqual([{ id: "p1", label: "기본 프로필", name: "", email: "" }]);
+    expect(activeId).toBe("p1");
+    expect(JSON.parse(store.data["gitcrab.prefs:p1"])).toEqual({ theme: "light" });
+    expect(store.data["gitcrab.tabs:p1"]).toBe('{"tabs":[1]}');
+    expect(store.data["gitcrab.recent:p1"]).toBe('["/r"]');
+    expect("gitcrab.prefs" in store.data || "gitcrab.tabs" in store.data).toBe(false);
+  });
+  it("turns saved identities into profiles and keeps each one's SSH key", () => {
+    const old = [
+      { id: "w", label: "회사", name: "W", email: "w@corp.example", sshKey: "" },
+      { id: "h", label: "개인", name: "H", email: "h@home.example", sshKey: "/k/id_home" },
+    ];
+    const store = fakeStore({ "gitcrab.prefs": JSON.stringify({ zoom: 1.1, profiles: old }), "gitcrab.tabs": "T" });
+    const { profiles, activeId } = initProfiles(store);
+    expect(profiles.map((p) => p.id)).toEqual(["w", "h"]);
+    expect(activeId).toBe("w");
+    expect(JSON.parse(store.data["gitcrab.prefs:w"])).toEqual({ zoom: 1.1 });
+    expect(JSON.parse(store.data["gitcrab.prefs:h"])).toEqual({ zoom: 1.1, useSshAgent: false, sshPrivateKey: "/k/id_home" });
+    expect(store.data["gitcrab.tabs:w"]).toBe("T");
+    expect("gitcrab.tabs:h" in store.data).toBe(false);
+  });
+  it("keeps the saved list and falls back to the first profile when the active one is gone", () => {
+    const store = fakeStore({ "gitcrab.profiles": JSON.stringify([home]), "gitcrab.activeProfile": "deleted" });
+    expect(initProfiles(store)).toEqual({ profiles: [home], activeId: "h" });
+  });
+  it("writes only the author fields that differ and never blanks them", () => {
+    expect(identityChanges(home, { "user.name": "Old", "user.email": "kim@home.example" })).toEqual([["user.name", "Kim"]]);
+    expect(identityChanges({ ...home, name: " ", email: "" }, { "user.name": "Old" })).toEqual([]);
+  });
+  it("removes a key pin it wrote earlier, never a hand-written ssh command", () => {
+    const applied = { "user.name": "Kim", "user.email": "kim@home.example" };
+    expect(identityChanges(home, { ...applied, "core.sshCommand": "ssh -i '/k' -o IdentitiesOnly=yes" })).toEqual([["core.sshCommand", null]]);
+    expect(identityChanges(home, { ...applied, "core.sshCommand": "ssh -F ~/custom" })).toEqual([]);
   });
   it("prefers local config over global", () => {
     const id = effectiveIdentity({ global: { "user.name": "G", "user.email": "g@x" }, local: { "user.email": "l@x" } });
     expect(id).toEqual({ name: "G", email: "l@x", local: true });
-  });
-  it("sets the identity and the profile key", () => {
-    expect(profileChanges(home, {})).toEqual([
-      ["user.name", "Kim"],
-      ["user.email", "Kim@Home.example"],
-      ["core.sshCommand", "ssh -i '/Users/k/.ssh/id_home' -o IdentitiesOnly=yes"],
-    ]);
-  });
-  it("removes only a key it set itself", () => {
-    expect(profileChanges(work, { "core.sshCommand": sshCommandFor("/k") })).toContainEqual(["core.sshCommand", null]);
-    expect(profileChanges(work, { "core.sshCommand": "ssh -F ~/custom" }).some(([k]) => k === "core.sshCommand")).toBe(false);
-    expect(isManagedSshCommand("ssh -F ~/custom")).toBe(false);
   });
 });

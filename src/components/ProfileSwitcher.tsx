@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { usePrefs } from "../prefs";
-import { applyProfile, clearLocalIdentity, effectiveIdentity, IDENTITY_EVENT, matchProfile, type Profile } from "../profiles";
+import type { GitConfig } from "../types";
+import { clearLocalIdentity, effectiveIdentity, IDENTITY_EVENT, identityApplied, switchProfile, updateProfile, useProfiles, writeGlobalIdentity } from "../profiles";
 import { authorColor, initials } from "../authors";
 import { useContextMenu, type MenuItem } from "./ContextMenu";
 import { ChevronDown } from "./icons";
@@ -13,17 +13,14 @@ interface Props {
   onError: (message: string) => void;
 }
 
-/** Tab-bar button showing whose identity commits will carry, with a menu to switch profile. */
+/** Tab-bar button naming the active profile, with a menu to switch to another one. */
 export function ProfileSwitcher({ repo, onManage, onError }: Props) {
-  const { prefs } = usePrefs();
+  const { profiles, active } = useProfiles();
   const openMenu = useContextMenu();
-  const [identity, setIdentity] = useState<{ name: string; email: string; local: boolean } | null>(null);
+  const [config, setConfig] = useState<GitConfig | null>(null);
 
   const reload = useCallback(() => {
-    api
-      .gitConfig(repo)
-      .then((c) => setIdentity(effectiveIdentity(c)))
-      .catch(() => setIdentity(null));
+    api.gitConfig(repo).then(setConfig).catch(() => setConfig(null));
   }, [repo]);
   useEffect(() => {
     reload();
@@ -35,48 +32,55 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
     };
   }, [reload]);
 
-  const current = identity ? matchProfile(prefs.profiles, identity) : null;
-  const repoName = repo?.split("/").pop();
+  // A profile without an author yet (first run) adopts the one already in ~/.gitconfig.
+  const adopted = useRef(false);
+  useEffect(() => {
+    if (adopted.current || !config || !active || active.name || active.email) return;
+    adopted.current = true;
+    const name = config.global["user.name"] ?? "";
+    const email = config.global["user.email"] ?? "";
+    if (name || email) updateProfile(active.id, { name, email });
+  }, [config, active]);
+
   const run = (work: Promise<void>) => void work.catch((e) => onError(String(e).replace(/^Error: /, "")));
-  const describe = (p: Profile) => `${p.name} <${p.email}>`;
+  const identity = config ? effectiveIdentity(config) : null;
+  const outOfSync = !!active && !!config && !identityApplied(active, config);
 
   const menu = (): MenuItem[] => [
-    ...(repo
-      ? [
-          { label: `이 저장소(${repoName})에 적용`, disabled: true },
-          ...prefs.profiles.map(
-            (p): MenuItem => ({ label: p.label || p.email, hint: p.email, checked: current?.id === p.id, onClick: () => run(applyProfile(repo, "local", p)) }),
-          ),
-          ...(identity?.local ? [{ label: "저장소 전용 설정 해제 (전역 프로필 사용)", onClick: () => run(clearLocalIdentity(repo)) }] : []),
-          "separator" as const,
-        ]
-      : []),
-    {
-      label: "전역 기본값으로 적용 (모든 저장소)",
-      disabled: prefs.profiles.length === 0,
-      submenu: prefs.profiles.map((p): MenuItem => ({ label: p.label || p.email, hint: p.email, onClick: () => run(applyProfile(repo, "global", p)) })),
-    },
+    { label: "프로필 전환", disabled: true },
+    ...profiles.map(
+      (p): MenuItem => ({
+        label: p.label || p.email || "이름 없는 프로필",
+        hint: p.email,
+        checked: p.id === active?.id,
+        onClick: () => run(switchProfile(p.id)),
+      }),
+    ),
     "separator",
-    { label: prefs.profiles.length ? "프로필 관리…" : "프로필 추가…", onClick: onManage },
+    ...(outOfSync && active ? [{ label: "~/.gitconfig에 이 프로필 작성자 다시 적용", onClick: () => run(writeGlobalIdentity(active)) }] : []),
+    ...(repo && identity?.local ? [{ label: "이 저장소 전용 작성자 설정 해제", onClick: () => run(clearLocalIdentity(repo)) }] : []),
+    { label: "프로필 관리…", onClick: onManage },
   ];
 
-  const label = current?.label || identity?.email || "프로필";
+  const label = active?.label || active?.email || "프로필";
+  const notes = [
+    active ? `프로필: ${label}` : "",
+    identity?.email ? `커밋 작성자: ${identity.name} <${identity.email}>` : "작성자(user.name / user.email)가 설정되지 않았습니다",
+    identity?.local ? "이 저장소는 전용 작성자 설정을 씁니다" : "",
+    outOfSync ? "~/.gitconfig의 작성자가 이 프로필과 다릅니다" : "",
+  ];
   return (
     <button
-      className="tab-profile"
-      title={
-        identity?.email
-          ? `커밋 작성자: ${identity.name} <${identity.email}>${identity.local ? "\n(이 저장소 전용 설정)" : "\n(전역 설정)"}${current ? "" : "\n저장된 프로필과 일치하지 않습니다"}`
-          : "작성자(user.name / user.email)가 설정되지 않았습니다"
-      }
-      aria-label={`프로필: ${current ? describe(current) : label}`}
+      className={`tab-profile${outOfSync ? " warn" : ""}`}
+      title={notes.filter(Boolean).join("\n")}
+      aria-label={`프로필: ${label}`}
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         openMenu({ clientX: r.left, clientY: r.bottom + 2 }, menu());
       }}
     >
-      <span className="tab-profile-avatar" style={{ background: identity?.email ? authorColor(identity.email, identity.name) : "var(--bg-3)" }} aria-hidden>
-        {identity?.name ? initials(identity.name) : "?"}
+      <span className="tab-profile-avatar" style={{ background: active?.email ? authorColor(active.email, active.name) : "var(--bg-3)" }} aria-hidden>
+        {initials(active?.label || active?.name || "?")}
       </span>
       <span className="tab-profile-label">{label}</span>
       <ChevronDown size={10} />

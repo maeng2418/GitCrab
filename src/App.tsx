@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import { PrefsProvider, stepZoom, usePrefs } from "./prefs";
+import { profileKey } from "./profiles";
 import { ContextMenuProvider } from "./components/ContextMenu";
 import { DialogProvider } from "./components/Dialogs";
 import { TabBar, type TabInfo } from "./components/TabBar";
@@ -12,9 +13,9 @@ import { Preferences } from "./components/Preferences";
 import { RepoView } from "./RepoView";
 import { TooltipLayer } from "./components/Tooltip";
 
-const TABS_KEY = "gitcrab.tabs";
-const RECENT_KEY = "gitcrab.recent";
-const LEGACY_REPO_KEY = "gitcrab.repo";
+// Tabs and recent repositories belong to the active profile.
+const TABS_KEY = profileKey("gitcrab.tabs");
+const RECENT_KEY = profileKey("gitcrab.recent");
 const MAX_CLOSED = 10;
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -37,9 +38,7 @@ function loadTabs(remember: boolean): { tabs: TabInfo[]; activeId: string } {
       /* fall through */
     }
   }
-  // Migrate the single-repo setting from before tabs existed.
-  const legacy = localStorage.getItem(LEGACY_REPO_KEY);
-  const first = { id: newId(), repo: remember ? legacy : null };
+  const first = { id: newId(), repo: null };
   return { tabs: [first], activeId: first.id };
 }
 

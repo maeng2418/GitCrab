@@ -1,14 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Profile } from "./profiles";
+import { FLUSH_EVENT, profileKey } from "./profiles";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "./api";
 import { debounced } from "./debounce";
 import type { PullMode } from "./types";
 
-/** App preferences kept in localStorage. Git-level settings live in git config instead. */
+/** Preferences of the active profile, kept in localStorage. Git-level settings live in git config instead. */
 export interface Prefs {
-  /** Saved git identities (work / personal …) for quick switching. */
-  profiles: Profile[];
   // General
   autoFetchMinutes: number;
   autoPrune: boolean;
@@ -57,7 +55,6 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  profiles: [],
   autoFetchMinutes: 1,
   autoPrune: true,
   graphCommitLimit: 2000,
@@ -92,7 +89,7 @@ export const DEFAULT_PREFS: Prefs = {
   mergeTool: "",
 };
 
-const KEY = "gitcrab.prefs";
+const KEY = profileKey("gitcrab.prefs");
 
 const persist = debounced((p: Prefs) => {
   try {
@@ -153,11 +150,13 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     window.addEventListener("pagehide", flush);
     window.addEventListener("beforeunload", flush);
     window.addEventListener("blur", flush);
+    window.addEventListener(FLUSH_EVENT, flush);
     document.addEventListener("visibilitychange", flushIfHidden);
     return () => {
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", flush);
       window.removeEventListener("blur", flush);
+      window.removeEventListener(FLUSH_EVENT, flush);
       document.removeEventListener("visibilitychange", flushIfHidden);
     };
   }, []);
