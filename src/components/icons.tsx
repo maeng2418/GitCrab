@@ -162,10 +162,11 @@ export const PlusIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** Eight-tooth cog (generated polygon) with a hub; reads as "settings", not a sun. */
 export const GearIcon = (p: IconProps) => (
   <Svg {...p}>
-    <circle cx="8" cy="8" r="2.2" />
-    <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" />
+    <path d="M6.73 3.27L6.97 1.48L9.03 1.48L9.27 3.27L10.45 3.76L11.88 2.66L13.34 4.12L12.24 5.55L12.73 6.73L14.52 6.97L14.52 9.03L12.73 9.27L12.24 10.45L13.34 11.88L11.88 13.34L10.45 12.24L9.27 12.73L9.03 14.52L6.97 14.52L6.73 12.73L5.55 12.24L4.12 13.34L2.66 11.88L3.76 10.45L3.27 9.27L1.48 9.03L1.48 6.97L3.27 6.73L3.76 5.55L2.66 4.12L4.12 2.66L5.55 3.76Z" />
+    <circle cx="8" cy="8" r="2" />
   </Svg>
 );
 
