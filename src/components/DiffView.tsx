@@ -119,11 +119,11 @@ export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile,
         {isWorking && <span className="diff-scope">{staged ? "스테이징됨" : "작업 디렉터리"}</span>}
         {!isWorking && !file.status && <span className="diff-scope">변경 없음 · 파일 내용</span>}
         <span className="spacer" />
-        <div className="segmented" role="group" aria-label="diff 보기 방식">
-          <button className={mode === "hunk" ? "on" : ""} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
+        <div className="seg" role="group" aria-label="diff 보기 방식">
+          <button className={`btn small${mode === "hunk" ? " on" : ""}`} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
             Hunk
           </button>
-          <button className={mode === "split" ? "on" : ""} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
+          <button className={`btn small${mode === "split" ? " on" : ""}`} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
             Split
           </button>
         </div>

@@ -563,28 +563,6 @@ button {
 }
 
 /* Diff view mode toggle */
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow: hidden;
-}
-.segmented button {
-  background: transparent;
-  border: none;
-  padding: 4px 10px;
-  font-size: 12px;
-  color: var(--dim);
-  cursor: pointer;
-}
-.segmented button + button {
-  border-left: 1px solid var(--line);
-}
-.segmented button.on {
-  background: var(--bg-3);
-  color: var(--text);
-}
-
 /* Split (side-by-side) diff */
 .hunk-lines.split {
   table-layout: fixed;
@@ -1490,14 +1468,24 @@ body.resizing {
   display: inline-flex;
 }
 .seg .btn {
+  position: relative;
   border-radius: 0;
+}
+.seg .btn + .btn {
+  margin-left: -1px;
+}
+/* Overlapping 1px borders: lift the active/hovered segment so its full outline shows. */
+.seg .btn:hover:not(:disabled) {
+  z-index: 1;
+}
+.seg .btn.on {
+  z-index: 2;
 }
 .seg .btn:first-child {
   border-radius: 5px 0 0 5px;
 }
 .seg .btn:last-child {
   border-radius: 0 5px 5px 0;
-  margin-left: -1px;
 }
 .seg .btn.on {
   background: var(--row-sel);
@@ -1771,7 +1759,6 @@ body.resizing {
 .tab-new,
 .tab-prefs,
 .icon-btn,
-.segmented button,
 .seg .btn,
 .graph-row,
 .ref-chip,
