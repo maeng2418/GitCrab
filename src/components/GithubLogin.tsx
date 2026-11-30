@@ -8,7 +8,7 @@ type Phase = { kind: "idle" } | { kind: "starting" } | { kind: "code"; code: str
  * Signs in a GitHub account without leaving the app: shows GitHub's one-time code, opens the
  * approval page, and reports the login once it is approved in the browser.
  */
-export function GithubLogin({ account, onLogin }: { account: string; onLogin: (login: string) => void }) {
+export function GithubLogin({ account, label, onLogin }: { account: string; /** Button text; defaults by whether an account is set. */ label?: string; onLogin: (login: string) => void }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const active = useRef(false);
 
@@ -55,14 +55,14 @@ export function GithubLogin({ account, onLogin }: { account: string; onLogin: (l
         <button className="btn small ghost" onClick={() => void api.githubLoginCancel()}>
           취소
         </button>
-        <span className="pref-help">{phase.opened ? "브라우저에서 코드를 붙여 넣고 승인하면 자동으로 완료됩니다…" : "브라우저에서 로그인할 계정을 확인한 뒤 코드를 입력하세요."}</span>
+        <span className="pref-help">{phase.opened ? "브라우저에서 코드를 붙여 넣고 승인하면 자동으로 완료됩니다…" : account ? `브라우저에서 ${account} 계정인지 확인한 뒤 코드를 입력하세요.` : "브라우저에서 로그인할 계정을 확인한 뒤 코드를 입력하세요."}</span>
       </div>
     );
   }
   return (
     <div className="gh-login">
       <button className="btn small" disabled={phase.kind === "starting"} onClick={() => void start()}>
-        {phase.kind === "starting" ? "준비 중…" : account ? "다른 계정으로 로그인" : "GitHub 로그인"}
+        {phase.kind === "starting" ? "준비 중…" : (label ?? (account ? "다른 계정으로 로그인" : "GitHub 로그인"))}
       </button>
       {phase.kind === "error" && <span className="pref-help gh-login-error">{phase.message}</span>}
     </div>

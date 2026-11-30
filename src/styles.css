@@ -2561,3 +2561,8 @@ body.resizing-y {
   background: none;
   border-style: dashed;
 }
+.ssh-key-login {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+}

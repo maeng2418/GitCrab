@@ -140,24 +140,46 @@ function PublicKey({ privateKey }: { privateKey: string }) {
   );
 }
 
-/** Registers a public key with the profile's GitHub account. */
+/** Registers a public key with the profile's GitHub account; offers a fresh sign-in when the saved one may not add keys. */
 function RegisterKeyButton({ account, publicPath, onError }: { account: string; publicPath: string; onError: (msg: string) => void }) {
-  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "done" | "needLogin">("idle");
+  const register = async () => {
+    setState("busy");
+    try {
+      await api.githubAddSshKey(account || null, publicPath, KEY_TITLE);
+      setState("done");
+    } catch (e) {
+      const message = String(e).replace(/^Error: /, "");
+      // Sign-ins made before key upload was supported lack the permission: ask again right here.
+      if (account && message.includes("GitHub 로그인")) return setState("needLogin");
+      onError(message);
+      setState("idle");
+    }
+  };
+  if (state === "needLogin") {
+    return (
+      <div className="ssh-key-login">
+        <span className="pref-help">저장된 {account} 로그인에 SSH 키 등록 권한이 없습니다. 한 번 더 로그인하면 바로 등록합니다.</span>
+        <GithubLogin
+          account={account}
+          label={`${account} 계정으로 다시 로그인`}
+          onLogin={(login) => {
+            if (login.toLowerCase() !== account.toLowerCase()) {
+              onError(`브라우저에서 ${login} 계정으로 승인되었습니다. GitHub에서 ${account} 계정으로 바꾼 뒤 다시 시도하세요.`);
+              return;
+            }
+            void register();
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <button
       className="btn small"
       disabled={state !== "idle"}
       title={account ? `GitHub ${account} 계정의 SSH 키로 등록합니다` : "gh 기본 계정의 SSH 키로 등록합니다. 프로필에 GitHub 계정을 지정하면 그 계정에 등록합니다."}
-      onClick={async () => {
-        setState("busy");
-        try {
-          await api.githubAddSshKey(account || null, publicPath, KEY_TITLE);
-          setState("done");
-        } catch (e) {
-          onError(String(e).replace(/^Error: /, ""));
-          setState("idle");
-        }
-      }}
+      onClick={() => void register()}
     >
       {state === "busy" ? "등록 중…" : state === "done" ? "GitHub에 등록됨" : account ? `GitHub(${account})에 등록` : "GitHub에 등록"}
     </button>
@@ -489,7 +511,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
                     <span>GitHub 계정 (선택)</span>
                     <CommitInput value={p.github ?? ""} placeholder="비우면 gh 기본 계정" mono onCommit={(github) => edit({ github: github.trim() })} />
                   </label>
-                  <GithubLogin account={p.github ?? ""} onLogin={(github) => edit({ github })} />
+                  <GithubLogin account="" label={p.github ? "다른 계정으로 로그인" : "GitHub 로그인"} onLogin={(github) => edit({ github })} />
                 </div>
                 <div className="profile-actions">
                   {isActive ? (
