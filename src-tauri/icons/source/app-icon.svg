@@ -1,74 +1,52 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- GitCrab app icon: flat single-colour crab glyph on a dark tile, with a git branch cut out of the shell. -->
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2A3550"/>
-      <stop offset="0.55" stop-color="#1B2437"/>
-      <stop offset="1" stop-color="#10172A"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2e37"/>
+      <stop offset="1" stop-color="#17191d"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
-      <stop offset="0" stop-color="#FF7A45" stop-opacity="0.2"/>
-      <stop offset="1" stop-color="#FF7A45" stop-opacity="0"/>
-    </radialGradient>
     <linearGradient id="crab" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FF8A50"/>
-      <stop offset="0.5" stop-color="#F96A2E"/>
-      <stop offset="1" stop-color="#E64A19"/>
+      <stop offset="0" stop-color="#ff9166"/>
+      <stop offset="1" stop-color="#f4582f"/>
     </linearGradient>
-    <linearGradient id="claw" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FF9A62"/>
-      <stop offset="1" stop-color="#F05A24"/>
-    </linearGradient>
-    <clipPath id="squircleClip">
-      <path id="squircle" d="M100 326 C100 200 118 148 160 118 C202 88 268 100 512 100 C756 100 822 88 864 118 C906 148 924 200 924 326 L924 698 C924 824 906 876 864 906 C822 936 756 924 512 924 C268 924 202 936 160 906 C118 876 100 824 100 698 Z"/>
-    </clipPath>
+    <mask id="glyph" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <g fill="#fff" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+        <!-- legs -->
+        <g fill="none" stroke-width="40">
+          <path d="M300 660Q215 665 185 730M320 715Q250 740 235 805M370 755Q330 790 330 850"/>
+          <path d="M724 660Q809 665 839 730M704 715Q774 740 789 805M654 755Q694 790 694 850"/>
+        </g>
+        <!-- arms -->
+        <g fill="none" stroke-width="52">
+          <path d="M300 570C215 550 190 480 215 420"/>
+          <path d="M724 570C809 550 834 480 809 420"/>
+        </g>
+        <!-- claws, eyes, shell -->
+        <g stroke="none">
+          <circle cx="215" cy="345" r="90"/>
+          <circle cx="809" cy="345" r="90"/>
+          <rect x="412" y="380" width="44" height="110" rx="22"/>
+          <rect x="568" y="380" width="44" height="110" rx="22"/>
+          <circle cx="434" cy="372" r="46"/>
+          <circle cx="590" cy="372" r="46"/>
+          <rect x="277" y="455" width="470" height="320" rx="160"/>
+        </g>
+      </g>
+      <!-- cut-outs -->
+      <g fill="#000">
+        <path d="M215 355L238 235L330 300Z"/>
+        <path d="M809 355L786 235L694 300Z"/>
+        <circle cx="434" cy="372" r="18"/>
+        <circle cx="590" cy="372" r="18"/>
+        <circle cx="452" cy="700" r="30"/>
+        <circle cx="452" cy="540" r="30"/>
+        <circle cx="572" cy="570" r="30"/>
+      </g>
+      <g fill="none" stroke="#000" stroke-width="22" stroke-linecap="round">
+        <path d="M452 700V540M452 650C452 610 572 630 572 570"/>
+      </g>
+    </mask>
   </defs>
-
-  <g clip-path="url(#squircleClip)">
-    <rect x="100" y="100" width="824" height="824" fill="url(#bg)"/>
-    <rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>
-
-    <g stroke="#93A8CF" stroke-opacity="0.5" stroke-width="16" fill="none" stroke-linecap="round">
-      <path d="M512 100 L512 218"/>
-      <path d="M512 218 C512 300 330 288 330 372"/>
-      <path d="M512 218 C512 300 694 288 694 372"/>
-    </g>
-    <circle cx="330" cy="372" r="27" fill="#2A3550" stroke="#AFC3E8" stroke-opacity="0.9" stroke-width="13"/>
-    <circle cx="694" cy="372" r="27" fill="#2A3550" stroke="#AFC3E8" stroke-opacity="0.9" stroke-width="13"/>
-
-    <g stroke="#E64A19" stroke-width="30" stroke-linecap="round" fill="none">
-      <path d="M368 688 C312 704 272 736 254 780"/>
-      <path d="M398 734 C352 760 324 794 316 836"/>
-      <path d="M656 688 C712 704 752 736 770 780"/>
-      <path d="M626 734 C672 760 700 794 708 836"/>
-    </g>
-
-    <g stroke="#F05A24" stroke-width="36" stroke-linecap="round" fill="none">
-      <path d="M408 582 C380 552 362 526 348 500"/>
-      <path d="M616 582 C644 552 662 526 676 500"/>
-    </g>
-
-    <g fill="url(#claw)">
-      <path d="M348.1 402.4 A 70 70 0 1 1 311.9 402.4 L 330 452 Z"/>
-      <path d="M712.1 402.4 A 70 70 0 1 1 675.9 402.4 L 694 452 Z"/>
-    </g>
-    <g stroke="#C73E12" stroke-width="10" stroke-linecap="round" fill="none" opacity="0.6">
-      <path d="M330 452 L330 505"/>
-      <path d="M694 452 L694 505"/>
-    </g>
-
-    <ellipse cx="512" cy="645" rx="205" ry="158" fill="url(#crab)"/>
-    <ellipse cx="512" cy="566" rx="140" ry="52" fill="#FFAC74" opacity="0.4"/>
-
-    <g>
-      <circle cx="440" cy="618" r="47" fill="#FFFFFF"/>
-      <circle cx="584" cy="618" r="47" fill="#FFFFFF"/>
-      <circle cx="448" cy="626" r="22" fill="#26180F"/>
-      <circle cx="576" cy="626" r="22" fill="#26180F"/>
-      <circle cx="455" cy="617" r="8" fill="#FFFFFF"/>
-      <circle cx="583" cy="617" r="8" fill="#FFFFFF"/>
-    </g>
-    <path d="M470 708 C496 730 528 730 554 708" stroke="#26180F" stroke-width="16" stroke-linecap="round" fill="none"/>
-  </g>
-
-  <use href="#squircle" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="4"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <rect x="100" y="100" width="824" height="824" fill="url(#crab)" mask="url(#glyph)"/>
 </svg>
