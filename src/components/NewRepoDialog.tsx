@@ -1,9 +1,12 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type RemoteRepo } from "../api";
 
 const REPOS_KEY = "gitcrab.githubRepos";
-const MAX_OPTIONS = 60;
+const OPTION_HEIGHT = 28;
+const OPTION_OVERSCAN = 6;
+/** Matches `.repo-options { max-height }`. */
+const LIST_HEIGHT = 280;
 
 /** The account's GitHub repositories: shown from cache at once, refreshed in the background. */
 function useGithubRepos(enabled: boolean) {
@@ -74,8 +77,32 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   const [listOpen, setListOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
   const github = useGithubRepos(mode === "clone");
-  const options = listOpen ? filterRepos(github.repos, url) : [];
-  const shown = options.slice(0, MAX_OPTIONS);
+  const options = useMemo(() => (listOpen ? filterRepos(github.repos, url) : []), [listOpen, github.repos, url]);
+  // Virtual list: owner headings and repositories share one fixed row height.
+  const rows = useMemo(() => {
+    const out: ({ kind: "owner"; owner: string } | { kind: "repo"; repo: RemoteRepo; index: number })[] = [];
+    options.forEach((repo, index) => {
+      if (index === 0 || options[index - 1].owner !== repo.owner) out.push({ kind: "owner", owner: repo.owner });
+      out.push({ kind: "repo", repo, index });
+    });
+    return out;
+  }, [options]);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const first = Math.max(0, Math.floor(scrollTop / OPTION_HEIGHT) - OPTION_OVERSCAN);
+  const last = Math.min(rows.length, Math.ceil((scrollTop + LIST_HEIGHT) / OPTION_HEIGHT) + OPTION_OVERSCAN);
+  /** Moves the keyboard cursor and keeps its row inside the viewport. */
+  const moveCursor = (to: number) => {
+    setCursor(to);
+    const el = listRef.current;
+    const at = rows.findIndex((r) => r.kind === "repo" && r.index === to);
+    if (!el || at < 0) return;
+    // Keep the owner heading above the first repository of a group visible too.
+    const top = (rows[at - 1]?.kind === "owner" ? at - 1 : at) * OPTION_HEIGHT;
+    const bottom = (at + 1) * OPTION_HEIGHT;
+    if (top < el.scrollTop) el.scrollTop = top;
+    else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+  };
   const pick = (r: RemoteRepo) => {
     setUrl(r.url);
     setListOpen(false);
@@ -137,7 +164,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                 className="input mono"
                 autoFocus
                 role="combobox"
-                aria-expanded={shown.length > 0}
+                aria-expanded={options.length > 0}
                 aria-controls="newrepo-options"
                 autoComplete="off"
                 spellCheck={false}
@@ -147,17 +174,22 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                   setUrl(e.target.value);
                   setListOpen(true);
                   setCursor(0);
+                  if (listRef.current) listRef.current.scrollTop = 0;
                 }}
                 onFocus={() => setListOpen(true)}
                 onBlur={() => setListOpen(false)}
                 onKeyDown={(e) => {
-                  if (shown.length === 0) return;
-                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  const n = options.length;
+                  if (n === 0) return;
+                  const page = Math.floor(LIST_HEIGHT / OPTION_HEIGHT) - 1;
+                  const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+                  if (step) {
                     e.preventDefault();
-                    setCursor((c) => (c + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+                    // Arrows wrap around; paging stops at the ends.
+                    moveCursor(Math.abs(step) === 1 ? (cursor + step + n) % n : Math.min(n - 1, Math.max(0, cursor + step)));
                   } else if (e.key === "Enter") {
                     e.preventDefault();
-                    pick(shown[Math.min(cursor, shown.length - 1)]);
+                    pick(options[Math.min(cursor, n - 1)]);
                   } else if (e.key === "Escape") {
                     e.stopPropagation();
                     setListOpen(false);
@@ -165,33 +197,46 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                 }}
                 disabled={busy}
               />
-              {shown.length > 0 && (
-                <ul id="newrepo-options" className="repo-options" role="listbox">
-                  {shown.map((r, i) => (
-                    <Fragment key={`${r.owner}/${r.name}`}>
-                      {(i === 0 || shown[i - 1].owner !== r.owner) && <li className="repo-owner">{r.owner}</li>}
-                      <li
-                        role="option"
-                        aria-selected={i === cursor}
-                        className={`repo-option${i === cursor ? " on" : ""}${r.archived ? " archived" : ""}`}
-                        ref={i === cursor ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
-                        // mousedown: pick before the input's blur closes the list.
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          pick(r);
-                        }}
-                        onMouseEnter={() => setCursor(i)}
-                      >
-                        <span className="repo-vis" title={r.private ? "비공개" : "공개"}>
-                          {r.private ? "🔒" : "○"}
-                        </span>
-                        <span className="repo-name">{r.name}</span>
-                        {r.archived && <span className="dim small">보관됨</span>}
-                      </li>
-                    </Fragment>
-                  ))}
-                  {options.length > shown.length && <li className="repo-more">외 {(options.length - shown.length).toLocaleString()}개 — 이름을 더 입력해 좁히세요</li>}
-                </ul>
+              {rows.length > 0 && (
+                <div
+                  id="newrepo-options"
+                  className="repo-options"
+                  role="listbox"
+                  ref={listRef}
+                  onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+                  // mousedown must not blur the input (that would close the list), also on the scrollbar.
+                  onMouseDown={(e) => e.preventDefault()}
+                >
+                  <div style={{ height: rows.length * OPTION_HEIGHT, position: "relative" }}>
+                    {rows.slice(first, last).map((row, k) => {
+                      const top = (first + k) * OPTION_HEIGHT;
+                      if (row.kind === "owner")
+                        return (
+                          <div key={`o:${row.owner}`} className="repo-owner" style={{ top }}>
+                            {row.owner}
+                          </div>
+                        );
+                      const { repo: r, index: i } = row;
+                      return (
+                        <div
+                          key={`${r.owner}/${r.name}`}
+                          role="option"
+                          aria-selected={i === cursor}
+                          className={`repo-option${i === cursor ? " on" : ""}${r.archived ? " archived" : ""}`}
+                          style={{ top }}
+                          onMouseDown={() => pick(r)}
+                          onMouseMove={() => i !== cursor && setCursor(i)}
+                        >
+                          <span className="repo-vis" title={r.private ? "비공개" : "공개"}>
+                            {r.private ? "🔒" : "○"}
+                          </span>
+                          <span className="repo-name">{r.name}</span>
+                          {r.archived && <span className="dim small">보관됨</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
             </div>
             <span className="repo-status">
@@ -200,7 +245,9 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                   ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 (목록 새로 고치는 중…)`
                   : "GitHub 저장소 목록 불러오는 중…"
                 : github.state === "ready"
-                  ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개에서 검색`
+                  ? options.length && url.trim()
+                    ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 중 ${options.length.toLocaleString()}개 일치`
+                    : `GitHub 저장소 ${github.repos.length.toLocaleString()}개에서 검색`
                   : `GitHub 목록을 불러오지 못했습니다 (${github.state}). URL은 직접 입력할 수 있습니다.`}
             </span>
           </div>
