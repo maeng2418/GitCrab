@@ -19,8 +19,18 @@ export function relativeTime(unixSeconds: number): string {
   return rtf.format(Math.round(diff / (86400 * 365)), "year");
 }
 
+// Reused: constructing a formatter per call is far slower than formatting.
+const FULL_DATE = new Intl.DateTimeFormat("ko-KR", {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+});
+
 export function fullDate(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleString("ko-KR");
+  return FULL_DATE.format(new Date(unixSeconds * 1000));
 }
 
 export function splitPath(path: string): { dir: string; name: string } {

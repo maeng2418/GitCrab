@@ -237,6 +237,7 @@ button {
   height: 28px;
   padding-right: 8px;
   cursor: default;
+  contain: layout paint style;
 }
 .graph-row:hover {
   background: var(--hover);
