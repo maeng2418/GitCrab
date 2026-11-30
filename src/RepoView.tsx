@@ -262,7 +262,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     const req =
       diffTarget.kind === "working"
         ? api.workingDiff(repo, diffTarget.file.path, diffTarget.staged, diffTarget.file.status === "?")
-        : api.commitDiff(repo, diffTarget.sha, diffTarget.file.path, diffTarget.file.origPath);
+        : diffTarget.file.status === ""
+          ? api.fileAt(repo, diffTarget.sha, diffTarget.file.path)
+          : api.commitDiff(repo, diffTarget.sha, diffTarget.file.path, diffTarget.file.origPath);
     req
       .then((d) => !stale && setDiff(d))
       .catch((e) => !stale && notify("error", errorText(e)))
@@ -557,6 +559,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             />
           ) : selected && selected !== WIP ? (
             <CommitPanel
+              repo={repo}
               detail={detail}
               activePath={diffTarget?.kind === "commit" ? diffTarget.file.path : null}
               onOpenFile={(file) => setDiffTarget({ kind: "commit", sha: selected, file })}

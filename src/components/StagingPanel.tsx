@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
 import { usePrefs } from "../prefs";
 import type { FileChange, Status } from "../types";
-import { STATUS_LABEL, splitPath } from "../format";
+import { STATUS_LABEL } from "../format";
+import { FileList, FileListToolbar } from "./FileList";
+
+const pathOf = (f: FileChange) => f.path;
 
 const SUMMARY_SOFT_LIMIT = 72;
 
 function FileRow({
   file,
+  label,
+  depth,
   active,
   actionLabel,
   busy,
@@ -14,16 +19,18 @@ function FileRow({
   onAction,
 }: {
   file: FileChange;
+  label: { dir: string; name: string };
+  depth: number;
   active: boolean;
   actionLabel?: string;
   busy: boolean;
   onOpen: () => void;
   onAction?: () => void;
 }) {
-  const { dir, name } = splitPath(file.path);
+  const { dir, name } = label;
   const code = file.status === "?" ? "N" : file.status;
   return (
-    <li className={`file-row${active ? " active" : ""}`} onClick={onOpen} title={file.path}>
+    <li className={`file-row${active ? " active" : ""}`} style={depth ? { paddingLeft: 10 + depth * 14 } : undefined} onClick={onOpen} title={file.path}>
       <span className={`status-badge s-${code}`} title={STATUS_LABEL[file.status]}>
         {code === "N" ? "+" : code}
       </span>
@@ -113,21 +120,26 @@ export function StagingPanel(props: Props) {
             <span>충돌 ({status.conflicted.length})</span>
           </header>
           <p className="hint">충돌을 해결한 뒤 파일을 스테이징하면 해결로 표시됩니다.</p>
-          <ul>
-            {status.conflicted.map((f) => (
+          <FileList
+            files={status.conflicted}
+            pathOf={pathOf}
+            renderFile={(f, label, depth) => (
               <FileRow
-                key={f.path}
                 file={f}
+                label={label}
+                depth={depth}
                 busy={busy}
                 active={isActive(f, false)}
                 actionLabel="해결됨으로 표시"
                 onOpen={() => props.onOpenFile(f, false)}
                 onAction={() => props.onStage([f.path])}
               />
-            ))}
-          </ul>
+            )}
+          />
         </section>
       )}
+
+      <FileListToolbar />
 
       <section className="file-section">
         <header>
@@ -136,20 +148,23 @@ export function StagingPanel(props: Props) {
             모두 스테이징
           </button>
         </header>
-        <ul>
-          {status.unstaged.map((f) => (
+        <FileList
+          files={status.unstaged}
+          pathOf={pathOf}
+          empty={<li className="hint">변경 없음</li>}
+          renderFile={(f, label, depth) => (
             <FileRow
-              key={f.path}
               file={f}
+              label={label}
+              depth={depth}
               busy={busy}
               active={isActive(f, false)}
               actionLabel="Stage"
               onOpen={() => props.onOpenFile(f, false)}
               onAction={() => props.onStage([f.path])}
             />
-          ))}
-          {status.unstaged.length === 0 && <li className="hint">변경 없음</li>}
-        </ul>
+          )}
+        />
       </section>
 
       <section className="file-section">
@@ -159,20 +174,23 @@ export function StagingPanel(props: Props) {
             모두 언스테이징
           </button>
         </header>
-        <ul>
-          {status.staged.map((f) => (
+        <FileList
+          files={status.staged}
+          pathOf={pathOf}
+          empty={<li className="hint">스테이징된 파일 없음</li>}
+          renderFile={(f, label, depth) => (
             <FileRow
-              key={f.path}
               file={f}
+              label={label}
+              depth={depth}
               busy={busy}
               active={isActive(f, true)}
               actionLabel="Unstage"
               onOpen={() => props.onOpenFile(f, true)}
               onAction={() => props.onUnstage([f.path])}
             />
-          ))}
-          {status.staged.length === 0 && <li className="hint">스테이징된 파일 없음</li>}
-        </ul>
+          )}
+        />
       </section>
 
       <section className="commit-box">

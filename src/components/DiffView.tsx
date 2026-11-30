@@ -104,14 +104,18 @@ export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile 
   return (
     <div className="diff">
       <div className="diff-header">
-        <span className={`status-badge s-${file.status === "?" ? "N" : file.status}`} title={STATUS_LABEL[file.status]}>
-          {file.status === "?" ? "+" : file.status}
+        <span
+          className={`status-badge s-${file.status === "?" ? "N" : file.status || "none"}`}
+          title={file.status ? STATUS_LABEL[file.status] : "변경 없음"}
+        >
+          {file.status === "?" ? "+" : file.status || "·"}
         </span>
         <span className="mono diff-path" title={file.path}>
           {file.origPath ? `${file.origPath} → ` : ""}
           {file.path}
         </span>
         {isWorking && <span className="diff-scope">{staged ? "스테이징됨" : "작업 디렉터리"}</span>}
+        {!isWorking && !file.status && <span className="diff-scope">변경 없음 · 파일 내용</span>}
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="diff 보기 방식">
           <button className={mode === "hunk" ? "on" : ""} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>

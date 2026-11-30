@@ -137,6 +137,16 @@ async fn get_commit_diff(
     blocking(move || diff::commit_file(&PathBuf::from(repo), &sha, &path, orig_path.as_deref())).await
 }
 
+#[tauri::command]
+async fn get_commit_tree(repo: String, sha: String) -> Result<Vec<String>, String> {
+    blocking(move || diff::commit_tree(&PathBuf::from(repo), &sha)).await
+}
+
+#[tauri::command]
+async fn get_file_at(repo: String, sha: String, path: String) -> Result<diff::FileDiff, String> {
+    blocking(move || diff::file_at(&PathBuf::from(repo), &sha, &path)).await
+}
+
 /// Native menu without the default Close Window item, so Cmd/Ctrl+W reaches the
 /// web view and closes a repo tab instead of the whole window.
 fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
@@ -199,6 +209,8 @@ pub fn run() {
             open_external,
             get_commit,
             get_commit_diff,
+            get_commit_tree,
+            get_file_at,
         ])
         .run(tauri::generate_context!())
         .expect("error while running gitcrab");
@@ -250,6 +262,27 @@ mod integration {
         let detail = diff::commit_detail(p, &g.rows[0].sha).unwrap();
         assert_eq!(detail.message, "first\n\nbody");
         assert_eq!(detail.files[0].status, "A");
+    }
+
+    #[test]
+    fn lists_all_files_and_shows_unchanged_content() {
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("src")).unwrap();
+        fs::write(p.join("src/a.txt"), "one\ntwo\n").unwrap();
+        fs::write(p.join("b.bin"), b"\0\x01").unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "base").unwrap();
+        fs::write(p.join("c.txt"), "c\n").unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "add c").unwrap();
+
+        let tree = diff::commit_tree(p, "HEAD").unwrap();
+        assert_eq!(tree, vec!["b.bin", "c.txt", "src/a.txt"]);
+        let content = diff::file_at(p, "HEAD", "src/a.txt").unwrap();
+        assert_eq!(content.hunks[0].lines.len(), 2);
+        assert_eq!(content.hunks[0].lines[1].text, "two");
+        assert!(diff::file_at(p, "HEAD", "b.bin").unwrap().binary);
     }
 
     #[test]

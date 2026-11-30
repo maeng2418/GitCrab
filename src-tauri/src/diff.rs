@@ -219,6 +219,37 @@ pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>) 
     Ok(parse(&git::run_bytes(repo, &args, None)?))
 }
 
+/// Every file path in the commit's tree ("View all files").
+pub fn commit_tree(repo: &Path, sha: &str) -> GitResult<Vec<String>> {
+    let out = git::run(repo, &["ls-tree", "-r", "-z", "--name-only", sha])?;
+    Ok(out.split('\0').filter(|p| !p.is_empty()).map(String::from).collect())
+}
+
+/// A file's full content at `sha`, shown as one context-only hunk.
+pub fn file_at(repo: &Path, sha: &str, path: &str) -> GitResult<FileDiff> {
+    let bytes = git::run_bytes(repo, &["show", &format!("{sha}:{path}")], None)?;
+    if bytes[..bytes.len().min(8000)].contains(&0) {
+        return Ok(FileDiff { binary: true, hunks: Vec::new(), header: Vec::new() });
+    }
+    let mut lines: Vec<&[u8]> = bytes.split(|&b| b == b'\n').collect();
+    if lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    let n = lines.len() as u32;
+    let lines = lines
+        .iter()
+        .enumerate()
+        .map(|(i, l)| DiffLine {
+            kind: LineKind::Context,
+            old_no: Some(i as u32 + 1),
+            new_no: Some(i as u32 + 1),
+            text: String::from_utf8_lossy(l).into_owned(),
+        })
+        .collect();
+    let hunks = if n == 0 { Vec::new() } else { vec![Hunk { header: format!("@@ -1,{n} +1,{n} @@ (변경 없음)"), lines, raw: Vec::new() }] };
+    Ok(FileDiff { binary: false, hunks, header: Vec::new() })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1401,3 +1401,52 @@ body.resizing {
   cursor: col-resize;
   user-select: none;
 }
+
+/* ---------- File list toolbar (Path / Tree / View all files) ---------- */
+.file-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.seg {
+  display: inline-flex;
+}
+.seg .btn {
+  border-radius: 0;
+}
+.seg .btn:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.seg .btn:last-child {
+  border-radius: 0 5px 5px 0;
+  margin-left: -1px;
+}
+.seg .btn.on {
+  background: var(--row-sel);
+  border-color: var(--accent-2);
+  color: var(--text);
+}
+.check.small {
+  font-size: 12px;
+}
+.folder-row {
+  color: var(--dim);
+}
+.folder-caret {
+  width: 12px;
+  flex: none;
+  font-size: 10px;
+}
+.file-row.unchanged .file-name {
+  color: var(--dim);
+}
+.status-badge.s-none {
+  background: transparent;
+  color: var(--dim);
+}
+.file-toolbar .check {
+  padding-top: 0;
+  margin-left: auto;
+}
