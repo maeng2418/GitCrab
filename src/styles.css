@@ -165,7 +165,8 @@ button {
   flex-direction: column;
 }
 .side {
-  width: 380px;
+  width: var(--side-w, 380px);
+  flex: none;
   border-left: 1px solid var(--line);
   background: var(--bg-2);
   overflow-y: auto;
@@ -833,7 +834,7 @@ button {
 
 /* ---------- Left panel ---------- */
 .left-panel {
-  width: 250px;
+  width: var(--left-w, 250px);
   flex: none;
   display: flex;
   flex-direction: column;
@@ -1355,4 +1356,48 @@ button {
 .lp-section header .icon {
   display: inline-block;
   vertical-align: -1px;
+}
+
+/* ---------- Resizers ---------- */
+.resizer {
+  flex: none;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.resizer:hover,
+.resizer:focus-visible,
+body.resizing .resizer:active {
+  background: var(--accent-2);
+  outline: none;
+}
+.panel-resizer {
+  width: 4px;
+  margin: 0 -2px;
+  position: relative;
+}
+.graph-head-cell {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.graph-head-cell .resizer {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 5px;
+  border-left: 1px solid var(--line);
+}
+.graph-head-cell .resizer.edge-right {
+  right: 0;
+}
+.graph-head-cell .resizer.edge-left {
+  left: 0;
+}
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
 }

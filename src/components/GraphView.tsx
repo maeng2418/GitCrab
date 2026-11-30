@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GraphRow, RefLabel, Segment, Status } from "../types";
 import { fullDate, relativeTime } from "../format";
-import { usePrefs } from "../prefs";
+import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
+import { Resizer } from "./Resizer";
 import { groupRefs, remoteName, type ChipGroup } from "../refGroups";
 import { HeadIcon, LocalIcon, RemoteIcon, TagIcon } from "./icons";
 import { authorColor, initials, isMine, type Identity } from "../authors";
@@ -122,19 +123,27 @@ interface Props {
   me: Identity | null;
 }
 
-const COLUMN_WIDTH = { refs: "170px", graph: "var(--graph-w)", message: "minmax(200px, 1fr)", author: "140px", date: "110px", sha: "72px" };
+type Column = "refs" | "graph" | "message" | "author" | "date" | "sha";
+type Sized = Exclude<Column, "message">;
+const ORDER: Column[] = ["refs", "graph", "message", "author", "date", "sha"];
+const LABEL: Record<Column, string> = { refs: "브랜치 / 태그", graph: "그래프", message: "커밋 메시지", author: "작성자", date: "날짜", sha: "SHA" };
+const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 600], author: [40, 400], date: [50, 260], sha: [40, 200] };
 
 export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, me }: Props) {
-  const { prefs } = usePrefs();
+  const { prefs, update } = usePrefs();
   const cols = prefs.columns;
+  const layout = prefs.layout;
+  const setWidth = (k: keyof Prefs["layout"], v: number) => update({ layout: { ...prefs.layout, [k]: v } });
   // The message column always stays so rows remain readable.
-  const visible = (Object.keys(COLUMN_WIDTH) as (keyof typeof COLUMN_WIDTH)[]).filter((k) => k === "message" || cols[k]);
-  const template = visible.map((k) => COLUMN_WIDTH[k]).join(" ");
+  const visible = ORDER.filter((k) => k === "message" || cols[k]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(600);
   const lane = prefs.graphAvatars ? AVATAR_LANE_WIDTH : LANE_WIDTH;
-  const graphWidth = Math.min(Math.max(columns, 1) * lane + LANE_PAD * 2, 360);
+  const fitWidth = Math.min(Math.max(columns, 1) * lane + LANE_PAD * 2, 360);
+  const graphWidth = layout.graph > 0 ? layout.graph : fitWidth;
+  const width = (k: Column) => (k === "message" ? "minmax(160px, 1fr)" : k === "graph" ? `${graphWidth}px` : `${layout[k]}px`);
+  const template = visible.map(width).join(" ");
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -161,12 +170,26 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
   return (
     <div className="graph" style={{ ["--graph-w" as string]: `${graphWidth}px`, ["--graph-cols" as string]: template }}>
       <div className="graph-header graph-grid">
-        {cols.refs && <span>브랜치 / 태그</span>}
-        {cols.graph && <span>그래프</span>}
-        <span>커밋 메시지</span>
-        {cols.author && <span>작성자</span>}
-        {cols.date && <span>날짜</span>}
-        {cols.sha && <span>SHA</span>}
+        {visible.map((k) => {
+          const afterMessage = visible.indexOf(k) > visible.indexOf("message");
+          return (
+            <span key={k} className="graph-head-cell">
+              {LABEL[k]}
+              {k !== "message" && (
+                <Resizer
+                  className={afterMessage ? "edge-left" : "edge-right"}
+                  label={`${LABEL[k]} 너비`}
+                  value={k === "graph" ? graphWidth : layout[k]}
+                  min={LIMITS[k][0]}
+                  max={LIMITS[k][1]}
+                  invert={afterMessage}
+                  onChange={(v) => setWidth(k, v)}
+                  onReset={() => setWidth(k, DEFAULT_PREFS.layout[k])}
+                />
+              )}
+            </span>
+          );
+        })}
       </div>
       <div className="graph-scroll" ref={scrollRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
         {rows.length === 0 && <div className="empty">아직 커밋이 없습니다. 파일을 만들고 첫 커밋을 해 보세요.</div>}
@@ -193,7 +216,7 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
                 )}
                 {cols.graph && (
                   <span className="cell graph-cell">
-                    <GraphCell row={row} width={graphWidth} lane={lane} avatars={prefs.graphAvatars} isHead={row.sha === head} />
+                    <GraphCell row={row} width={Math.max(graphWidth, fitWidth)} lane={lane} avatars={prefs.graphAvatars} isHead={row.sha === head} />
                   </span>
                 )}
                 <span className="cell message">

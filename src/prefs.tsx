@@ -22,6 +22,8 @@ export interface Prefs {
   /** Fade commits whose author is not the configured user. */
   dimOthers: boolean;
   columns: { refs: boolean; graph: boolean; message: boolean; author: boolean; date: boolean; sha: boolean };
+  /** Pixel widths of resizable panels and graph columns. graph 0 = fit the lanes. */
+  layout: { left: number; side: number; refs: number; graph: number; author: number; date: number; sha: number };
   // Commit
   commitTemplate: string;
   useCommitTemplate: boolean;
@@ -52,6 +54,7 @@ export const DEFAULT_PREFS: Prefs = {
   graphAvatars: true,
   dimOthers: false,
   columns: { refs: true, graph: true, message: true, author: true, date: true, sha: true },
+  layout: { left: 250, side: 380, refs: 170, graph: 0, author: 150, date: 110, sha: 72 },
   commitTemplate: "",
   useCommitTemplate: false,
   pushAfterCommit: false,
@@ -70,7 +73,12 @@ const KEY = "gitcrab.prefs";
 function load(): Prefs {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { ...DEFAULT_PREFS, ...saved, columns: { ...DEFAULT_PREFS.columns, ...saved.columns } };
+    return {
+      ...DEFAULT_PREFS,
+      ...saved,
+      columns: { ...DEFAULT_PREFS.columns, ...saved.columns },
+      layout: { ...DEFAULT_PREFS.layout, ...saved.layout },
+    };
   } catch {
     return DEFAULT_PREFS;
   }

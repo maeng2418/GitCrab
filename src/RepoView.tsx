@@ -7,6 +7,8 @@ import { StagingPanel } from "./components/StagingPanel";
 import { CommitPanel } from "./components/CommitPanel";
 import { DiffView } from "./components/DiffView";
 import { LeftPanel } from "./components/LeftPanel";
+import { Resizer } from "./components/Resizer";
+import { DEFAULT_PREFS } from "./prefs";
 import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
@@ -444,7 +446,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           </button>
         </div>
       )}
-      <main className="main">
+      <main className="main" style={{ ["--left-w" as string]: `${prefs.layout.left}px`, ["--side-w" as string]: `${prefs.layout.side}px` }}>
         {leftOpen && (
           <LeftPanel
             ref={filterRef}
@@ -463,6 +465,17 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             onRemoteMenu={(e, r) => openMenu(e, remoteBranchMenu(menuCtx, r))}
             onTagMenu={(e, t) => openMenu(e, tagMenu(menuCtx, t))}
             onStashMenu={(e, s) => openMenu(e, stashMenu(menuCtx, s))}
+          />
+        )}
+        {leftOpen && (
+          <Resizer
+            className="panel-resizer"
+            label="왼쪽 패널 너비"
+            value={prefs.layout.left}
+            min={160}
+            max={520}
+            onChange={(left) => update({ layout: { ...prefs.layout, left } })}
+            onReset={() => update({ layout: { ...prefs.layout, left: DEFAULT_PREFS.layout.left } })}
           />
         )}
         <div className="center">
@@ -518,6 +531,16 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             />
           )}
         </div>
+        <Resizer
+          className="panel-resizer"
+          label="오른쪽 패널 너비"
+          value={prefs.layout.side}
+          min={260}
+          max={760}
+          invert
+          onChange={(side) => update({ layout: { ...prefs.layout, side } })}
+          onReset={() => update({ layout: { ...prefs.layout, side: DEFAULT_PREFS.layout.side } })}
+        />
         <aside className="side">
           {selected === WIP && status ? (
             <StagingPanel

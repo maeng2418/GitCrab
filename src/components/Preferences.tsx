@@ -261,8 +261,8 @@ export function Preferences({ activeRepo, onClose, onError }: Props) {
               </Check>
             ))}
           </div>
-          <button className="btn small" onClick={() => update({ columns: DEFAULT_PREFS.columns })}>
-            기본 컬럼으로 되돌리기
+          <button className="btn small" onClick={() => update({ columns: DEFAULT_PREFS.columns, layout: DEFAULT_PREFS.layout })}>
+            기본 컬럼·너비로 되돌리기
           </button>
         </Field>
       </>
