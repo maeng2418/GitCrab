@@ -262,11 +262,14 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
   rowCountRef.current = rows.length;
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
+  // Flips only when scrollTop leaves or returns to 0, so it never re-renders per scroll event.
+  const [scrolled, setScrolled] = useState(false);
   const frame = useRef(0);
   // Recompute the mounted window from refs; keeps the old object when nothing changed so React bails out.
   const syncRange = useCallback(() => {
     const next = visibleRange(scrollTopRef.current, viewportRef.current, rowCountRef.current, ROW_HEIGHT, OVERSCAN, RANGE_STEP);
     setRange((prev) => (sameRange(prev, next) ? prev : next));
+    setScrolled(scrollTopRef.current > 0);
   }, []);
   const onScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>) => {
@@ -345,10 +348,10 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
     if (!truncated || loadingMore || !prefs.graphLazyLoad || rows.length === 0 || askedAt.current === rows.length) return;
     if (range.end < rows.length - LOAD_MORE_ROWS) return;
     // A list shorter than the viewport must not chain-load the whole history.
-    if (scrollTopRef.current === 0) return;
+    if (!scrolled) return;
     askedAt.current = rows.length;
     onLoadMore();
-  }, [range.end, rows.length, truncated, loadingMore, prefs.graphLazyLoad, onLoadMore]);
+  }, [range.end, scrolled, rows.length, truncated, loadingMore, prefs.graphLazyLoad, onLoadMore]);
 
   const wipStats = useMemo(() => {
     if (!status) return null;
