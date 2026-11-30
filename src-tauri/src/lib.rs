@@ -356,6 +356,29 @@ mod integration {
     }
 
     #[test]
+    fn discard_all_removes_staged_unstaged_and_untracked() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        std::fs::write(p.join("a.txt"), "one\n").unwrap();
+        std::fs::write(p.join(".gitignore"), "ignored.txt\n").unwrap();
+        sh(p, &["add", "."]);
+        sh(p, &["commit", "-q", "-m", "first"]);
+        std::fs::write(p.join("a.txt"), "changed\n").unwrap();
+        std::fs::write(p.join("staged.txt"), "s\n").unwrap();
+        sh(p, &["add", "staged.txt"]);
+        std::fs::create_dir(p.join("dir")).unwrap();
+        std::fs::write(p.join("dir/new.txt"), "n\n").unwrap();
+        std::fs::write(p.join("ignored.txt"), "keep\n").unwrap();
+        actions::execute(p, Action::DiscardAll).unwrap();
+        let st = status::load(p).unwrap();
+        assert!(st.staged.is_empty() && st.unstaged.is_empty());
+        assert_eq!(std::fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("staged.txt").exists() && !p.join("dir").exists());
+        assert!(p.join("ignored.txt").exists());
+    }
+
+    #[test]
     fn undo_and_redo_commit_checkout_branch_and_reset() {
         use actions::{Action, ResetMode};
         let dir = init();

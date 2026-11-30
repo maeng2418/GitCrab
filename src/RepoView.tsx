@@ -35,6 +35,7 @@ const BUSY_LABEL: Partial<Record<Action["type"], string>> = {
   merge: "머지 중",
   rebase: "리베이스 중",
   interactiveRebase: "리베이스 중",
+  discardAll: "변경 버리는 중",
   checkout: "체크아웃 중",
   checkoutRemote: "체크아웃 중",
   deleteRemoteBranch: "원격 브랜치 삭제 중",
@@ -638,6 +639,19 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               onCommit={commit}
               draft={draft}
               onDraft={setDraft}
+              onDiscardAll={async () => {
+                const n = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
+                const ok = await dialogs.confirm({
+                  title: `변경된 파일 ${n}개를 모두 버릴까요?`,
+                  message: "staged·unstaged 변경과 새로 만든 파일이 전부 삭제됩니다. 이 작업은 되돌릴 수 없습니다. (.gitignore로 무시되는 파일은 남습니다.)",
+                  confirmLabel: "모두 버리기",
+                  danger: true,
+                });
+                if (ok) {
+                  setDiffTarget(null);
+                  await run({ type: "discardAll" });
+                }
+              }}
               onMergeTool={(path) => {
                 notify("info", "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.");
                 api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));

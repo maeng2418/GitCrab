@@ -3,6 +3,7 @@ import { usePrefs } from "../prefs";
 import type { FileChange, Status } from "../types";
 import { FileList, FileListToolbar } from "./FileList";
 import { FileStatusIcon } from "./DiffStats";
+import { TrashIcon } from "./icons";
 
 const pathOf = (f: FileChange) => f.path;
 
@@ -77,6 +78,8 @@ interface Props {
   onUnstageAll: () => void;
   onCommit: (message: string, stageAllFirst: boolean) => Promise<boolean>;
   onMergeTool: (path: string) => void;
+  /** Asks for confirmation, then discards every change. */
+  onDiscardAll: () => void;
   /** Commit message draft, shared with the graph's WIP row. */
   draft: CommitDraft;
   onDraft: (update: (d: CommitDraft) => CommitDraft) => void;
@@ -133,13 +136,27 @@ export function StagingPanel(props: Props) {
     }
   };
 
+  const changeCount = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
   const isActive = (f: FileChange, staged: boolean) => activePath?.path === f.path && activePath.staged === staged;
 
   return (
     <div className="panel staging">
       <div className="panel-title">
-        <span>작업 중인 변경</span>
-        {branch && <span className="branch-pill">⎇ {branch}</span>}
+        <button
+          className="btn small icon-only discard-all"
+          aria-label="모든 변경 버리기"
+          title="모든 변경 버리기 (staged·unstaged·새 파일 전부 삭제)"
+          disabled={busy || changeCount === 0 || !!status.operation}
+          onClick={props.onDiscardAll}
+        >
+          <TrashIcon size={14} />
+        </button>
+        <span className="staging-count">파일 {changeCount}개 변경</span>
+        {branch && (
+          <span className="branch-pill" title={branch}>
+            ⎇ {branch}
+          </span>
+        )}
       </div>
       <FileListToolbar />
 

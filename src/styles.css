@@ -2152,3 +2152,30 @@ body.resizing-y {
   background: color-mix(in srgb, var(--st-deleted) 40%, transparent);
   border-color: var(--st-deleted);
 }
+
+/* ---------- Staging header: discard all + count + branch ---------- */
+.staging .panel-title {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.staging-count {
+  flex: none;
+}
+.staging .branch-pill {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btn.discard-all {
+  flex: none;
+  color: var(--st-deleted);
+  border-color: color-mix(in srgb, var(--st-deleted) 70%, transparent);
+  background: color-mix(in srgb, var(--st-deleted) 14%, transparent);
+}
+.btn.discard-all:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-deleted) 40%, transparent);
+  border-color: var(--st-deleted);
+  color: var(--text);
+}

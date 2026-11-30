@@ -154,7 +154,8 @@ export type Action =
   | { type: "stashPop"; index: number }
   | { type: "stashDrop"; index: number }
   | { type: "continueOperation" }
-  | { type: "abortOperation" };
+  | { type: "abortOperation" }
+  | { type: "discardAll" };
 
 export interface Outcome {
   conflicts: boolean;

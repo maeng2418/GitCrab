@@ -55,6 +55,8 @@ pub enum Action {
     StashDrop { index: usize },
     ContinueOperation,
     AbortOperation,
+    /// Throws away every staged, unstaged and untracked change (ignored files stay).
+    DiscardAll,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -228,6 +230,19 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             let op = current_operation(repo)?;
             git::run(repo, &[op, "--abort"])?;
             ok(format!("{op} 중단"))
+        }
+        DiscardAll => {
+            if status::operation(&git::git_dir(repo)?).is_some() {
+                return Err(GitError("머지/리베이스 진행 중에는 변경을 버릴 수 없습니다. 먼저 작업을 중단하세요".into()));
+            }
+            if git::head_sha(repo).is_some() {
+                git::run(repo, &["reset", "-q", "--hard", "HEAD"])?;
+            } else {
+                // No commit yet: empty the index so clean removes everything.
+                git::run(repo, &["read-tree", "--empty"])?;
+            }
+            git::run(repo, &["clean", "-fdq"])?;
+            ok("모든 변경을 버렸습니다".to_string())
         }
     }
 }
