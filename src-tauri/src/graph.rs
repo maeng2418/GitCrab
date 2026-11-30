@@ -1,0 +1,425 @@
+//! Commit graph: loads history with `git log --topo-order` and assigns each
+//! commit a column ("lane") plus the line segments needed to draw it.
+//!
+//! Each row is split into a top half (lines arriving at the node from rows
+//! above) and a bottom half (lines leaving towards parents below). The frontend
+//! only has to draw straight/curved segments per row, so rows can be rendered
+//! independently and virtualized.
+
+use crate::git::{self, GitResult};
+use crate::status;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+/// Pseudo sha of the "work in progress" row shown above HEAD when the work tree is dirty.
+pub const WIP_SHA: &str = "WIP";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Segment {
+    pub from: usize,
+    pub to: usize,
+    /// true: from the row's top edge to the node level. false: node level to bottom edge.
+    pub top: bool,
+    pub color: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowLayout {
+    pub column: usize,
+    pub color: usize,
+    pub segments: Vec<Segment>,
+    pub width: usize,
+}
+
+#[derive(Clone)]
+struct Lane {
+    expect: String,
+    color: usize,
+}
+
+fn free_slot(lanes: &mut Vec<Option<Lane>>) -> usize {
+    match lanes.iter().position(Option::is_none) {
+        Some(i) => i,
+        None => {
+            lanes.push(None);
+            lanes.len() - 1
+        }
+    }
+}
+
+/// Assigns lanes for commits given in topological order (children before parents).
+pub fn layout(commits: &[(String, Vec<String>)]) -> Vec<RowLayout> {
+    let mut lanes: Vec<Option<Lane>> = Vec::new();
+    let mut next_color = 0usize;
+    let mut rows = Vec::with_capacity(commits.len());
+
+    for (sha, parents) in commits {
+        let before = lanes.clone();
+        let matches: Vec<usize> = lanes
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.as_ref().is_some_and(|l| &l.expect == sha))
+            .map(|(i, _)| i)
+            .collect();
+
+        let (column, color) = match matches.first() {
+            Some(&c) => (c, lanes[c].as_ref().unwrap().color),
+            None => {
+                let c = free_slot(&mut lanes);
+                next_color += 1;
+                (c, next_color - 1)
+            }
+        };
+
+        let mut segments = Vec::new();
+        for (i, lane) in before.iter().enumerate() {
+            if let Some(l) = lane {
+                let to = if &l.expect == sha { column } else { i };
+                segments.push(Segment { from: i, to, top: true, color: l.color });
+            }
+        }
+        for &m in &matches {
+            lanes[m] = None;
+        }
+
+        // Lanes that simply pass by this row continue straight down.
+        for (i, lane) in before.iter().enumerate() {
+            if let Some(l) = lane {
+                if &l.expect != sha {
+                    segments.push(Segment { from: i, to: i, top: false, color: l.color });
+                }
+            }
+        }
+
+        let expecting = |lanes: &Vec<Option<Lane>>, p: &str| {
+            lanes
+                .iter()
+                .position(|l| l.as_ref().is_some_and(|l| l.expect == p))
+        };
+
+        if let Some(first) = parents.first() {
+            match expecting(&lanes, first) {
+                // A lane to the left already waits for this parent: join it.
+                Some(k) if k < column => {
+                    segments.push(Segment { from: column, to: k, top: false, color })
+                }
+                // A lane to the right waits for it: keep this lane and fold that one in,
+                // so the first-parent line stays as far left as possible.
+                Some(k) => {
+                    let folded = lanes[k].take().unwrap();
+                    if let Some(s) = segments.iter_mut().find(|s| !s.top && s.from == k && s.to == k) {
+                        s.to = column;
+                        s.color = folded.color;
+                    }
+                    lanes[column] = Some(Lane { expect: first.clone(), color });
+                    segments.push(Segment { from: column, to: column, top: false, color });
+                }
+                None => {
+                    lanes[column] = Some(Lane { expect: first.clone(), color });
+                    segments.push(Segment { from: column, to: column, top: false, color });
+                }
+            }
+        }
+        for p in parents.iter().skip(1) {
+            match expecting(&lanes, p) {
+                Some(k) => {
+                    let c = lanes[k].as_ref().unwrap().color;
+                    segments.push(Segment { from: column, to: k, top: false, color: c });
+                }
+                None => {
+                    let k = free_slot(&mut lanes);
+                    let c = next_color;
+                    next_color += 1;
+                    lanes[k] = Some(Lane { expect: p.clone(), color: c });
+                    segments.push(Segment { from: column, to: k, top: false, color: c });
+                }
+            }
+        }
+
+        while matches!(lanes.last(), Some(None)) {
+            lanes.pop();
+        }
+        let width = before.len().max(lanes.len()).max(column + 1);
+        rows.push(RowLayout { column, color, segments, width });
+    }
+    rows
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RefKind {
+    Local,
+    Remote,
+    Tag,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefLabel {
+    pub name: String,
+    /// e.g. "refs/heads/main"; used to solo/hide and target menu actions.
+    pub full_name: String,
+    pub kind: RefKind,
+    pub is_head: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphRow {
+    pub sha: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub email: String,
+    pub timestamp: i64,
+    pub subject: String,
+    pub refs: Vec<RefLabel>,
+    pub is_wip: bool,
+    pub column: usize,
+    pub color: usize,
+    pub segments: Vec<Segment>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Graph {
+    pub rows: Vec<GraphRow>,
+    pub columns: usize,
+    pub head: Option<String>,
+    pub branch: Option<String>,
+    pub truncated: bool,
+}
+
+/// Which refs the graph walks, mirroring a git client's solo/hide toggles.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Visibility {
+    /// Full ref names. When non-empty, only these refs are walked.
+    #[serde(default)]
+    pub solo: Vec<String>,
+    /// Full ref names left out of the walk (their commits still show if reachable from others).
+    #[serde(default)]
+    pub hidden: Vec<String>,
+}
+
+/// Builds the revision arguments for `git log`.
+///
+/// `--exclude` only applies to the next `--branches`/`--remotes`/`--tags` and
+/// takes names relative to that namespace, so excludes are emitted per namespace.
+pub fn rev_args(v: &Visibility, has_head: bool) -> Vec<String> {
+    if !v.solo.is_empty() {
+        return v.solo.clone();
+    }
+    let mut args = Vec::new();
+    for (prefix, flag) in [("refs/heads/", "--branches"), ("refs/remotes/", "--remotes"), ("refs/tags/", "--tags")] {
+        for h in &v.hidden {
+            if let Some(short) = h.strip_prefix(prefix) {
+                args.push(format!("--exclude={short}"));
+            }
+        }
+        args.push(flag.to_string());
+    }
+    if has_head {
+        args.push("HEAD".into());
+    }
+    args
+}
+
+fn load_refs(repo: &Path, current: Option<&str>) -> GitResult<HashMap<String, Vec<RefLabel>>> {
+    let out = git::run(
+        repo,
+        &[
+            "for-each-ref",
+            "--format=%(objectname)%1f%(*objectname)%1f%(refname)",
+            "refs/heads",
+            "refs/remotes",
+            "refs/tags",
+        ],
+    )?;
+    let mut map: HashMap<String, Vec<RefLabel>> = HashMap::new();
+    for line in out.lines() {
+        let mut f = line.split('\x1f');
+        let (Some(obj), Some(peeled), Some(name)) = (f.next(), f.next(), f.next()) else {
+            continue;
+        };
+        // Annotated tags point at a tag object; the peeled sha is the commit.
+        let target = if peeled.is_empty() { obj } else { peeled };
+        let (kind, short) = if let Some(n) = name.strip_prefix("refs/heads/") {
+            (RefKind::Local, n)
+        } else if let Some(n) = name.strip_prefix("refs/remotes/") {
+            if n.ends_with("/HEAD") {
+                continue;
+            }
+            (RefKind::Remote, n)
+        } else if let Some(n) = name.strip_prefix("refs/tags/") {
+            (RefKind::Tag, n)
+        } else {
+            continue;
+        };
+        let is_head = matches!(kind, RefKind::Local) && Some(short) == current;
+        map.entry(target.to_string()).or_default().push(RefLabel {
+            full_name: name.to_string(),
+            name: short.to_string(),
+            kind,
+            is_head,
+        });
+    }
+    for labels in map.values_mut() {
+        // Checked-out branch first, then locals, remotes, tags.
+        labels.sort_by_key(|l| {
+            (
+                !l.is_head,
+                match l.kind {
+                    RefKind::Local => 0,
+                    RefKind::Remote => 1,
+                    RefKind::Tag => 2,
+                },
+            )
+        });
+    }
+    Ok(map)
+}
+
+pub fn load(repo: &Path, limit: usize, visibility: &Visibility) -> GitResult<Graph> {
+    let head = git::head_sha(repo);
+    let branch = git::current_branch(repo);
+    let mut refs = load_refs(repo, branch.as_deref())?;
+    let hidden: HashSet<&str> = visibility.hidden.iter().map(String::as_str).collect();
+    for labels in refs.values_mut() {
+        labels.retain(|l| !hidden.contains(l.full_name.as_str()));
+    }
+    // Ignore solo entries for refs that no longer exist (e.g. deleted branches).
+    let known: HashSet<String> = refs.values().flatten().map(|l| l.full_name.clone()).collect();
+    let visibility = Visibility {
+        solo: visibility.solo.iter().filter(|r| known.contains(*r)).cloned().collect(),
+        hidden: visibility.hidden.clone(),
+    };
+
+    let mut commits: Vec<(String, Vec<String>, String, String, i64, String)> = Vec::new();
+    let mut truncated = false;
+    if head.is_some() || !refs.is_empty() {
+        let max = format!("--max-count={}", limit + 1);
+        let revs = rev_args(&visibility, head.is_some());
+        let mut args = vec!["log", "--topo-order", max.as_str(), "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1e"];
+        args.extend(revs.iter().map(String::as_str));
+        args.push("--");
+        let out = git::run(repo, &args)?;
+        for rec in out.split('\x1e') {
+            let rec = rec.trim_start_matches('\n');
+            if rec.is_empty() {
+                continue;
+            }
+            let f: Vec<&str> = rec.splitn(6, '\x1f').collect();
+            if f.len() < 6 {
+                continue;
+            }
+            commits.push((
+                f[0].to_string(),
+                f[1].split_whitespace().map(String::from).collect(),
+                f[2].to_string(),
+                f[3].to_string(),
+                f[4].parse().unwrap_or(0),
+                f[5].to_string(),
+            ));
+        }
+        if commits.len() > limit {
+            commits.truncate(limit);
+            truncated = true;
+        }
+    }
+
+    let dirty = status::load(repo).map(|s| !s.is_clean()).unwrap_or(false);
+    // While soloing other branches the WIP row would have nothing to attach to.
+    let head_visible = head.as_ref().is_none_or(|h| commits.iter().any(|c| &c.0 == h));
+    if dirty && head_visible {
+        let parents = head.iter().cloned().collect();
+        commits.insert(0, (WIP_SHA.to_string(), parents, String::new(), String::new(), 0, String::new()));
+    }
+
+    let topo: Vec<(String, Vec<String>)> = commits.iter().map(|c| (c.0.clone(), c.1.clone())).collect();
+    let layouts = layout(&topo);
+    let columns = layouts.iter().map(|l| l.width).max().unwrap_or(1);
+
+    let rows = commits
+        .into_iter()
+        .zip(layouts)
+        .map(|((sha, parents, author, email, timestamp, subject), l)| GraphRow {
+            is_wip: sha == WIP_SHA,
+            refs: refs.remove(&sha).unwrap_or_default(),
+            sha,
+            parents,
+            author,
+            email,
+            timestamp,
+            subject,
+            column: l.column,
+            color: l.color,
+            segments: l.segments,
+        })
+        .collect();
+
+    Ok(Graph { rows, columns, head, branch, truncated })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn c(sha: &str, parents: &[&str]) -> (String, Vec<String>) {
+        (sha.into(), parents.iter().map(|p| p.to_string()).collect())
+    }
+
+    #[test]
+    fn linear_history_stays_in_one_lane() {
+        let rows = layout(&[c("c", &["b"]), c("b", &["a"]), c("a", &[])]);
+        assert!(rows.iter().all(|r| r.column == 0 && r.color == 0));
+        assert_eq!(rows.iter().map(|r| r.width).max(), Some(1));
+        // Root commit has no outgoing line.
+        assert!(rows[2].segments.iter().all(|s| s.top));
+    }
+
+    #[test]
+    fn branch_and_merge_use_second_lane() {
+        // m merges f into d:  a <- b <- d <- m,  b <- f <- m
+        let rows = layout(&[
+            c("m", &["d", "f"]),
+            c("f", &["b"]),
+            c("d", &["b"]),
+            c("b", &["a"]),
+            c("a", &[]),
+        ]);
+        assert_eq!(rows[0].column, 0);
+        assert_eq!(rows[1].column, 1, "feature commit gets its own lane");
+        assert_ne!(rows[1].color, rows[0].color);
+        assert_eq!(rows[2].column, 0);
+        // Never more than two lanes for a single feature branch.
+        assert!(rows.iter().all(|r| r.width <= 2));
+        // d folds the feature lane back into lane 0, so b stays on the main line.
+        assert!(rows[2].segments.iter().any(|s| !s.top && s.from == 1 && s.to == 0));
+        assert_eq!(rows[3].column, 0);
+        assert_eq!(rows[3].color, rows[0].color);
+    }
+
+    #[test]
+    fn rev_args_scope_excludes_per_namespace() {
+        let v = Visibility {
+            solo: vec![],
+            hidden: vec!["refs/heads/wip".into(), "refs/remotes/origin/old".into(), "refs/tags/v0".into()],
+        };
+        assert_eq!(
+            rev_args(&v, true),
+            vec!["--exclude=wip", "--branches", "--exclude=origin/old", "--remotes", "--exclude=v0", "--tags", "HEAD"]
+        );
+        let solo = Visibility { solo: vec!["refs/heads/feature".into()], hidden: vec![] };
+        assert_eq!(rev_args(&solo, true), vec!["refs/heads/feature"]);
+    }
+
+    #[test]
+    fn independent_tips_get_separate_lanes() {
+        let rows = layout(&[c("x", &["a"]), c("y", &["a"]), c("a", &[])]);
+        assert_eq!(rows[0].column, 0);
+        assert_eq!(rows[1].column, 1);
+        assert_eq!(rows[2].column, 0);
+    }
+}

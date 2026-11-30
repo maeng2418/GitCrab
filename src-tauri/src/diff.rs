@@ -1,0 +1,268 @@
+//! Unified diff parsing and hunk-level staging.
+//!
+//! Diffs are parsed from raw bytes and the raw lines are kept, so a single hunk
+//! can be turned back into a patch for `git apply --cached` without any lossy
+//! UTF-8 round trip.
+
+use crate::git::{self, GitError, GitResult};
+use crate::status::FileChange;
+use serde::Serialize;
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LineKind {
+    Context,
+    Add,
+    Del,
+    /// "\ No newline at end of file"
+    Meta,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffLine {
+    pub kind: LineKind,
+    pub old_no: Option<u32>,
+    pub new_no: Option<u32>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hunk {
+    pub header: String,
+    pub lines: Vec<DiffLine>,
+    #[serde(skip)]
+    raw: Vec<Vec<u8>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDiff {
+    pub binary: bool,
+    pub hunks: Vec<Hunk>,
+    #[serde(skip)]
+    header: Vec<Vec<u8>>,
+}
+
+fn parse_range(s: &str) -> u32 {
+    // "-12,3" / "+7" -> 12 / 7
+    s[1..].split(',').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
+pub fn parse(raw: &[u8]) -> FileDiff {
+    let mut diff = FileDiff { binary: false, hunks: Vec::new(), header: Vec::new() };
+    let (mut old_no, mut new_no) = (0u32, 0u32);
+    let mut lines: Vec<&[u8]> = raw.split(|&b| b == b'\n').collect();
+    if lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    for line in lines {
+        let text = String::from_utf8_lossy(line).into_owned();
+        if line.starts_with(b"@@") {
+            let mut parts = text.split_whitespace().skip(1);
+            old_no = parts.next().map(parse_range).unwrap_or(0);
+            new_no = parts.next().map(parse_range).unwrap_or(0);
+            diff.hunks.push(Hunk { header: text, lines: Vec::new(), raw: vec![line.to_vec()] });
+            continue;
+        }
+        let Some(hunk) = diff.hunks.last_mut() else {
+            if line.starts_with(b"Binary files ") || line.starts_with(b"GIT binary patch") {
+                diff.binary = true;
+            }
+            diff.header.push(line.to_vec());
+            continue;
+        };
+        let (kind, o, n) = match line.first() {
+            Some(b'+') => {
+                new_no += 1;
+                (LineKind::Add, None, Some(new_no - 1))
+            }
+            Some(b'-') => {
+                old_no += 1;
+                (LineKind::Del, Some(old_no - 1), None)
+            }
+            Some(b'\\') => (LineKind::Meta, None, None),
+            _ => {
+                old_no += 1;
+                new_no += 1;
+                (LineKind::Context, Some(old_no - 1), Some(new_no - 1))
+            }
+        };
+        let body = if kind == LineKind::Meta { text } else { text.get(1..).unwrap_or("").to_string() };
+        hunk.lines.push(DiffLine { kind, old_no: o, new_no: n, text: body });
+        hunk.raw.push(line.to_vec());
+    }
+    diff
+}
+
+impl FileDiff {
+    /// Builds a standalone patch containing the file header and one hunk.
+    fn patch_for_hunk(&self, index: usize) -> GitResult<Vec<u8>> {
+        let hunk = self
+            .hunks
+            .get(index)
+            .ok_or_else(|| GitError("hunk가 변경되었습니다. 새로고침 후 다시 시도하세요".into()))?;
+        let mut out = Vec::new();
+        for l in self.header.iter().chain(hunk.raw.iter()) {
+            out.extend_from_slice(l);
+            out.push(b'\n');
+        }
+        Ok(out)
+    }
+}
+
+const DIFF_FLAGS: [&str; 3] = ["--no-ext-diff", "--no-color", "--find-renames"];
+
+/// Diff of a work tree file. `staged` selects index vs HEAD; otherwise work tree vs index.
+pub fn working_file(repo: &Path, path: &str, staged: bool, untracked: bool) -> GitResult<FileDiff> {
+    if untracked {
+        let raw = git::run_diff_no_index(repo, &["diff", "--no-index", "--no-color", "--", "/dev/null", path])?;
+        return Ok(parse(&raw));
+    }
+    let mut args = vec!["diff"];
+    if staged {
+        args.push("--cached");
+    }
+    args.extend(DIFF_FLAGS);
+    args.extend(["--", path]);
+    Ok(parse(&git::run_bytes(repo, &args, None)?))
+}
+
+/// Applies one hunk to the index: stages it (from the unstaged diff) or
+/// unstages it (reverse-applies it from the staged diff).
+pub fn apply_hunk(repo: &Path, path: &str, index: usize, unstage: bool) -> GitResult<()> {
+    let diff = working_file(repo, path, unstage, false)?;
+    if diff.binary {
+        return Err(GitError("바이너리 파일은 hunk 단위로 스테이징할 수 없습니다".into()));
+    }
+    let patch = diff.patch_for_hunk(index)?;
+    let mut args = vec!["apply", "--cached", "--whitespace=nowarn"];
+    if unstage {
+        args.push("--reverse");
+    }
+    args.push("-");
+    git::run_with_stdin(repo, &args, &patch).map(|_| ())
+}
+
+fn empty_tree(repo: &Path) -> GitResult<String> {
+    Ok(git::run(repo, &["hash-object", "-t", "tree", "/dev/null"])?.trim().to_string())
+}
+
+/// Base to diff a commit against: its first parent, or the empty tree for a root commit.
+fn commit_base(repo: &Path, sha: &str) -> GitResult<String> {
+    match git::run(repo, &["rev-parse", "--verify", "-q", &format!("{sha}^1")]) {
+        Ok(p) => Ok(p.trim().to_string()),
+        Err(_) => empty_tree(repo),
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitDetail {
+    pub sha: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub email: String,
+    pub author_time: i64,
+    pub committer: String,
+    pub commit_time: i64,
+    pub message: String,
+    pub files: Vec<FileChange>,
+}
+
+pub fn parse_name_status(raw: &str) -> Vec<FileChange> {
+    let mut files = Vec::new();
+    let mut it = raw.split('\0').filter(|s| !s.is_empty());
+    while let Some(code) = it.next() {
+        let c = code.chars().next().unwrap_or('M');
+        if c == 'R' || c == 'C' {
+            let (Some(old), Some(new)) = (it.next(), it.next()) else { break };
+            files.push(FileChange { path: new.into(), orig_path: Some(old.into()), status: c.to_string() });
+        } else if let Some(path) = it.next() {
+            files.push(FileChange { path: path.into(), orig_path: None, status: c.to_string() });
+        }
+    }
+    files
+}
+
+pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
+    let out = git::run(repo, &["show", "-s", "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B", sha])?;
+    let f: Vec<&str> = out.splitn(8, '\x1f').collect();
+    if f.len() < 8 {
+        return Err(GitError(format!("커밋을 읽을 수 없습니다: {sha}")));
+    }
+    let base = commit_base(repo, f[0])?;
+    let names = git::run(repo, &["diff", "--name-status", "-z", "--find-renames", &base, f[0]])?;
+    Ok(CommitDetail {
+        sha: f[0].into(),
+        parents: f[1].split_whitespace().map(String::from).collect(),
+        author: f[2].into(),
+        email: f[3].into(),
+        author_time: f[4].parse().unwrap_or(0),
+        committer: f[5].into(),
+        commit_time: f[6].parse().unwrap_or(0),
+        message: f[7].trim_end().into(),
+        files: parse_name_status(&names),
+    })
+}
+
+pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>) -> GitResult<FileDiff> {
+    let base = commit_base(repo, sha)?;
+    let mut args = vec!["diff"];
+    args.extend(DIFF_FLAGS);
+    args.extend([base.as_str(), sha, "--", path]);
+    if let Some(o) = orig_path {
+        args.push(o);
+    }
+    Ok(parse(&git::run_bytes(repo, &args, None)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SAMPLE: &str = "diff --git a/f.txt b/f.txt\nindex 1..2 100644\n--- a/f.txt\n+++ b/f.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n@@ -10,2 +10,3 @@ fn x\n ten\n+ten-and-a-half\n eleven\n\\ No newline at end of file\n";
+
+    #[test]
+    fn parses_hunks_with_line_numbers() {
+        let d = parse(SAMPLE.as_bytes());
+        assert!(!d.binary);
+        assert_eq!(d.header.len(), 4);
+        assert_eq!(d.hunks.len(), 2);
+        let h = &d.hunks[0];
+        assert_eq!(h.lines[1].kind, LineKind::Del);
+        assert_eq!((h.lines[1].old_no, h.lines[1].new_no), (Some(2), None));
+        assert_eq!((h.lines[2].old_no, h.lines[2].new_no), (None, Some(2)));
+        assert_eq!(h.lines[2].text, "TWO");
+        let h2 = &d.hunks[1];
+        assert_eq!(h2.lines[1].new_no, Some(11));
+        assert_eq!(h2.lines.last().unwrap().kind, LineKind::Meta);
+    }
+
+    #[test]
+    fn hunk_patch_contains_header_and_only_that_hunk() {
+        let d = parse(SAMPLE.as_bytes());
+        let p = String::from_utf8(d.patch_for_hunk(1).unwrap()).unwrap();
+        assert!(p.starts_with("diff --git a/f.txt b/f.txt\n"));
+        assert!(p.contains("@@ -10,2 +10,3 @@"));
+        assert!(!p.contains("+TWO"));
+        assert!(p.ends_with("\\ No newline at end of file\n"));
+    }
+
+    #[test]
+    fn detects_binary() {
+        let d = parse(b"diff --git a/i.png b/i.png\nBinary files a/i.png and b/i.png differ\n");
+        assert!(d.binary && d.hunks.is_empty());
+    }
+
+    #[test]
+    fn parses_name_status_with_renames() {
+        let files = parse_name_status("M\0a.txt\0R087\0old.txt\0new.txt\0A\0b.txt\0");
+        assert_eq!(files.len(), 3);
+        assert_eq!(files[1].path, "new.txt");
+        assert_eq!(files[1].orig_path.as_deref(), Some("old.txt"));
+        assert_eq!(files[2].status, "A");
+    }
+}
