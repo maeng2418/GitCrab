@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { NewRepoDialog } from "./NewRepoDialog";
+import { FolderIcon, PlusIcon, PullIcon } from "./icons";
 
 interface Props {
   recent: string[];
@@ -9,14 +11,36 @@ interface Props {
 
 export function NewTab({ recent, openRepos, onPick, onOpen }: Props) {
   const [q, setQ] = useState("");
+  const [dialog, setDialog] = useState<"clone" | "create" | null>(null);
+  // New repositories default to the folder that holds the most recent one.
+  const defaultParent = recent[0]?.replace(/\/[^/]+\/?$/, "") ?? "";
   const list = recent.filter((r) => r.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="welcome">
       <h1>GitCrab</h1>
       <p className="dim">저장소를 열어 그래프, 스테이징, 브랜치 작업을 시작하세요.</p>
-      <button className="btn primary" onClick={onPick}>
-        저장소 열기… (⌘O)
-      </button>
+      <div className="welcome-actions">
+        <button className="btn primary" onClick={onPick} title="⌘O">
+          <FolderIcon size={15} /> 열기
+        </button>
+        <button className="btn" onClick={() => setDialog("clone")}>
+          <PullIcon size={15} /> Clone
+        </button>
+        <button className="btn" onClick={() => setDialog("create")}>
+          <PlusIcon size={15} /> 새로 만들기
+        </button>
+      </div>
+      {dialog && (
+        <NewRepoDialog
+          mode={dialog}
+          defaultParent={defaultParent}
+          onCancel={() => setDialog(null)}
+          onDone={(path) => {
+            setDialog(null);
+            onOpen(path);
+          }}
+        />
+      )}
       {recent.length > 0 && (
         <div className="recent-box">
           <input className="input" placeholder="최근 저장소 검색" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />

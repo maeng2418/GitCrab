@@ -3,6 +3,8 @@ import type { Action, RebasePlan, UndoState, CommitDetail, FileDiff, GitConfig, 
 
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
+  cloneRepo: (url: string, parent: string, name: string | null, shallow: boolean) => invoke<string>("clone_repo", { url, parent, name, shallow }),
+  initRepo: (parent: string, name: string, branch: string, readme: boolean) => invoke<string>("init_repo", { parent, name, branch, readme }),
   initialRepo: () => invoke<string | null>("initial_repo"),
   graph: (repo: string, limit?: number, visibility?: Visibility) => invoke<Graph>("get_graph", { repo, limit, visibility }),
   refs: (repo: string) => invoke<Refs>("get_refs", { repo }),

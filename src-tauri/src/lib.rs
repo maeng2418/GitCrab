@@ -4,6 +4,7 @@ mod diff;
 mod external;
 mod git;
 mod graph;
+mod newrepo;
 mod rebase;
 mod refs;
 mod ssh;
@@ -27,6 +28,16 @@ where
 #[tauri::command]
 async fn open_repo(path: String) -> Result<String, String> {
     blocking(move || git::repo_root(&PathBuf::from(path))).await
+}
+
+#[tauri::command]
+async fn clone_repo(url: String, parent: String, name: Option<String>, shallow: bool) -> Result<String, String> {
+    blocking(move || newrepo::clone(&url, &parent, name.as_deref(), shallow)).await
+}
+
+#[tauri::command]
+async fn init_repo(parent: String, name: String, branch: String, readme: bool) -> Result<String, String> {
+    blocking(move || newrepo::init(&parent, &name, &branch, readme)).await
 }
 
 /// Repo passed on launch: `gitcrab <path>` or `GITCRAB_REPO=<path>`.
@@ -274,6 +285,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             open_repo,
+            clone_repo,
+            init_repo,
             initial_repo,
             get_graph,
             get_refs,

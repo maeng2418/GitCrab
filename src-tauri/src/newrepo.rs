@@ -1,0 +1,127 @@
+//! Creating repositories: `git clone` and `git init`.
+
+use crate::git::{self, GitError, GitResult};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Folder name git would pick for a clone URL ("…/stay-frontend.git" -> "stay-frontend").
+pub fn default_name(url: &str) -> String {
+    let trimmed = url.trim().trim_end_matches('/');
+    let last = trimmed.rsplit(['/', ':']).next().unwrap_or("");
+    last.strip_suffix(".git").unwrap_or(last).to_string()
+}
+
+/// A single path component the user typed as the new folder's name.
+fn valid_name(name: &str) -> GitResult<()> {
+    if name.is_empty() || name == "." || name == ".." || name.starts_with('-') || name.contains(['/', '\\', '\0']) {
+        return Err(GitError(format!("폴더 이름으로 쓸 수 없습니다: {name}")));
+    }
+    Ok(())
+}
+
+/// Resolves `<parent>/<name>` and refuses to touch anything that already exists.
+fn target(parent: &str, name: &str) -> GitResult<PathBuf> {
+    valid_name(name)?;
+    let parent = Path::new(parent);
+    if !parent.is_dir() {
+        return Err(GitError(format!("폴더가 없습니다: {}", parent.display())));
+    }
+    let dir = parent.join(name);
+    if dir.exists() {
+        return Err(GitError(format!("이미 있는 경로입니다: {}", dir.display())));
+    }
+    Ok(dir)
+}
+
+/// Clones `url` into `<parent>/<name>` and returns the new repository path.
+pub fn clone(url: &str, parent: &str, name: Option<&str>, shallow: bool) -> GitResult<String> {
+    let url = url.trim();
+    if url.is_empty() || url.starts_with('-') {
+        return Err(GitError("저장소 URL을 입력하세요".into()));
+    }
+    let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => n.to_string(),
+        None => default_name(url),
+    };
+    let dir = target(parent, &name)?;
+    // `ext::` remotes run arbitrary commands; a pasted URL must never do that.
+    let mut args = vec!["-c", "protocol.ext.allow=never", "clone", "-q"];
+    if shallow {
+        args.extend(["--depth", "1"]);
+    }
+    args.extend(["--", url, &name]);
+    if let Err(e) = git::run(Path::new(parent), &args) {
+        // git removes a failed clone itself; make sure no half-made folder is left behind.
+        if dir.exists() && !dir.join(".git").join("HEAD").exists() {
+            let _ = fs::remove_dir_all(&dir);
+        }
+        return Err(e);
+    }
+    Ok(dir.to_string_lossy().into_owned())
+}
+
+/// Creates `<parent>/<name>` with `git init`, optionally with a README as the first commit.
+pub fn init(parent: &str, name: &str, branch: &str, readme: bool) -> GitResult<String> {
+    let name = name.trim();
+    let dir = target(parent, name)?;
+    let branch = if branch.trim().is_empty() { "main" } else { branch.trim() };
+    git::run(Path::new(parent), &["check-ref-format", "--branch", branch])
+        .map_err(|_| GitError(format!("브랜치 이름으로 쓸 수 없습니다: {branch}")))?;
+    fs::create_dir(&dir).map_err(|e| GitError(format!("폴더를 만들 수 없습니다: {e}")))?;
+    let made = (|| {
+        git::run(&dir, &["init", "-q", "-b", branch])?;
+        if readme {
+            fs::write(dir.join("README.md"), format!("# {name}\n")).map_err(|e| GitError(e.to_string()))?;
+            git::run(&dir, &["add", "README.md"])?;
+            git::run(&dir, &["commit", "-q", "-m", "Initial commit"])?;
+        }
+        Ok(())
+    })();
+    if let Err(e) = made {
+        let _ = fs::remove_dir_all(&dir);
+        return Err(e);
+    }
+    Ok(dir.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn derives_clone_folder_names() {
+        assert_eq!(default_name("git@github.com:org/stay-frontend.git"), "stay-frontend");
+        assert_eq!(default_name("https://github.com/org/repo/"), "repo");
+        assert_eq!(default_name("/tmp/local-repo"), "local-repo");
+    }
+
+    #[test]
+    fn rejects_unsafe_names_and_existing_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path().to_str().unwrap();
+        assert!(target(parent, "../x").is_err());
+        assert!(target(parent, "-x").is_err());
+        fs::create_dir(dir.path().join("taken")).unwrap();
+        assert!(target(parent, "taken").is_err());
+        assert!(target(parent, "fresh").is_ok());
+    }
+
+    #[test]
+    fn init_then_clone_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path().to_str().unwrap();
+        let made = init(parent, "origin-repo", "trunk", true).unwrap();
+        assert_eq!(git::current_branch(Path::new(&made)).as_deref(), Some("trunk"));
+        assert!(git::head_sha(Path::new(&made)).is_some());
+
+        let cloned = clone(&made, parent, None, false).unwrap_err();
+        assert!(cloned.0.contains("이미 있는 경로"));
+        let cloned = clone(&made, parent, Some("copy"), false).unwrap();
+        assert!(Path::new(&cloned).join("README.md").exists());
+        assert!(clone("ext::sh -c 'touch pwned'", parent, Some("evil"), false).is_err());
+        assert!(!dir.path().join("evil").exists());
+
+        let empty = init(parent, "empty", "", false).unwrap();
+        assert!(git::head_sha(Path::new(&empty)).is_none());
+    }
+}
