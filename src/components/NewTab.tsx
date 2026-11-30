@@ -7,9 +7,11 @@ interface Props {
   openRepos: Set<string>;
   onPick: () => void;
   onOpen: (path: string) => void;
+  /** Drops a path from the recent list; the repository itself is untouched. */
+  onRemove: (path: string) => void;
 }
 
-export function NewTab({ recent, openRepos, onPick, onOpen }: Props) {
+export function NewTab({ recent, openRepos, onPick, onOpen, onRemove }: Props) {
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<"clone" | "create" | null>(null);
   // New repositories default to the folder that holds the most recent one.
@@ -46,11 +48,14 @@ export function NewTab({ recent, openRepos, onPick, onOpen }: Props) {
           <input className="input" placeholder="최근 저장소 검색" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           <ul className="recent">
             {list.map((r) => (
-              <li key={r}>
+              <li key={r} className="recent-row">
                 <button className="recent-item" onClick={() => onOpen(r)}>
                   <strong>{r.split("/").pop()}</strong>
                   <span className="dim mono small">{r}</span>
                   {openRepos.has(r) && <span className="open-pill">열림</span>}
+                </button>
+                <button className="recent-remove" title="최근 목록에서 제거 (저장소는 그대로 둡니다)" aria-label={`${r.split("/").pop()} 최근 목록에서 제거`} onClick={() => onRemove(r)}>
+                  ×
                 </button>
               </li>
             ))}

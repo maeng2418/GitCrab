@@ -69,6 +69,12 @@ function Shell() {
     setRecent(next);
   };
 
+  const forgetRecent = (root: string) => {
+    const next = loadRecent().filter((r) => r !== root);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    setRecent(next);
+  };
+
   /** Opens a repo in `tabId`, or focuses the tab that already has it. */
   const openRepo = useCallback(async (path: string, tabId?: string) => {
     try {
@@ -268,7 +274,7 @@ function Shell() {
                 />
               ) : null
             ) : (
-              <NewTab recent={recent} openRepos={openRepos} onPick={() => void pickRepo()} onOpen={(r) => void openRepo(r, t.id)} />
+              <NewTab recent={recent} openRepos={openRepos} onPick={() => void pickRepo()} onOpen={(r) => void openRepo(r, t.id)} onRemove={forgetRecent} />
             )}
           </div>
         ))}
