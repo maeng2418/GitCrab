@@ -16,3 +16,27 @@ export function visibleRange(scrollTop: number, viewport: number, count: number,
 export function sameRange(a: Range, b: Range): boolean {
   return a.start === b.start && a.end === b.end;
 }
+
+/** Variable-height window. `tops[i]` is row i's offset; binary search for the first visible row. */
+export function visibleSlice(tops: readonly number[], heights: readonly number[], scrollTop: number, viewport: number, overscanPx: number): Range {
+  const n = tops.length;
+  const lo = scrollTop - overscanPx;
+  const hi = scrollTop + viewport + overscanPx;
+  // First row whose bottom edge is below `lo`.
+  let a = 0;
+  let b = n;
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (tops[mid] + heights[mid] > lo) b = mid;
+    else a = mid + 1;
+  }
+  const start = a;
+  // First row whose top edge is at or past `hi`.
+  b = n;
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (tops[mid] >= hi) b = mid;
+    else a = mid + 1;
+  }
+  return { start, end: a };
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { sameRange, visibleRange } from "./virtual";
+import { sameRange, visibleRange, visibleSlice } from "./virtual";
 
 test("snaps the window outward to the step", () => {
   expect(visibleRange(0, 600, 2000, 28, 12, 8)).toEqual({ start: 0, end: 40 });
@@ -16,4 +16,13 @@ test("clamps to the list", () => {
   expect(visibleRange(0, 600, 5, 28, 12, 8)).toEqual({ start: 0, end: 5 });
   expect(visibleRange(99999, 600, 50, 28, 12, 8).end).toBe(50);
   expect(visibleRange(0, 600, 0, 28, 12, 8)).toEqual({ start: 0, end: 0 });
+});
+
+test("variable heights: finds the window by offset", () => {
+  const heights = [28, 24, 24, 24, 28, 24, 24];
+  const tops = [0, 28, 52, 76, 100, 128, 152];
+  expect(visibleSlice(tops, heights, 0, 60, 0)).toEqual({ start: 0, end: 3 });
+  expect(visibleSlice(tops, heights, 80, 40, 0)).toEqual({ start: 3, end: 5 });
+  expect(visibleSlice(tops, heights, 80, 40, 30)).toEqual({ start: 1, end: 6 });
+  expect(visibleSlice([], [], 0, 600, 100)).toEqual({ start: 0, end: 0 });
 });

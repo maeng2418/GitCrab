@@ -871,11 +871,23 @@ button {
   flex: 1;
   overflow-y: auto;
 }
-.lp-section header {
-  display: flex;
-  align-items: center;
+.lp-tree {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lp-tree > .lp-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.lp-row.section {
   justify-content: space-between;
-  padding: 6px 10px;
+  gap: 0;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -883,10 +895,8 @@ button {
   cursor: pointer;
   border-top: 1px solid var(--line);
 }
-.lp-section ul {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 4px;
+.lp-row.section:hover {
+  background: none;
 }
 .lp-count {
   font-size: 11px;
@@ -899,12 +909,16 @@ button {
   align-items: center;
   gap: 6px;
   height: 24px;
+  box-sizing: border-box;
   padding-right: 6px;
   cursor: default;
   white-space: nowrap;
 }
 .lp-row:hover {
   background: var(--hover-solid);
+}
+.lp-row.divided {
+  border-top: 1px solid var(--line);
 }
 .lp-row.active {
   font-weight: 700;
@@ -1388,7 +1402,7 @@ button {
   display: inline-flex;
   justify-content: center;
 }
-.lp-section header .icon {
+.lp-row.section .icon {
   display: inline-block;
   vertical-align: -1px;
 }
@@ -1742,7 +1756,6 @@ body.resizing {
 .file-row,
 .folder-row,
 .lp-row,
-.lp-section header,
 .ctx-item,
 .recent-item,
 .prefs-nav-item,
@@ -2064,22 +2077,6 @@ body.resizing-y {
   display: block;
   margin: 6px 12px 2px;
   font-size: 12px;
-}
-
-/* ---------- Left panel: lines between branch folder groups ---------- */
-.lp-group.top,
-.lp-group.top + .lp-row {
-  border-top: 1px solid var(--line);
-}
-.lp-group.top {
-  padding: 2px 0;
-}
-.lp-section ul > .lp-group.top:first-child,
-.lp-row.folder + .lp-group.top {
-  border-top: 0;
-}
-.lp-group ul {
-  padding: 0;
 }
 
 /* ---------- Reword a commit from the detail panel ---------- */

@@ -1,81 +1,182 @@
-import { Fragment, forwardRef, memo, useMemo, useState, type ReactNode } from "react";
+import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, EyeIcon, EyeOffIcon, HeadIcon, LocalIcon, SoloIcon, RemoteIcon, StashIcon, TagIcon } from "./icons";
 import { countRender } from "../renderCount";
+import { flattenRefs, rowOffsets, type FlatRow, type SectionKey } from "../refTree";
+import { sameRange, visibleSlice, type Range } from "../virtual";
 import type { LocalBranch, Refs, RemoteBranch, Stash, Tag } from "../types";
 
-interface TreeNode<T> {
-  name: string;
-  path: string;
-  item?: T;
-  children: TreeNode<T>[];
+const OVERSCAN_PX = 240;
+const SECTION_TITLES: Record<SectionKey, string> = { local: "LOCAL", remote: "REMOTE", stashes: "STASHES", tags: "TAGS" };
+const EMPTY_REFS: Refs = { locals: [], remotes: [], tags: [], stashes: [], remoteNames: [] };
+
+/** Full ref name used by solo / hide, or null for rows that cannot be toggled. */
+function fullNameOf(row: FlatRow): string | null {
+  if (row.kind === "local") return `refs/heads/${row.item.name}`;
+  if (row.kind === "remote") return `refs/remotes/${row.item.name}`;
+  if (row.kind === "tag") return `refs/tags/${row.item.name}`;
+  return null;
 }
 
-/** Groups "feat/a", "feat/b", "main" into folders like a file tree. */
-function buildTree<T>(items: T[], nameOf: (t: T) => string): TreeNode<T>[] {
-  const root: TreeNode<T> = { name: "", path: "", children: [] };
-  for (const item of items) {
-    const parts = nameOf(item).split("/");
-    let node = root;
-    parts.forEach((part, i) => {
-      const path = parts.slice(0, i + 1).join("/");
-      const isLeaf = i === parts.length - 1;
-      let child = node.children.find((c) => c.name === part && (isLeaf ? false : !c.item));
-      if (!child) {
-        child = { name: part, path, children: [] };
-        node.children.push(child);
-      }
-      if (isLeaf) child.item = item;
-      node = child;
-    });
+interface Actions {
+  toggle: (key: string) => void;
+  onToggleSolo: (fullName: string) => void;
+  onToggleHidden: (fullName: string) => void;
+  onSelectSha: (sha: string) => void;
+  onCheckoutLocal: (b: LocalBranch) => void;
+  onCheckoutRemote: (r: RemoteBranch) => void;
+  onLocalMenu: (e: React.MouseEvent, b: LocalBranch) => void;
+  onRemoteMenu: (e: React.MouseEvent, r: RemoteBranch) => void;
+  onTagMenu: (e: React.MouseEvent, t: Tag) => void;
+  onStashMenu: (e: React.MouseEvent, s: Stash) => void;
+  onHoverSha: (sha: string | null) => void;
+}
+
+interface RefRowProps {
+  row: FlatRow;
+  top: number;
+  /** Hidden from the graph. */
+  dim: boolean;
+  soloed: boolean;
+  acts: Actions;
+}
+
+const RefRow = memo(function RefRow({ row, top, dim, soloed, acts }: RefRowProps) {
+  if (row.kind === "section") {
+    const icon = { local: <LocalIcon />, remote: <RemoteIcon />, stashes: <StashIcon />, tags: <TagIcon /> }[row.key];
+    return (
+      <li className="lp-row section" role="treeitem" aria-expanded={row.open} style={{ top }} onClick={() => acts.toggle(row.key)}>
+        <span>
+          {row.open ? <ChevronDown size={10} /> : <ChevronRight size={10} />} {icon} {SECTION_TITLES[row.key]}
+        </span>
+        <span className="lp-count">{row.count}</span>
+      </li>
+    );
   }
-  const sort = (nodes: TreeNode<T>[]) => {
-    nodes.sort((a, b) => Number(!!a.item) - Number(!!b.item) || a.name.localeCompare(b.name));
-    nodes.forEach((n) => sort(n.children));
-  };
-  sort(root.children);
-  return root.children;
-}
 
-interface RowProps {
-  depth: number;
-  icon: ReactNode;
-  label: ReactNode;
-  title?: string;
-  active?: boolean;
-  dim?: boolean;
-  soloed?: boolean;
-  badges?: ReactNode;
-  onClick?: () => void;
-  onDoubleClick?: () => void;
-  onContextMenu?: (e: React.MouseEvent) => void;
-  actions?: ReactNode;
-  folder?: boolean;
-  onHover?: (hovering: boolean) => void;
-}
+  const full = fullNameOf(row);
+  let depth = 0;
+  let icon: ReactNode;
+  let label: string;
+  let title: string | undefined;
+  let badges: ReactNode;
+  let active = false;
+  let folder = false;
+  let onClick: (() => void) | undefined;
+  let onDoubleClick: (() => void) | undefined;
+  let onContextMenu: ((e: React.MouseEvent) => void) | undefined;
+  let hoverSha: string | undefined;
+  let rowSoloed = false;
 
-function Row(p: RowProps) {
+  switch (row.kind) {
+    case "folder":
+      depth = row.depth;
+      folder = true;
+      icon = row.open ? <ChevronDown /> : <ChevronRight />;
+      label = row.name;
+      if (row.count !== undefined) badges = <span className="lp-count">{row.count}</span>;
+      onClick = () => acts.toggle(row.key);
+      break;
+    case "local": {
+      const b = row.item;
+      depth = row.depth;
+      icon = b.isHead ? <HeadIcon title="현재 브랜치" /> : <LocalIcon title="로컬 브랜치" />;
+      label = row.name;
+      title = `${b.name}${b.upstream ? ` → ${b.upstream}` : ""}${b.gone ? " (원격 삭제됨)" : ""}`;
+      active = b.isHead;
+      rowSoloed = soloed;
+      badges = (
+        <span className="lp-badges">
+          {b.ahead > 0 && <span className="ab ahead" title={`${b.ahead}개 앞섬`}>↑{b.ahead}</span>}
+          {b.behind > 0 && <span className="ab behind" title={`${b.behind}개 뒤처짐`}>↓{b.behind}</span>}
+          {b.gone && <span className="ab gone">gone</span>}
+        </span>
+      );
+      hoverSha = b.sha;
+      onClick = () => acts.onSelectSha(b.sha);
+      onDoubleClick = () => !b.isHead && acts.onCheckoutLocal(b);
+      onContextMenu = (e) => acts.onLocalMenu(e, b);
+      break;
+    }
+    case "remote": {
+      const r = row.item;
+      depth = row.depth;
+      icon = <RemoteIcon title={`원격 브랜치 (${r.remote})`} />;
+      label = row.name;
+      title = r.name;
+      rowSoloed = soloed;
+      hoverSha = r.sha;
+      onClick = () => acts.onSelectSha(r.sha);
+      onDoubleClick = () => acts.onCheckoutRemote(r);
+      onContextMenu = (e) => acts.onRemoteMenu(e, r);
+      break;
+    }
+    case "stash": {
+      const s = row.item;
+      icon = <StashIcon />;
+      label = s.message;
+      title = `stash@{${s.index}} · ${s.message}`;
+      onContextMenu = (e) => acts.onStashMenu(e, s);
+      break;
+    }
+    case "tag": {
+      const t = row.item;
+      icon = <TagIcon />;
+      label = t.name;
+      hoverSha = t.sha;
+      onClick = () => acts.onSelectSha(t.sha);
+      onContextMenu = (e) => acts.onTagMenu(e, t);
+      break;
+    }
+  }
+
   // Plain names only need a tooltip when cut off; richer titles (upstream, stash ref) always help.
-  const rich = !!p.title && /→|\(|·/.test(p.title);
+  const rich = !!title && /→|\(|·/.test(title);
+  const divided = "divided" in row && row.divided;
   return (
     <li
-      className={`lp-row${p.active ? " active" : ""}${p.dim ? " dim-row" : ""}${p.soloed ? " soloed" : ""}${p.folder ? " folder" : ""}${p.onClick || p.onDoubleClick ? "" : " static"}`}
-      style={{ paddingLeft: 12 + p.depth * 14 }}
-      title={rich ? p.title : undefined}
-      onClick={p.onClick}
-      onDoubleClick={p.onDoubleClick}
-      onContextMenu={p.onContextMenu}
-      onMouseEnter={p.onHover && (() => p.onHover!(true))}
-      onMouseLeave={p.onHover && (() => p.onHover!(false))}
+      className={`lp-row${active ? " active" : ""}${dim ? " dim-row" : ""}${rowSoloed ? " soloed" : ""}${folder ? " folder" : ""}${divided ? " divided" : ""}${onClick || onDoubleClick ? "" : " static"}`}
+      role="treeitem"
+      aria-expanded={row.kind === "folder" ? row.open : undefined}
+      style={{ top, paddingLeft: 12 + depth * 14 }}
+      title={rich ? title : undefined}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
+      onMouseEnter={hoverSha !== undefined ? () => acts.onHoverSha(hoverSha) : undefined}
+      onMouseLeave={hoverSha !== undefined ? () => acts.onHoverSha(null) : undefined}
     >
-      <span className="lp-icon">{p.icon}</span>
-      <span className="lp-label" title={rich ? undefined : (p.title ?? (typeof p.label === "string" ? p.label : undefined))} data-tip-clipped>
-        {p.label}
+      <span className="lp-icon">{icon}</span>
+      <span className="lp-label" title={rich ? undefined : (title ?? label)} data-tip-clipped>
+        {label}
       </span>
-      {p.badges}
-      {p.actions && <span className="lp-actions">{p.actions}</span>}
+      {badges}
+      {full && (
+        <span className="lp-actions">
+          <button
+            className={`icon-btn${soloed ? " on" : ""}`}
+            title={soloed ? "Solo 해제" : "이 브랜치만 보기 (Solo)"}
+            onClick={(e) => {
+              e.stopPropagation();
+              acts.onToggleSolo(full);
+            }}
+          >
+            <SoloIcon />
+          </button>
+          <button
+            className={`icon-btn${dim ? " on" : ""}`}
+            title={dim ? "그래프에 표시" : "그래프에서 숨기기"}
+            onClick={(e) => {
+              e.stopPropagation();
+              acts.onToggleHidden(full);
+            }}
+          >
+            {dim ? <EyeOffIcon /> : <EyeIcon />}
+          </button>
+        </span>
+      )}
     </li>
   );
-}
+});
 
 interface Props {
   refs: Refs | null;
@@ -99,120 +200,63 @@ interface Props {
 
 export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftPanel(props, filterRef) {
   countRender("LeftPanel");
-  const { refs, filter, soloed, hidden } = props;
+  const { refs, filter, soloed, hidden, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha } = props;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["tags"]));
-  const toggle = (key: string) =>
-    setCollapsed((s) => {
-      const next = new Set(s);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-
-  const q = filter.trim().toLowerCase();
-  const { locals, remotes, tags, stashes } = useMemo(() => {
-    const match = (name: string) => !q || name.toLowerCase().includes(q);
-    return {
-      locals: (refs?.locals ?? []).filter((b) => match(b.name)),
-      remotes: (refs?.remotes ?? []).filter((r) => match(r.name)),
-      tags: (refs?.tags ?? []).filter((t) => match(t.name)),
-      stashes: (refs?.stashes ?? []).filter((s) => match(s.message)),
-    };
-  }, [refs, q]);
-
-  const visibilityButtons = (fullName: string) => (
-    <>
-      <button
-        className={`icon-btn${soloed.has(fullName) ? " on" : ""}`}
-        title={soloed.has(fullName) ? "Solo 해제" : "이 브랜치만 보기 (Solo)"}
-        onClick={(e) => {
-          e.stopPropagation();
-          props.onToggleSolo(fullName);
-        }}
-      >
-        <SoloIcon />
-      </button>
-      <button
-        className={`icon-btn${hidden.has(fullName) ? " on" : ""}`}
-        title={hidden.has(fullName) ? "그래프에 표시" : "그래프에서 숨기기"}
-        onClick={(e) => {
-          e.stopPropagation();
-          props.onToggleHidden(fullName);
-        }}
-      >
-        {hidden.has(fullName) ? <EyeOffIcon /> : <EyeIcon />}
-      </button>
-    </>
+  const toggle = useCallback(
+    (key: string) =>
+      setCollapsed((s) => {
+        const next = new Set(s);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    [],
   );
 
-  const renderTree = <T,>(
-    nodes: TreeNode<T>[],
-    depth: number,
-    scope: string,
-    leaf: (item: T, node: TreeNode<T>, depth: number) => ReactNode,
-  ): ReactNode =>
-    nodes.map((node) => {
-      if (node.item) return <Fragment key={`${scope}:${node.path}`}>{leaf(node.item, node, depth)}</Fragment>;
-      const key = `${scope}/${node.path}`;
-      const open = !collapsed.has(key) || !!q;
-      // Top-level folders (and the folders directly under a remote) are divided by a line.
-      const top = depth === (scope.startsWith("remote:") ? 1 : 0);
-      return (
-        <li key={key} className={top ? "lp-group top" : "lp-group"}>
-          <ul>
-          <Row depth={depth} icon={open ? <ChevronDown /> : <ChevronRight />} label={node.name} folder onClick={() => toggle(key)} />
-          {open && renderTree(node.children, depth + 1, scope, leaf)}
-          </ul>
-        </li>
-      );
+  const rows = useMemo(() => flattenRefs({ refs: refs ?? EMPTY_REFS, collapsed, query: filter }), [refs, collapsed, filter]);
+  const offsets = useMemo(() => rowOffsets(rows), [rows]);
+
+  // One stable bundle of handlers, so memoized rows are not re-rendered by the parent.
+  const acts = useMemo<Actions>(
+    () => ({ toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha }),
+    [toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha],
+  );
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState(600);
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const offsetsRef = useRef(offsets);
+  offsetsRef.current = offsets;
+  const [range, setRange] = useState<Range>(() => visibleSlice(offsets.tops, offsets.heights, 0, 600, OVERSCAN_PX));
+  const frame = useRef(0);
+  // Recompute the mounted window from refs; keeps the old object when nothing changed so React bails out.
+  const syncRange = useCallback(() => {
+    const { tops, heights, total } = offsetsRef.current;
+    // After a collapse or filter the list may be shorter than the old scroll offset; the browser clamps it too.
+    const scrollTop = Math.min(scrollRef.current?.scrollTop ?? 0, Math.max(0, total - viewportRef.current));
+    const next = visibleSlice(tops, heights, scrollTop, viewportRef.current, OVERSCAN_PX);
+    setRange((prev) => (sameRange(prev, next) ? prev : next));
+  }, []);
+  const onScroll = useCallback(() => {
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      syncRange();
     });
-
-  const localLeaf = (b: LocalBranch, node: TreeNode<LocalBranch>, depth: number) => {
-    const full = `refs/heads/${b.name}`;
-    return (
-      <Row
-        depth={depth}
-        icon={b.isHead ? <HeadIcon title="현재 브랜치" /> : <LocalIcon title="로컬 브랜치" />}
-        label={node.name}
-        title={`${b.name}${b.upstream ? ` → ${b.upstream}` : ""}${b.gone ? " (원격 삭제됨)" : ""}`}
-        active={b.isHead}
-        dim={hidden.has(full)}
-        soloed={soloed.has(full)}
-        badges={
-          <span className="lp-badges">
-            {b.ahead > 0 && <span className="ab ahead" title={`${b.ahead}개 앞섬`}>↑{b.ahead}</span>}
-            {b.behind > 0 && <span className="ab behind" title={`${b.behind}개 뒤처짐`}>↓{b.behind}</span>}
-            {b.gone && <span className="ab gone">gone</span>}
-          </span>
-        }
-        actions={visibilityButtons(full)}
-        onClick={() => props.onSelectSha(b.sha)}
-        onHover={(h) => props.onHoverSha(h ? b.sha : null)}
-        onDoubleClick={() => !b.isHead && props.onCheckoutLocal(b)}
-        onContextMenu={(e) => props.onLocalMenu(e, b)}
-      />
-    );
-  };
-
-  const section = (key: string, title: string, count: number, body: ReactNode, icon?: ReactNode) => {
-    const open = !collapsed.has(key) || (!!q && count > 0);
-    return (
-      <section className="lp-section">
-        <header onClick={() => toggle(key)}>
-          <span>
-            {open ? <ChevronDown size={10} /> : <ChevronRight size={10} />} {icon} {title}
-          </span>
-          <span className="lp-count">{count}</span>
-        </header>
-        {open && <ul>{body}</ul>}
-      </section>
-    );
-  };
-
-  const remotesByName = (refs?.remoteNames ?? []).map((name) => ({ name, branches: remotes.filter((r) => r.remote === name) }));
+  }, [syncRange]);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useLayoutEffect(syncRange, [syncRange, offsets, viewport]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setViewport(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
-    <nav className="left-panel" aria-label="브랜치" onMouseLeave={() => props.onHoverSha(null)}>
+    <nav className="left-panel" aria-label="브랜치" onMouseLeave={() => onHoverSha(null)}>
       <div className="lp-head">
         <span className="dim small">
           커밋 <strong>{props.shownCommits}</strong>개 표시
@@ -228,82 +272,23 @@ export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftP
           onKeyDown={(e) => e.key === "Escape" && props.onFilter("")}
         />
       </div>
-      <div className="lp-scroll">
-        {section("local", "LOCAL", locals.length, renderTree(buildTree(locals, (b) => b.name), 0, "local", localLeaf), <LocalIcon />)}
-        {section(
-          "remote",
-          "REMOTE",
-          remotes.length,
-          remotesByName.map(({ name, branches }) => {
-            const key = `remote:${name}`;
-            const open = !collapsed.has(key) || !!q;
+      <div className="lp-scroll" ref={scrollRef} onScroll={onScroll}>
+        <ul className="lp-tree" role="tree" style={{ height: offsets.total }}>
+          {rows.slice(range.start, range.end).map((row, i) => {
+            const full = fullNameOf(row);
             return (
-              <Fragment key={key}>
-                <Row depth={0} icon={open ? <ChevronDown /> : <ChevronRight />} label={name} folder onClick={() => toggle(key)} badges={<span className="lp-count">{branches.length}</span>} />
-                {open &&
-                  renderTree(buildTree(branches, (r) => r.branch), 1, key, (r, node, depth) => {
-                    const full = `refs/remotes/${r.name}`;
-                    return (
-                      <Row
-                        depth={depth}
-                        icon={<RemoteIcon title={`원격 브랜치 (${r.remote})`} />}
-                        label={node.name}
-                        title={r.name}
-                        dim={hidden.has(full)}
-                        soloed={soloed.has(full)}
-                        actions={visibilityButtons(full)}
-                        onClick={() => props.onSelectSha(r.sha)}
-                        onHover={(h) => props.onHoverSha(h ? r.sha : null)}
-                        onDoubleClick={() => props.onCheckoutRemote(r)}
-                        onContextMenu={(e) => props.onRemoteMenu(e, r)}
-                      />
-                    );
-                  })}
-              </Fragment>
-            );
-          }),
-          <RemoteIcon />,
-        )}
-        {section(
-          "stashes",
-          "STASHES",
-          stashes.length,
-          stashes.map((s) => (
-            <Row
-              key={s.sha}
-              depth={0}
-              icon={<StashIcon />}
-              label={s.message}
-              title={`stash@{${s.index}} · ${s.message}`}
-              onContextMenu={(e) => props.onStashMenu(e, s)}
-            />
-          )),
-          <StashIcon />,
-        )}
-        {section(
-          "tags",
-          "TAGS",
-          tags.length,
-          tags.map((t) => {
-            const full = `refs/tags/${t.name}`;
-            return (
-              <Row
-                key={t.name}
-                depth={0}
-                icon={<TagIcon />}
-                label={t.name}
-                dim={hidden.has(full)}
-                actions={visibilityButtons(full)}
-                onClick={() => props.onSelectSha(t.sha)}
-                onHover={(h) => props.onHoverSha(h ? t.sha : null)}
-                onContextMenu={(e) => props.onTagMenu(e, t)}
+              <RefRow
+                key={row.key}
+                row={row}
+                top={offsets.tops[range.start + i]}
+                dim={!!full && hidden.has(full)}
+                soloed={!!full && soloed.has(full)}
+                acts={acts}
               />
             );
-          }),
-          <TagIcon />,
-        )}
+          })}
+        </ul>
       </div>
     </nav>
   );
 }));
-
