@@ -98,15 +98,32 @@ pub struct RemoteRepo {
 
 /// `GITCRAB_GH_USER` (optional) picks one of the accounts logged in to `gh`; its stored token is
 /// used even when the shell exports GITHUB_TOKEN for another account.
+///
+/// Pages are fetched in parallel: the first response's `Link` header gives the page count, and an
+/// account with thousands of repositories would otherwise wait on dozens of requests in a row.
+/// Any failed page fails the whole listing, so a partial list never replaces a complete one.
 const GH_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "gh CLI가 설치되어 있지 않습니다" >&2; exit 127; }
 if [ -n "$GITCRAB_GH_USER" ]; then
   GH_TOKEN="$(env -u GITHUB_TOKEN -u GH_TOKEN gh auth token -h github.com -u "$GITCRAB_GH_USER" 2>/dev/null)"
   [ -n "$GH_TOKEN" ] || { echo "NOLOGIN" >&2; exit 4; }
   export GH_TOKEN
 fi
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+export GITCRAB_TMP="$tmp"
+export GITCRAB_JQ='.[] | [.owner.login, .name, .private, .archived, .ssh_url, .clone_url] | @tsv'
+gh api user --jq .login > "$tmp/login" 2>/dev/null &
+gh api -i 'user/repos?per_page=100&sort=full_name&page=1' --jq "$GITCRAB_JQ" > "$tmp/1" 2> "$tmp/err" || { cat "$tmp/err" >&2; exit 1; }
+last="$(sed -n 's/.*[?&]page=\([0-9][0-9]*\)>; rel="last".*/\1/p' "$tmp/1" | head -1)"
+last="${last:-1}"
+if [ "$last" -gt 1 ]; then
+  seq 2 "$last" | xargs -P 12 -I{} sh -c 'gh api "user/repos?per_page=100&sort=full_name&page={}" --jq "$GITCRAB_JQ" > "$GITCRAB_TMP/{}" 2>> "$GITCRAB_TMP/err"' || { tail -n 1 "$tmp/err" >&2; exit 1; }
+fi
+wait
 echo "PROTO $(gh config get git_protocol -h github.com 2>/dev/null)"
-echo "LOGIN $(gh api user --jq .login)"
-gh api --paginate 'user/repos?per_page=100&sort=full_name' --jq '.[] | [.owner.login, .name, .private, .archived, .ssh_url, .clone_url] | @tsv'"#;
+echo "LOGIN $(cat "$tmp/login")"
+page=1
+while [ "$page" -le "$last" ]; do cat "$tmp/$page"; page=$((page + 1)); done"#;
 
 /// Repositories of one GitHub account.
 #[derive(Debug, Clone, serde::Serialize, PartialEq)]
