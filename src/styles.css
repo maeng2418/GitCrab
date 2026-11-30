@@ -1753,3 +1753,95 @@ body.resizing {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Cursor policy ----------
+ * pointer      anything that acts on a click (buttons, rows, tabs, chips, toggles)
+ * not-allowed  disabled controls
+ * text         editable fields and selectable code
+ * col-resize   resize handles (forced everywhere while dragging)
+ * grab         reorderable rows
+ * progress     the repo view while git is running
+ */
+.btn,
+.link,
+.tool-btn,
+.tool-caret,
+.tab,
+.tab-close,
+.tab-new,
+.tab-prefs,
+.icon-btn,
+.segmented button,
+.seg .btn,
+.graph-row,
+.ref-chip,
+.file-row,
+.folder-row,
+.lp-row,
+.lp-section header,
+.ctx-item,
+.recent-item,
+.prefs-nav-item,
+.check,
+.check input,
+select,
+input[type="checkbox"],
+input[type="radio"] {
+  cursor: pointer;
+}
+.btn:disabled,
+.tool-btn:disabled,
+.tool-caret:disabled,
+.icon-btn:disabled,
+.ctx-item.disabled,
+select:disabled,
+input:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+.diff-body,
+.commit-body,
+.commit-subject {
+  cursor: text;
+}
+.graph-header,
+.panel-title,
+.file-section header,
+.dialog,
+.dialog-backdrop {
+  cursor: default;
+}
+.ref-more {
+  cursor: help;
+}
+/* Rows with only a context menu (stashes) do nothing on click. */
+.lp-row.static {
+  cursor: default;
+}
+.rebase-row {
+  cursor: grab;
+}
+.rebase-row.dragging,
+.rebase-row:active:not(:has(select:active, textarea:focus, button:active)) {
+  cursor: grabbing;
+}
+.rebase-row select,
+.rebase-row button {
+  cursor: pointer;
+}
+.rebase-row textarea {
+  cursor: text;
+}
+body.resizing,
+body.resizing * {
+  cursor: col-resize !important;
+}
+.repo-view.busy,
+.repo-view.busy * {
+  cursor: progress !important;
+}
+.repo-view.busy .resizer {
+  cursor: col-resize !important;
+}

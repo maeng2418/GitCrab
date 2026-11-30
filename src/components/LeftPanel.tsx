@@ -57,7 +57,7 @@ function Row(p: RowProps) {
   const rich = !!p.title && /→|\(|·/.test(p.title);
   return (
     <li
-      className={`lp-row${p.active ? " active" : ""}${p.dim ? " dim-row" : ""}${p.soloed ? " soloed" : ""}${p.folder ? " folder" : ""}`}
+      className={`lp-row${p.active ? " active" : ""}${p.dim ? " dim-row" : ""}${p.soloed ? " soloed" : ""}${p.folder ? " folder" : ""}${p.onClick || p.onDoubleClick ? "" : " static"}`}
       style={{ paddingLeft: 12 + p.depth * 14 }}
       title={rich ? p.title : undefined}
       onClick={p.onClick}

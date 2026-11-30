@@ -438,7 +438,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const soloLabels = visibility.solo.map((r) => r.replace(/^refs\/(heads|remotes|tags)\//, ""));
 
   return (
-    <div className="repo-view">
+    <div className={`repo-view${busy ? " busy" : ""}`} aria-busy={!!busy}>
       <Toolbar
         repoName={repoName}
         repoPath={repo}
