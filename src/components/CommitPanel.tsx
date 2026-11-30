@@ -86,12 +86,16 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
     setReword(null);
     if (!sha || !parent) return;
     let stale = false;
-    api
-      .rebasePlan(repo, parent)
-      .then((plan) => !stale && setRewordable(!plan.hasMerges && plan.commits.some((c) => c.sha === sha) ? { sha, plan } : null))
-      .catch(() => !stale && setRewordable(null));
+    // Wait out key repeat over cached commits; each probe costs several git processes.
+    const timer = window.setTimeout(() => {
+      api
+        .rebasePlan(repo, parent)
+        .then((plan) => !stale && setRewordable(!plan.hasMerges && plan.commits.some((c) => c.sha === sha) ? { sha, plan } : null))
+        .catch(() => !stale && setRewordable(null));
+    }, 150);
     return () => {
       stale = true;
+      window.clearTimeout(timer);
     };
   }, [repo, sha, parent, head]);
   const rewordPlan = rewordable && rewordable.sha === sha && parent ? rewordable.plan : null;

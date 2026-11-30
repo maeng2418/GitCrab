@@ -388,9 +388,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       setDiff(null);
       return;
     }
-    // A commit's per-file diff never changes for a given sha; working-tree diffs are never cached.
+    // A commit's per-file diff never changes for a given sha; working-tree diffs and whole-file views
+    // (status "", full file contents) are never cached.
     const cacheKey =
-      diffTarget.kind === "commit" ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}` : null;
+      diffTarget.kind === "commit" && diffTarget.file.status !== "" ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}` : null;
     const hit = cacheKey !== null ? commitDiffCache.current.get(cacheKey) : undefined;
     if (hit) {
       setDiff(hit);
