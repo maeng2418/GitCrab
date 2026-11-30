@@ -9,6 +9,8 @@ export interface Prefs {
   autoFetchMinutes: number;
   autoPrune: boolean;
   graphCommitLimit: number;
+  /** Load older commits automatically when the graph is scrolled to its end. */
+  graphLazyLoad: boolean;
   rememberTabs: boolean;
   defaultPull: PullMode | "fetch";
   // SSH
@@ -54,6 +56,7 @@ export const DEFAULT_PREFS: Prefs = {
   autoFetchMinutes: 1,
   autoPrune: true,
   graphCommitLimit: 2000,
+  graphLazyLoad: true,
   rememberTabs: true,
   defaultPull: "merge",
   useSshAgent: true,

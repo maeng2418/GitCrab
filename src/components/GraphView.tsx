@@ -16,6 +16,8 @@ const LANE_WIDTH = 16;
 const AVATAR_LANE_WIDTH = 22;
 const LANE_PAD = 12;
 const OVERSCAN = 12;
+/** Start loading older commits this many pixels before the end. */
+const LOAD_MORE_MARGIN = 600;
 
 export const LANE_COLORS = [
   // GitKraken Dark graph-color-0..9
@@ -131,6 +133,9 @@ interface Props {
   onRowContextMenu: (e: React.MouseEvent, row: GraphRow) => void;
   onRefDoubleClick: (ref: RefLabel) => void;
   truncated: boolean;
+  /** Older commits are being fetched. */
+  loadingMore: boolean;
+  onLoadMore: () => void;
   me: Identity | null;
   /** Commit to highlight because its ref is hovered elsewhere (left panel). */
   linked?: string | null;
@@ -149,7 +154,7 @@ const ROW_PAD = 8;
 const DROP_ORDER: Sized[] = ["sha", "date", "author", "refs", "graph"];
 const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 600], author: [40, 400], date: [50, 260], sha: [40, 200] };
 
-export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, me, linked, wipSummary, onWipSummary }: Props) {
+export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, loadingMore, onLoadMore, me, linked, wipSummary, onWipSummary }: Props) {
   const { prefs, update } = usePrefs();
   const openMenu = useContextMenu();
   const cols = prefs.columns;
@@ -196,14 +201,29 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
   }, []);
 
   // Keep the keyboard-selected row visible.
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   useEffect(() => {
     const el = scrollRef.current;
-    const idx = rows.findIndex((r) => r.sha === selected);
+    const idx = rowsRef.current.findIndex((r) => r.sha === selected);
     if (!el || idx < 0) return;
     const top = idx * ROW_HEIGHT;
     if (top < el.scrollTop) el.scrollTop = top;
     else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
-  }, [selected, rows]);
+    // Only when the selection moves: a refresh or loading older commits must not yank the scroll back.
+  }, [selected]);
+
+  // Lazy loading: near the end of a truncated graph, ask for older commits (once per length).
+  const commitCount = rows.length - (rows[0]?.isWip ? 1 : 0);
+  const askedAt = useRef(0);
+  useEffect(() => {
+    if (!truncated || loadingMore || !prefs.graphLazyLoad || rows.length === 0 || askedAt.current === rows.length) return;
+    if (scrollTop + viewport < rows.length * ROW_HEIGHT - LOAD_MORE_MARGIN) return;
+    // A list shorter than the viewport must not chain-load the whole history.
+    if (scrollTop === 0) return;
+    askedAt.current = rows.length;
+    onLoadMore();
+  }, [scrollTop, viewport, rows.length, truncated, loadingMore, prefs.graphLazyLoad, onLoadMore]);
 
   const start = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   const end = Math.min(rows.length, Math.ceil((scrollTop + viewport) / ROW_HEIGHT) + OVERSCAN);
@@ -347,7 +367,20 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
             );
           })}
         </div>
-        {truncated && <div className="truncated">최근 {rows.length}개 커밋만 표시합니다</div>}
+        {truncated && (
+          <div className="truncated">
+            {loadingMore ? (
+              "이전 커밋 불러오는 중…"
+            ) : (
+              <>
+                최근 {commitCount.toLocaleString()}개 커밋 표시 중 ·{" "}
+                <button className="link" onClick={onLoadMore}>
+                  더 불러오기
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

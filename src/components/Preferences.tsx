@@ -269,9 +269,12 @@ export function Preferences({ activeRepo, onClose, onError }: Props) {
             사용
           </Check>
         </Field>
-        <Field label="그래프 초기 커밋 수" help="100~50000. 값을 키우면 큰 저장소에서 느려질 수 있습니다.">
+        <Field label="그래프 초기 커밋 수" help="100~50000. 처음 열 때 불러오는 커밋 수입니다. 값을 키우면 큰 저장소에서 느려질 수 있습니다.">
           <NumberInput value={prefs.graphCommitLimit} min={100} max={50000} onChange={set("graphCommitLimit")} />
         </Field>
+        <Check checked={prefs.graphLazyLoad} onChange={set("graphLazyLoad")}>
+          그래프 끝까지 스크롤하면 이전 커밋 자동으로 더 불러오기
+        </Check>
         <Field label="기본 Pull 동작" help="툴바 Pull 버튼을 누를 때 실행할 작업입니다.">
           <select className="input" value={prefs.defaultPull} onChange={(e) => update({ defaultPull: e.target.value as PullChoice })}>
             {(Object.keys(PULL_LABEL) as PullChoice[]).map((k) => (

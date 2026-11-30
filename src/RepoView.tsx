@@ -95,10 +95,20 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "info" ? 2500 : 8000);
   }, []);
 
+  // Like GitKraken: start with the configured number of commits, then grow the window
+  // by the same amount each time the graph is scrolled to its end.
+  const [commitLimit, setCommitLimit] = useState(prefs.graphCommitLimit);
+  const [loadingMore, setLoadingMore] = useState(false);
+  useEffect(() => setCommitLimit(prefs.graphCommitLimit), [prefs.graphCommitLimit, repo]);
+  const loadMore = useCallback(() => {
+    setLoadingMore(true);
+    setCommitLimit((n) => n + Math.max(prefs.graphCommitLimit, 500));
+  }, [prefs.graphCommitLimit]);
+
   const refresh = useCallback(async () => {
     try {
       const [g, s, r, u] = await Promise.all([
-        api.graph(repo, prefs.graphCommitLimit, visibility),
+        api.graph(repo, commitLimit, visibility),
         api.status(repo),
         api.refs(repo),
         api.undoState(repo),
@@ -113,8 +123,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     } catch (e) {
       if (!loaded.current) onUnavailable(errorText(e));
       else notify("error", errorText(e));
+    } finally {
+      setLoadingMore(false);
     }
-  }, [repo, prefs.graphCommitLimit, visibility, notify, onUnavailable]);
+  }, [repo, commitLimit, visibility, notify, onUnavailable]);
 
   useEffect(() => {
     void refresh();
@@ -592,6 +604,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                 }
               }}
               truncated={graph?.truncated ?? false}
+              loadingMore={loadingMore}
+              onLoadMore={loadMore}
               me={me}
               linked={hoverSha}
               wipSummary={draft.summary}
