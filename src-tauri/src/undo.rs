@@ -144,6 +144,10 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
             if before == after {
                 return None;
             }
+            // Already on the branch: the only change was the fast-forward to its remote.
+            if before.branch.is_some() && before.branch == after.branch {
+                return moved_head("fast-forward".into(), &before, &after, "--keep");
+            }
             let target = after.branch.clone().unwrap_or_else(|| short(after.head.as_deref()));
             Some(Entry {
                 label: format!("{target} 체크아웃"),

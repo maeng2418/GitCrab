@@ -131,13 +131,24 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             ok(format!("{target} 체크아웃"))
         }
         CheckoutRemote { remote, branch } => {
-            if local_exists(repo, &branch) {
-                git::run(repo, &["checkout", &branch, "--"])?;
-            } else {
-                let upstream = format!("{remote}/{branch}");
+            let upstream = format!("{remote}/{branch}");
+            if !local_exists(repo, &branch) {
                 git::run(repo, &["checkout", "-b", &branch, "--track", &upstream])?;
+                return ok(format!("{branch} 체크아웃"));
             }
-            ok(format!("{branch} 체크아웃"))
+            git::run(repo, &["checkout", &branch, "--"])?;
+            // Checking out a remote branch means "take me to that commit": bring the existing local
+            // branch up to it when that is a plain fast-forward. A diverged branch is left alone.
+            let behind = git::run(repo, &["rev-list", "--count", &format!("HEAD..{upstream}")]).ok().and_then(|n| n.trim().parse::<u32>().ok()).unwrap_or(0);
+            let ahead = git::run(repo, &["rev-list", "--count", &format!("{upstream}..HEAD")]).ok().and_then(|n| n.trim().parse::<u32>().ok()).unwrap_or(0);
+            match (behind, ahead) {
+                (0, _) => ok(format!("{branch} 체크아웃")),
+                (n, 0) => match git::run(repo, &["merge", "--ff-only", &upstream]) {
+                    Ok(_) => ok(format!("{branch} 체크아웃, {upstream}까지 커밋 {n}개 fast-forward")),
+                    Err(_) => ok(format!("{branch} 체크아웃. 작업 중인 변경과 겹쳐 {upstream}까지 fast-forward하지 못했습니다")),
+                },
+                (n, m) => ok(format!("{branch} 체크아웃. {upstream}와 갈라져 있습니다 (뒤 {n}, 앞 {m}): Pull로 합치세요")),
+            }
         }
         CreateBranch { name, start, checkout } => {
             validate_branch_name(repo, &name)?;

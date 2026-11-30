@@ -761,6 +761,37 @@ mod integration {
     }
 
     #[test]
+    fn checking_out_a_remote_branch_fast_forwards_the_local_one() {
+        use actions::Action::*;
+        let origin = init();
+        write_commit(origin.path(), "a", "a", "a");
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        git::run(p, &["clone", "-q", origin.path().to_str().unwrap(), "."]).unwrap();
+        git::run(p, &["config", "user.name", "T"]).unwrap();
+        git::run(p, &["config", "user.email", "t@example.com"]).unwrap();
+        write_commit(origin.path(), "b", "b", "b");
+        git::run(p, &["fetch", "-q"]).unwrap();
+        let remote_tip = git::run(p, &["rev-parse", "origin/main"]).unwrap().trim().to_string();
+        let old_tip = git::head_sha(p).unwrap();
+        assert_ne!(old_tip, remote_tip);
+
+        // Already on main and behind: the local branch moves up, and undo puts it back.
+        let out = run_recorded(p, CheckoutRemote { remote: "origin".into(), branch: "main".into() }).unwrap();
+        assert!(out.message.contains("fast-forward"), "{}", out.message);
+        assert_eq!(git::head_sha(p).unwrap(), remote_tip);
+        undo::undo(p).unwrap();
+        assert_eq!(git::head_sha(p).unwrap(), old_tip);
+
+        // Diverged: checked out but left where it is.
+        write_commit(p, "local", "local", "local");
+        let diverged = git::head_sha(p).unwrap();
+        let out = act(p, CheckoutRemote { remote: "origin".into(), branch: "main".into() });
+        assert!(out.message.contains("갈라져"), "{}", out.message);
+        assert_eq!(git::head_sha(p).unwrap(), diverged);
+    }
+
+    #[test]
     fn rename_branch_keeps_head_and_can_be_undone() {
         use actions::Action::*;
         let dir = init();
