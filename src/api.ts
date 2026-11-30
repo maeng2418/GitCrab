@@ -1,0 +1,31 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { Action, CommitDetail, FileDiff, GitConfig, Graph, Outcome, Refs, Status, Visibility } from "./types";
+
+export const api = {
+  openRepo: (path: string) => invoke<string>("open_repo", { path }),
+  initialRepo: () => invoke<string | null>("initial_repo"),
+  graph: (repo: string, limit?: number, visibility?: Visibility) => invoke<Graph>("get_graph", { repo, limit, visibility }),
+  refs: (repo: string) => invoke<Refs>("get_refs", { repo }),
+  action: (repo: string, action: Action) => invoke<Outcome>("run_action", { repo, action }),
+  status: (repo: string) => invoke<Status>("get_status", { repo }),
+  workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean) =>
+    invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked }),
+  stage: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
+  unstage: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
+  stageAll: (repo: string) => invoke<void>("stage_all", { repo }),
+  unstageAll: (repo: string) => invoke<void>("unstage_all", { repo }),
+  applyHunk: (repo: string, path: string, index: number, unstage: boolean) =>
+    invoke<void>("apply_hunk", { repo, path, index, unstage }),
+  commit: (repo: string, message: string, options: { noVerify: boolean; stripComments: boolean }) =>
+    invoke<void>("commit", { repo, message, options }),
+  commitDetail: (repo: string, sha: string) => invoke<CommitDetail>("get_commit", { repo, sha }),
+  commitDiff: (repo: string, sha: string, path: string, origPath: string | null) =>
+    invoke<FileDiff>("get_commit_diff", { repo, sha, path, origPath }),
+  setRuntimeSettings: (settings: { useSshAgent: boolean; sshPrivateKey: string | null }) =>
+    invoke<void>("set_runtime_settings", { settings }),
+  gitConfig: (repo: string | null) => invoke<GitConfig>("get_git_config", { repo }),
+  setGitConfig: (repo: string | null, scope: "global" | "local", key: string, value: string | null) =>
+    invoke<void>("set_git_config", { repo, scope, key, value }),
+  openExternal: (repo: string, kind: "editor" | "terminal" | "folder", command?: string) =>
+    invoke<void>("open_external", { repo, kind, command }),
+};
