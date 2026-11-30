@@ -4,6 +4,7 @@ import { usePrefs } from "./prefs";
 import { planRefresh, wipFlipped } from "./refreshPlan";
 import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, Refs, RemoteBranch, Stash, Status, Tag, Visibility, Fingerprint } from "./types";
 import { useEvent } from "./useEvent";
+import { LruCache } from "./lruCache";
 import { GraphView } from "./components/GraphView";
 import { StagingPanel, templateDraft, type CommitDraft } from "./components/StagingPanel";
 import { CommitPanel } from "./components/CommitPanel";
@@ -94,6 +95,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const fp = useRef<Fingerprint | null>(null);
   const statusRef = useRef<Status | null>(null);
   const diffTargetRef = useRef<DiffTarget | null>(null);
+  // Per-repo caches (one RepoView per repo); a sha's details and per-file diff are immutable.
+  const detailCache = useRef(new LruCache<string, CommitDetail>(200));
+  const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
   const polling = useRef(false);
   const busyRef = useRef<string | null>(null);
   // Bumped to refetch the working-tree diff; commit diffs only refetch when the target changes.
@@ -352,14 +356,26 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       setDetail(null);
       return;
     }
+    const hit = detailCache.current.get(selected);
+    if (hit) {
+      setDetail(hit);
+      return;
+    }
     let stale = false;
     setDetail(null);
-    api
-      .commitDetail(repo, selected)
-      .then((d) => !stale && setDetail(d))
-      .catch((e) => !stale && notify("error", errorText(e)));
+    // Wait briefly so commits passed over during key-repeat are never requested.
+    const timer = setTimeout(() => {
+      api
+        .commitDetail(repo, selected)
+        .then((d) => {
+          detailCache.current.set(selected, d);
+          if (!stale) setDetail(d);
+        })
+        .catch((e) => !stale && notify("error", errorText(e)));
+    }, 60);
     return () => {
       stale = true;
+      clearTimeout(timer);
     };
   }, [repo, selected, notify]);
 
@@ -367,6 +383,15 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   useEffect(() => {
     if (!diffTarget) {
       setDiff(null);
+      return;
+    }
+    // A commit's per-file diff never changes for a given sha; working-tree diffs are never cached.
+    const cacheKey =
+      diffTarget.kind === "commit" ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}` : null;
+    const hit = cacheKey !== null ? commitDiffCache.current.get(cacheKey) : undefined;
+    if (hit) {
+      setDiff(hit);
+      setDiffLoading(false);
       return;
     }
     let stale = false;
@@ -378,7 +403,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           ? api.fileAt(repo, diffTarget.sha, diffTarget.file.path)
           : api.commitDiff(repo, diffTarget.sha, diffTarget.file.path, diffTarget.file.origPath);
     req
-      .then((d) => !stale && setDiff(d))
+      .then((d) => {
+        if (cacheKey !== null) commitDiffCache.current.set(cacheKey, d);
+        if (!stale) setDiff(d);
+      })
       .catch((e) => !stale && notify("error", errorText(e)))
       .finally(() => !stale && setDiffLoading(false));
     return () => {
