@@ -1,0 +1,499 @@
+mod actions;
+mod config;
+mod diff;
+mod external;
+mod git;
+mod graph;
+mod refs;
+mod status;
+
+use std::path::PathBuf;
+
+/// Runs blocking git work off the main thread so the UI never freezes.
+async fn blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> git::GitResult<T> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
+#[tauri::command]
+async fn open_repo(path: String) -> Result<String, String> {
+    blocking(move || git::repo_root(&PathBuf::from(path))).await
+}
+
+/// Repo passed on launch: `gitcrab <path>` or `GITCRAB_REPO=<path>`.
+#[tauri::command]
+async fn initial_repo() -> Result<Option<String>, String> {
+    let arg = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
+    let Some(path) = arg.or_else(|| std::env::var("GITCRAB_REPO").ok()) else {
+        return Ok(None);
+    };
+    blocking(move || Ok(git::repo_root(&PathBuf::from(path)).ok())).await
+}
+
+#[tauri::command]
+async fn get_graph(
+    repo: String,
+    limit: Option<usize>,
+    visibility: Option<graph::Visibility>,
+) -> Result<graph::Graph, String> {
+    blocking(move || graph::load(&PathBuf::from(repo), limit.unwrap_or(2000), &visibility.unwrap_or_default())).await
+}
+
+#[tauri::command]
+async fn get_refs(repo: String) -> Result<refs::Refs, String> {
+    blocking(move || refs::load(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn run_action(repo: String, action: actions::Action) -> Result<actions::Outcome, String> {
+    blocking(move || actions::execute(&PathBuf::from(repo), action)).await
+}
+
+#[tauri::command]
+async fn get_status(repo: String) -> Result<status::Status, String> {
+    blocking(move || status::load(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn get_working_diff(repo: String, path: String, staged: bool, untracked: bool) -> Result<diff::FileDiff, String> {
+    blocking(move || diff::working_file(&PathBuf::from(repo), &path, staged, untracked)).await
+}
+
+#[tauri::command]
+async fn stage_files(repo: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move || status::stage(&PathBuf::from(repo), &paths)).await
+}
+
+#[tauri::command]
+async fn unstage_files(repo: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move || status::unstage(&PathBuf::from(repo), &paths)).await
+}
+
+#[tauri::command]
+async fn stage_all(repo: String) -> Result<(), String> {
+    blocking(move || status::stage_all(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn unstage_all(repo: String) -> Result<(), String> {
+    blocking(move || status::unstage_all(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn apply_hunk(repo: String, path: String, index: usize, unstage: bool) -> Result<(), String> {
+    blocking(move || diff::apply_hunk(&PathBuf::from(repo), &path, index, unstage)).await
+}
+
+#[tauri::command]
+async fn commit(repo: String, message: String, options: Option<status::CommitOptions>) -> Result<(), String> {
+    blocking(move || status::commit_with(&PathBuf::from(repo), &message, options.unwrap_or_default())).await
+}
+
+#[tauri::command]
+fn set_runtime_settings(settings: git::RuntimeSettings) {
+    git::set_settings(settings);
+}
+
+#[tauri::command]
+async fn get_git_config(repo: Option<String>) -> Result<config::GitConfig, String> {
+    blocking(move || Ok(config::load(repo.map(PathBuf::from).as_deref()))).await
+}
+
+#[tauri::command]
+async fn set_git_config(repo: Option<String>, scope: String, key: String, value: Option<String>) -> Result<(), String> {
+    blocking(move || config::set(repo.map(PathBuf::from).as_deref(), &scope, &key, value.as_deref())).await
+}
+
+#[tauri::command]
+fn open_external(repo: String, kind: String, command: Option<String>) -> Result<(), String> {
+    let path = PathBuf::from(repo);
+    let command = command.unwrap_or_default();
+    match kind.as_str() {
+        "editor" => external::open_in_editor(&path, &command),
+        "terminal" => external::open_in_terminal(&path, &command),
+        "folder" => external::reveal(&path),
+        other => Err(format!("알 수 없는 외부 도구: {other}")),
+    }
+}
+
+#[tauri::command]
+async fn get_commit(repo: String, sha: String) -> Result<diff::CommitDetail, String> {
+    blocking(move || diff::commit_detail(&PathBuf::from(repo), &sha)).await
+}
+
+#[tauri::command]
+async fn get_commit_diff(
+    repo: String,
+    sha: String,
+    path: String,
+    orig_path: Option<String>,
+) -> Result<diff::FileDiff, String> {
+    blocking(move || diff::commit_file(&PathBuf::from(repo), &sha, &path, orig_path.as_deref())).await
+}
+
+/// Native menu without the default Close Window item, so Cmd/Ctrl+W reaches the
+/// web view and closes a repo tab instead of the whole window.
+fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
+    use tauri::menu::{Menu, PredefinedMenuItem as P, Submenu};
+    let app_sub = Submenu::with_items(
+        app,
+        "gitcrab",
+        true,
+        &[
+            &P::about(app, None, None)?,
+            &P::separator(app)?,
+            &P::hide(app, None)?,
+            &P::hide_others(app, None)?,
+            &P::show_all(app, None)?,
+            &P::separator(app)?,
+            &P::quit(app, None)?,
+        ],
+    )?;
+    // Edit items keep the standard clipboard shortcuts working in text fields.
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &P::undo(app, None)?,
+            &P::redo(app, None)?,
+            &P::separator(app)?,
+            &P::cut(app, None)?,
+            &P::copy(app, None)?,
+            &P::paste(app, None)?,
+            &P::select_all(app, None)?,
+        ],
+    )?;
+    let window = Submenu::with_items(app, "Window", true, &[&P::minimize(app, None)?, &P::fullscreen(app, None)?])?;
+    Menu::with_items(app, &[&app_sub, &edit, &window])
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .menu(app_menu)
+        .invoke_handler(tauri::generate_handler![
+            open_repo,
+            initial_repo,
+            get_graph,
+            get_refs,
+            run_action,
+            get_status,
+            get_working_diff,
+            stage_files,
+            unstage_files,
+            stage_all,
+            unstage_all,
+            apply_hunk,
+            commit,
+            set_runtime_settings,
+            get_git_config,
+            set_git_config,
+            open_external,
+            get_commit,
+            get_commit_diff,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running gitcrab");
+}
+
+#[cfg(test)]
+mod integration {
+    //! End-to-end checks against a real temporary repository.
+    use super::*;
+    use std::fs;
+    use std::path::Path;
+
+    fn sh(repo: &Path, args: &[&str]) {
+        git::run(repo, args).unwrap();
+    }
+
+    fn init() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        sh(p, &["init", "-q", "-b", "main"]);
+        sh(p, &["config", "user.name", "Tester"]);
+        sh(p, &["config", "user.email", "t@example.com"]);
+        sh(p, &["config", "commit.gpgsign", "false"]);
+        dir
+    }
+
+    #[test]
+    fn unborn_repo_stages_and_commits() {
+        let dir = init();
+        let p = dir.path();
+        assert!(graph::load(p, 100, &Default::default()).unwrap().rows.is_empty());
+
+        fs::write(p.join("a.txt"), "hello\n").unwrap();
+        let g = graph::load(p, 100, &Default::default()).unwrap();
+        assert_eq!(g.rows.len(), 1);
+        assert!(g.rows[0].is_wip);
+
+        status::stage(p, &["a.txt".into()]).unwrap();
+        assert_eq!(status::load(p).unwrap().staged.len(), 1);
+        status::unstage(p, &["a.txt".into()]).unwrap();
+        assert_eq!(status::load(p).unwrap().unstaged[0].status, "?");
+
+        status::stage_all(p).unwrap();
+        status::commit(p, "first\n\nbody").unwrap();
+        let g = graph::load(p, 100, &Default::default()).unwrap();
+        assert_eq!(g.rows.len(), 1);
+        assert_eq!(g.rows[0].subject, "first");
+        assert!(g.rows[0].refs.iter().any(|r| r.name == "main" && r.is_head));
+        let detail = diff::commit_detail(p, &g.rows[0].sha).unwrap();
+        assert_eq!(detail.message, "first\n\nbody");
+        assert_eq!(detail.files[0].status, "A");
+    }
+
+    #[test]
+    fn stages_and_unstages_single_hunk() {
+        let dir = init();
+        let p = dir.path();
+        let original: String = (1..=30).map(|i| format!("line {i}\n")).collect();
+        fs::write(p.join("f.txt"), &original).unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "base").unwrap();
+
+        // Two edits far apart -> two hunks.
+        let edited = original.replace("line 2\n", "line two\n").replace("line 28\n", "line twenty-eight\n");
+        fs::write(p.join("f.txt"), &edited).unwrap();
+        let d = diff::working_file(p, "f.txt", false, false).unwrap();
+        assert_eq!(d.hunks.len(), 2);
+
+        diff::apply_hunk(p, "f.txt", 1, false).unwrap();
+        let staged = diff::working_file(p, "f.txt", true, false).unwrap();
+        assert_eq!(staged.hunks.len(), 1);
+        assert!(staged.hunks[0].lines.iter().any(|l| l.text == "line twenty-eight"));
+        let unstaged = diff::working_file(p, "f.txt", false, false).unwrap();
+        assert_eq!(unstaged.hunks.len(), 1);
+        assert!(unstaged.hunks[0].lines.iter().any(|l| l.text == "line two"));
+
+        diff::apply_hunk(p, "f.txt", 0, true).unwrap();
+        assert!(diff::working_file(p, "f.txt", true, false).unwrap().hunks.is_empty());
+        // Work tree content is never touched by hunk staging.
+        assert_eq!(fs::read_to_string(p.join("f.txt")).unwrap(), edited);
+    }
+
+    #[test]
+    fn graph_shows_merge_and_branch_labels() {
+        let dir = init();
+        let p = dir.path();
+        let commit = |name: &str| {
+            fs::write(p.join(name), name).unwrap();
+            status::stage_all(p).unwrap();
+            status::commit(p, name).unwrap();
+        };
+        commit("a");
+        sh(p, &["checkout", "-q", "-b", "feature"]);
+        commit("f1");
+        sh(p, &["checkout", "-q", "main"]);
+        commit("b");
+        sh(p, &["merge", "-q", "--no-ff", "-m", "merge feature", "feature"]);
+        sh(p, &["tag", "-a", "v1", "-m", "v1", "feature"]);
+
+        let g = graph::load(p, 100, &Default::default()).unwrap();
+        assert_eq!(g.rows.len(), 4);
+        assert_eq!(g.rows[0].subject, "merge feature");
+        assert_eq!(g.rows[0].parents.len(), 2);
+        assert_eq!(g.columns, 2);
+        let f1 = g.rows.iter().find(|r| r.subject == "f1").unwrap();
+        let names: Vec<_> = f1.refs.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, vec!["feature", "v1"], "annotated tag is peeled to its commit");
+        assert!(!g.truncated);
+        assert!(graph::load(p, 2, &Default::default()).unwrap().truncated);
+    }
+
+    fn act(p: &Path, a: actions::Action) -> actions::Outcome {
+        actions::execute(p, a).unwrap()
+    }
+
+    fn write_commit(p: &Path, file: &str, body: &str, msg: &str) {
+        fs::write(p.join(file), body).unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, msg).unwrap();
+    }
+
+    #[test]
+    fn merge_conflict_is_reported_then_aborted() {
+        use actions::Action::*;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "f.txt", "base\n", "base");
+        act(p, CreateBranch { name: "feat".into(), start: "HEAD".into(), checkout: true });
+        write_commit(p, "f.txt", "feature\n", "feature change");
+        act(p, Checkout { target: "main".into() });
+        write_commit(p, "f.txt", "main\n", "main change");
+
+        let out = act(p, Merge { target: "feat".into() });
+        assert!(out.conflicts, "conflict reported as outcome, not error");
+        let st = status::load(p).unwrap();
+        assert_eq!(st.operation.as_deref(), Some("merge"));
+        assert_eq!(st.conflicted[0].path, "f.txt");
+        assert!(st.operation_message.unwrap().starts_with("Merge branch 'feat'"));
+
+        act(p, AbortOperation);
+        let st = status::load(p).unwrap();
+        assert!(st.operation.is_none() && st.is_clean());
+    }
+
+    #[test]
+    fn merge_conflict_resolved_and_continued() {
+        use actions::Action::*;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "f.txt", "base\n", "base");
+        act(p, CreateBranch { name: "feat".into(), start: "HEAD".into(), checkout: true });
+        write_commit(p, "f.txt", "feature\n", "feature change");
+        act(p, Checkout { target: "main".into() });
+        write_commit(p, "f.txt", "main\n", "main change");
+        assert!(act(p, Merge { target: "feat".into() }).conflicts);
+
+        fs::write(p.join("f.txt"), "resolved\n").unwrap();
+        status::stage(p, &["f.txt".into()]).unwrap();
+        act(p, ContinueOperation);
+        let g = graph::load(p, 100, &Default::default()).unwrap();
+        assert_eq!(g.rows[0].parents.len(), 2, "merge commit created");
+        assert!(status::load(p).unwrap().operation.is_none());
+    }
+
+    #[test]
+    fn delete_unmerged_branch_needs_force() {
+        use actions::Action::*;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "a", "a");
+        act(p, CreateBranch { name: "topic".into(), start: "HEAD".into(), checkout: true });
+        write_commit(p, "b", "b", "b");
+        act(p, Checkout { target: "main".into() });
+        let err = actions::execute(p, DeleteBranch { name: "topic".into(), force: false }).unwrap_err();
+        assert!(err.0.contains("not fully merged"), "{}", err.0);
+        act(p, DeleteBranch { name: "topic".into(), force: true });
+        assert!(refs::load(p).unwrap().locals.iter().all(|b| b.name != "topic"));
+    }
+
+    #[test]
+    fn solo_and_hide_change_walked_commits() {
+        use actions::Action::*;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "a", "root");
+        act(p, CreateBranch { name: "side".into(), start: "HEAD".into(), checkout: true });
+        write_commit(p, "s", "s", "side work");
+        act(p, Checkout { target: "main".into() });
+        write_commit(p, "m", "m", "main work");
+
+        let subjects = |v: graph::Visibility| -> Vec<String> {
+            graph::load(p, 100, &v).unwrap().rows.into_iter().map(|r| r.subject).collect()
+        };
+        assert_eq!(subjects(Default::default()).len(), 3);
+        let solo = subjects(graph::Visibility { solo: vec!["refs/heads/side".into()], hidden: vec![] });
+        assert_eq!(solo, vec!["side work", "root"]);
+        let hidden = subjects(graph::Visibility { solo: vec![], hidden: vec!["refs/heads/side".into()] });
+        assert_eq!(hidden, vec!["main work", "root"]);
+        // A deleted solo target falls back to the full graph.
+        let stale = subjects(graph::Visibility { solo: vec!["refs/heads/gone".into()], hidden: vec![] });
+        assert_eq!(stale.len(), 3);
+    }
+
+    #[test]
+    fn stash_roundtrip_and_reset() {
+        use actions::Action::*;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "1\n", "one");
+        write_commit(p, "a", "2\n", "two");
+        fs::write(p.join("a"), "dirty\n").unwrap();
+        fs::write(p.join("new.txt"), "untracked\n").unwrap();
+        act(p, StashSave { message: Some("my wip".into()) });
+        assert!(status::load(p).unwrap().is_clean(), "untracked files stashed too");
+        let r = refs::load(p).unwrap();
+        assert_eq!(r.stashes.len(), 1);
+        assert!(r.stashes[0].message.contains("my wip"));
+        act(p, StashPop { index: 0 });
+        assert_eq!(fs::read_to_string(p.join("a")).unwrap(), "dirty\n");
+        assert!(refs::load(p).unwrap().stashes.is_empty());
+
+        act(p, Reset { target: "HEAD~1".into(), mode: actions::ResetMode::Hard });
+        assert_eq!(fs::read_to_string(p.join("a")).unwrap(), "1\n");
+        assert!(p.join("new.txt").exists(), "hard reset keeps untracked files");
+    }
+
+    #[test]
+    fn push_sets_upstream_and_remote_checkout_tracks() {
+        use actions::Action::*;
+        let remote = tempfile::tempdir().unwrap();
+        sh(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", remote.path().to_str().unwrap()]);
+        write_commit(p, "a", "a", "a");
+        act(p, CreateBranch { name: "feat/x".into(), start: "HEAD".into(), checkout: true });
+        write_commit(p, "b", "b", "b");
+        act(p, Push);
+        let r = refs::load(p).unwrap();
+        let feat = r.locals.iter().find(|b| b.name == "feat/x").unwrap();
+        assert_eq!(feat.upstream.as_deref(), Some("origin/feat/x"));
+        assert_eq!((feat.ahead, feat.behind), (0, 0));
+
+        act(p, Checkout { target: "main".into() });
+        act(p, DeleteBranch { name: "feat/x".into(), force: true });
+        act(p, CheckoutRemote { remote: "origin".into(), branch: "feat/x".into() });
+        assert_eq!(git::current_branch(p).as_deref(), Some("feat/x"));
+        let r = refs::load(p).unwrap();
+        assert_eq!(r.remotes[0].name, "origin/feat/x");
+        assert!(r.locals.iter().any(|b| b.name == "feat/x" && b.upstream.as_deref() == Some("origin/feat/x")));
+    }
+
+    #[test]
+    fn rejects_invalid_branch_name() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "a", "a");
+        let err = actions::execute(
+            p,
+            actions::Action::CreateBranch { name: "bad name..".into(), start: "HEAD".into(), checkout: false },
+        )
+        .unwrap_err();
+        assert!(err.0.contains("브랜치 이름"));
+    }
+
+    #[test]
+    fn commit_options_strip_comments_and_skip_hooks() {
+        let dir = init();
+        let p = dir.path();
+        // A failing pre-commit hook proves --no-verify skips it.
+        let hook = p.join(".git/hooks/pre-commit");
+        fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        fs::write(p.join("a"), "a").unwrap();
+        status::stage_all(p).unwrap();
+        assert!(status::commit(p, "blocked").is_err(), "hook runs by default");
+        let opts = status::CommitOptions { no_verify: true, strip_comments: true };
+        status::commit_with(p, "subject\n# note to self\nbody", opts).unwrap();
+        let d = diff::commit_detail(p, &git::head_sha(p).unwrap()).unwrap();
+        assert_eq!(d.message, "subject\nbody");
+    }
+
+    #[test]
+    fn local_config_set_and_unset() {
+        let dir = init();
+        let p = dir.path();
+        config::set(Some(p), "local", "user.email", Some("repo@example.com")).unwrap();
+        assert_eq!(config::load(Some(p)).local.get("user.email").map(String::as_str), Some("repo@example.com"));
+        config::set(Some(p), "local", "user.email", None).unwrap();
+        config::set(Some(p), "local", "user.email", None).unwrap();
+        assert!(!config::load(Some(p)).local.contains_key("user.email"));
+        assert!(config::set(Some(p), "local", "core.sshCommand", Some("evil")).is_err(), "only allowlisted keys");
+    }
+}
