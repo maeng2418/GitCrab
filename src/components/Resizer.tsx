@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 interface Props {
   value: number;
@@ -19,6 +19,23 @@ interface Props {
 export function Resizer({ value, min, max, onChange, onReset, invert, className, label, axis = "x" }: Props) {
   const drag = useRef<{ x: number; start: number } | null>(null);
   const pos = (e: { clientX: number; clientY: number }) => (axis === "y" ? e.clientY : e.clientX);
+
+  // Pointer moves only record the latest value; onChange fires at most once per animation frame.
+  const pending = useRef<number | null>(null);
+  const frame = useRef<number | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const cancelFrame = () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  };
+  const deliver = () => {
+    const value = pending.current;
+    pending.current = null;
+    if (value !== null) onChangeRef.current(value);
+  };
+  useEffect(() => cancelFrame, []);
 
   return (
     <div
@@ -41,9 +58,18 @@ export function Resizer({ value, min, max, onChange, onReset, invert, className,
       onPointerMove={(e) => {
         if (!drag.current) return;
         const dx = (pos(e) - drag.current.x) * (invert ? -1 : 1);
-        onChange(Math.round(Math.min(max, Math.max(min, drag.current.start + dx))));
+        pending.current = Math.round(Math.min(max, Math.max(min, drag.current.start + dx)));
+        if (frame.current === null) {
+          frame.current = requestAnimationFrame(() => {
+            frame.current = null;
+            deliver();
+          });
+        }
       }}
       onPointerUp={() => {
+        cancelFrame();
+        // Commit the last pointer position even if no frame ran since.
+        deliver();
         drag.current = null;
         document.body.classList.remove("resizing", "resizing-y");
       }}
