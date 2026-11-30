@@ -450,6 +450,9 @@ button {
   border: 1px solid var(--line);
   border-radius: 6px;
   overflow: hidden;
+  /* Skip layout and paint for off-screen hunks (ignored where unsupported). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 300px;
 }
 .hunk-header {
   display: flex;
