@@ -778,6 +778,12 @@ mod integration {
         assert!(actions::execute(p, RenameBranch { old: "main".into(), new: "topic".into() }).is_err());
         assert!(actions::execute(p, RenameBranch { old: "main".into(), new: "bad name..".into() }).is_err());
         assert_eq!(names(p), ["main", "topic"]);
+        // Changing only the letter case works, also where the filesystem ignores case.
+        run_recorded(p, RenameBranch { old: "main".into(), new: "Main".into() }).unwrap();
+        assert_eq!(names(p), ["Main", "topic"]);
+        assert_eq!(git::current_branch(p).as_deref(), Some("Main"));
+        undo::undo(p).unwrap();
+        assert_eq!(names(p), ["main", "topic"]);
     }
 
     #[test]

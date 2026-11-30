@@ -174,12 +174,16 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
         Action::RenameBranch { old, new } => {
             let (o, n) = (format!("refs/heads/{old}"), format!("refs/heads/{new}"));
             let sha = ref_sha(repo, &n)?;
+            let case_only = old != new && old.to_lowercase() == new.to_lowercase();
             Some(Entry {
                 label: format!("브랜치 이름 변경 {old} → {new}"),
-                undo: vec![args(&["branch", "-m", new, old])],
-                redo: vec![args(&["branch", "-m", old, new])],
-                after: Expect { head: None, refs: vec![(n.clone(), Some(sha.clone())), (o.clone(), None)] },
-                before: Expect { head: None, refs: vec![(o, Some(sha)), (n, None)] },
+                // A case-only rename needs the forced form in both directions (see `rename_flag`).
+                undo: vec![args(&["branch", crate::actions::rename_flag(repo, new, old), new, old])],
+                redo: vec![args(&["branch", crate::actions::rename_flag(repo, new, old), old, new])],
+                // Where the filesystem ignores case the other spelling still resolves, so "the old
+                // name is gone" cannot be checked for a case-only rename.
+                after: Expect { head: None, refs: if case_only { vec![(n.clone(), Some(sha.clone()))] } else { vec![(n.clone(), Some(sha.clone())), (o.clone(), None)] } },
+                before: Expect { head: None, refs: if case_only { vec![(o, Some(sha))] } else { vec![(o, Some(sha)), (n, None)] } },
             })
         }
         Action::DeleteBranch { name, .. } => {

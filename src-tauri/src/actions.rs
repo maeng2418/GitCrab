@@ -77,6 +77,25 @@ fn validate_branch_name(repo: &Path, name: &str) -> GitResult<()> {
         .map_err(|_| GitError(format!("사용할 수 없는 브랜치 이름입니다: {name}")))
 }
 
+/// `-M` for a rename that only changes letter case (Main → main), `-m` otherwise.
+///
+/// On a case-insensitive filesystem (macOS, Windows) git sees the old branch's own file under the
+/// new name and refuses `-m` with "a branch named 'main' already exists". Forcing is safe only when
+/// no separate branch with exactly the new name exists, which the ref listing tells apart.
+pub fn rename_flag(repo: &Path, old: &str, new: &str) -> &'static str {
+    let case_only = old != new && old.to_lowercase() == new.to_lowercase();
+    let distinct_exists = || {
+        git::run(repo, &["for-each-ref", "--format=%(refname:short)", "refs/heads/"])
+            .map(|out| out.lines().any(|l| l == new))
+            .unwrap_or(true)
+    };
+    if case_only && !distinct_exists() {
+        "-M"
+    } else {
+        "-m"
+    }
+}
+
 fn local_exists(repo: &Path, name: &str) -> bool {
     git::run(repo, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{name}")]).is_ok()
 }
@@ -131,7 +150,7 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
         }
         RenameBranch { old, new } => {
             validate_branch_name(repo, &new)?;
-            git::run(repo, &["branch", "-m", &old, &new])?;
+            git::run(repo, &["branch", rename_flag(repo, &old, &new), &old, &new])?;
             ok(format!("{old} → {new}"))
         }
         DeleteBranch { name, force } => {
