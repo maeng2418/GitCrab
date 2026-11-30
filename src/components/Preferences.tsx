@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { IDENTITY_EVENT, newProfileId, type Profile } from "../profiles";
 import { open } from "@tauri-apps/plugin-dialog";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { api } from "../api";
@@ -214,13 +215,15 @@ function GenerateKey(p: {
 
 interface Props {
   activeRepo: string | null;
+  /** Section to open on (default: 일반). */
+  initialSection?: SectionId;
   onClose: () => void;
   onError: (msg: string) => void;
 }
 
-export function Preferences({ activeRepo, onClose, onError }: Props) {
+export function Preferences({ activeRepo, initialSection, onClose, onError }: Props) {
   const { prefs, update } = usePrefs();
-  const [section, setSection] = useState<SectionId>("general");
+  const [section, setSection] = useState<SectionId>(initialSection ?? "general");
   const [config, setConfig] = useState<GitConfig | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -239,6 +242,7 @@ export function Preferences({ activeRepo, onClose, onError }: Props) {
     try {
       await api.setGitConfig(activeRepo, scope, key, value);
       setSaved(`${key} 저장됨`);
+      if (key.startsWith("user.")) window.dispatchEvent(new Event(IDENTITY_EVENT));
       window.setTimeout(() => setSaved(null), 1500);
       reloadConfig();
     } catch (e) {
@@ -296,6 +300,66 @@ export function Preferences({ activeRepo, onClose, onError }: Props) {
     ),
     profile: (
       <>
+        <h3 className="pref-sub">저장된 프로필</h3>
+        <p className="pref-help">
+          회사·개인처럼 작성자 정보를 여러 개 저장해 두고, 탭 줄 오른쪽의 프로필 버튼에서 저장소별로 또는 전역으로 바꿉니다. SSH 키를 지정하면 그
+          프로필을 적용한 곳의 push/pull이 그 키를 씁니다.
+        </p>
+        <div className="profile-list">
+          {prefs.profiles.map((p) => {
+            const edit = (patch: Partial<Profile>) => update({ profiles: prefs.profiles.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) });
+            return (
+              <div key={p.id} className="profile-card">
+                <div className="profile-grid">
+                  <label>
+                    <span>프로필 이름</span>
+                    <CommitInput value={p.label} placeholder="회사 / 개인" onCommit={(label) => edit({ label })} />
+                  </label>
+                  <label>
+                    <span>작성자 이름 (user.name)</span>
+                    <CommitInput value={p.name} onCommit={(name) => edit({ name })} />
+                  </label>
+                  <label>
+                    <span>이메일 (user.email)</span>
+                    <CommitInput value={p.email} onCommit={(email) => edit({ email })} />
+                  </label>
+                  <label>
+                    <span>SSH 개인 키 (선택)</span>
+                    <span className="profile-key">
+                      <CommitInput value={p.sshKey} placeholder="비우면 기본 SSH 설정 사용" mono onCommit={(sshKey) => edit({ sshKey })} />
+                      <button
+                        className="btn small"
+                        onClick={async () => {
+                          const f = await pickFile("이 프로필의 SSH 개인 키");
+                          if (f) edit({ sshKey: f });
+                        }}
+                      >
+                        찾아보기
+                      </button>
+                    </span>
+                  </label>
+                </div>
+                <button className="btn small ghost profile-remove" onClick={() => update({ profiles: prefs.profiles.filter((x) => x.id !== p.id) })}>
+                  삭제
+                </button>
+              </div>
+            );
+          })}
+          {prefs.profiles.length === 0 && <p className="pref-help">저장된 프로필이 없습니다.</p>}
+        </div>
+        <div className="profile-add">
+          <button className="btn small" onClick={() => update({ profiles: [...prefs.profiles, { id: newProfileId(), label: "", name: "", email: "", sshKey: "" }] })}>
+            + 빈 프로필 추가
+          </button>
+          <button
+            className="btn small"
+            disabled={!g("user.email") || prefs.profiles.some((p) => p.email.toLowerCase() === g("user.email").toLowerCase())}
+            title="~/.gitconfig의 user.name / user.email로 프로필을 만듭니다"
+            onClick={() => update({ profiles: [...prefs.profiles, { id: newProfileId(), label: "", name: g("user.name"), email: g("user.email"), sshKey: "" }] })}
+          >
+            + 현재 전역 설정으로 추가
+          </button>
+        </div>
         <h3 className="pref-sub">전역 (~/.gitconfig)</h3>
         <Field label="작성자 이름">
           <CommitInput value={g("user.name")} onCommit={(v) => setGit("global", "user.name", v || null)} />

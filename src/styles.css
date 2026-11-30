@@ -2372,3 +2372,88 @@ body.resizing-y {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
+
+/* ---------- Profiles: tab-bar switcher and editor ---------- */
+.tab-profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 190px;
+  padding: 0 10px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tab-profile:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.tab-profile:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.tab-profile-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.tab-profile-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0;
+}
+.profile-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.profile-grid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+.profile-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--dim);
+}
+.profile-key {
+  display: flex;
+  gap: 6px;
+}
+.profile-key .input {
+  flex: 1;
+  min-width: 0;
+}
+.profile-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}

@@ -6,6 +6,7 @@ import { PrefsProvider, stepZoom, usePrefs } from "./prefs";
 import { ContextMenuProvider } from "./components/ContextMenu";
 import { DialogProvider } from "./components/Dialogs";
 import { TabBar, type TabInfo } from "./components/TabBar";
+import { ProfileSwitcher } from "./components/ProfileSwitcher";
 import { NewTab } from "./components/NewTab";
 import { Preferences } from "./components/Preferences";
 import { RepoView } from "./RepoView";
@@ -48,6 +49,7 @@ function Shell() {
   const [closed, setClosed] = useState<TabInfo[]>([]);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefsSection, setPrefsSection] = useState<"profile" | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const { tabs, activeId } = state;
   const active = tabs.find((t) => t.id === activeId) ?? tabs[0];
@@ -234,6 +236,16 @@ function Shell() {
         onPrefs={() => setPrefsOpen((o) => !o)}
         zoom={prefs.zoom}
         onZoomReset={() => update({ zoom: 1 })}
+        profile={
+          <ProfileSwitcher
+            repo={active.repo}
+            onManage={() => {
+              setPrefsSection("profile");
+              setPrefsOpen(true);
+            }}
+            onError={setError}
+          />
+        }
       />
       <div className="tab-pages">
         {tabs.map((t) => (
@@ -253,7 +265,7 @@ function Shell() {
             )}
           </div>
         ))}
-        {prefsOpen && <Preferences activeRepo={active.repo} onClose={() => setPrefsOpen(false)} onError={setError} />}
+        {prefsOpen && <Preferences activeRepo={active.repo} initialSection={prefsSection} onClose={() => (setPrefsOpen(false), setPrefsSection(undefined))} onError={setError} />}
       </div>
       {error && (
         <div className="toasts">

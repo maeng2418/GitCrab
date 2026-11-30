@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { Profile } from "./profiles";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "./api";
 import type { PullMode } from "./types";
 
 /** App preferences kept in localStorage. Git-level settings live in git config instead. */
 export interface Prefs {
+  /** Saved git identities (work / personal …) for quick switching. */
+  profiles: Profile[];
   // General
   autoFetchMinutes: number;
   autoPrune: boolean;
@@ -53,6 +56,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
+  profiles: [],
   autoFetchMinutes: 1,
   autoPrune: true,
   graphCommitLimit: 2000,

@@ -16,6 +16,7 @@ import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
 import type { Identity } from "./authors";
+import { effectiveIdentity, IDENTITY_EVENT } from "./profiles";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
 const WIP = "WIP";
@@ -139,13 +140,15 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Effective author identity (local config overrides global); re-read when the tab gains focus.
   useEffect(() => {
     if (!active) return;
-    api
-      .gitConfig(repo)
-      .then((c) => {
-        const pick = (k: string) => c.local[k] ?? c.global[k] ?? "";
-        setMe({ name: pick("user.name"), email: pick("user.email") });
-      })
-      .catch(() => setMe(null));
+    const read = () =>
+      api
+        .gitConfig(repo)
+        .then((c) => setMe(effectiveIdentity(c)))
+        .catch(() => setMe(null));
+    void read();
+    // A profile switch changes who "me" is.
+    window.addEventListener(IDENTITY_EVENT, read);
+    return () => window.removeEventListener(IDENTITY_EVENT, read);
   }, [repo, active]);
 
   // Pick up changes made outside the app while this tab is visible.

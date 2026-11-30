@@ -18,6 +18,8 @@ pub const KEYS: &[&str] = &[
     "core.autocrlf",
     "diff.tool",
     "merge.tool",
+    // Per-profile SSH key (Preferences > 프로필).
+    "core.sshCommand",
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,10 +52,21 @@ pub fn load(repo: Option<&Path>) -> GitConfig {
     }
 }
 
+/// `ssh -i '<path>' -o IdentitiesOnly=yes` with a plainly quoted path and nothing else.
+fn is_key_pin(v: &str) -> bool {
+    v.strip_prefix("ssh -i '")
+        .and_then(|rest| rest.strip_suffix("' -o IdentitiesOnly=yes"))
+        .is_some_and(|path| !path.is_empty() && !path.contains(['\'', '\n', '\0']))
+}
+
 /// Sets (or unsets, when `value` is None/empty) one allowed key in `global` or `local` scope.
 pub fn set(repo: Option<&Path>, scope: &str, key: &str, value: Option<&str>) -> GitResult<()> {
     if !KEYS.contains(&key) {
         return Err(GitError(format!("변경할 수 없는 설정입니다: {key}")));
+    }
+    // core.sshCommand runs as a shell command on every fetch/push: only the key-pinning form is accepted.
+    if key == "core.sshCommand" && value.map(str::trim).is_some_and(|v| !v.is_empty() && !is_key_pin(v)) {
+        return Err(GitError("core.sshCommand에는 SSH 키 지정 형식만 쓸 수 있습니다".into()));
     }
     let flag = match scope {
         "global" => "--global",
@@ -74,5 +87,18 @@ pub fn set(repo: Option<&Path>, scope: &str, key: &str, value: Option<&str>) -> 
             Err(_) if git::run(&cwd, &["config", flag, "--get", key]).is_err() => Ok(()),
             Err(e) => Err(e),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssh_command_must_only_pin_a_key() {
+        assert!(is_key_pin("ssh -i '/Users/k/.ssh/id_home' -o IdentitiesOnly=yes"));
+        assert!(!is_key_pin("ssh -i '/k' -o IdentitiesOnly=yes; touch /tmp/pwned"));
+        assert!(!is_key_pin("ssh -i '/k'\\''; rm -rf ~; echo ' -o IdentitiesOnly=yes"));
+        assert!(!is_key_pin("sh -c 'evil'"));
     }
 }

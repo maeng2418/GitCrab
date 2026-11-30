@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useContextMenu } from "./ContextMenu";
 import { CloseIcon, GearIcon, PlusIcon, RepoIcon, ZoomIcon } from "./icons";
@@ -23,6 +23,8 @@ interface Props {
   onPrefs: () => void;
   zoom: number;
   onZoomReset: () => void;
+  /** Profile switcher, rendered before the settings button. */
+  profile: ReactNode;
 }
 
 /** macOS draws the window buttons over the tab bar (titleBarStyle: Overlay). */
@@ -103,6 +105,7 @@ export function TabBar(p: Props) {
           {Math.round(p.zoom * 100)}%
         </button>
       )}
+      {p.profile}
       <button className="tab-prefs" onClick={p.onPrefs} title="환경설정 (⌘,)" aria-label="환경설정">
         <GearIcon size={15} />
       </button>
