@@ -72,6 +72,117 @@ function NumberInput({ value, min, max, onChange }: { value: number; min: number
   );
 }
 
+function PublicKey({ privateKey }: { privateKey: string }) {
+  const [key, setKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    setKey(null);
+    setError(null);
+    api.readPublicKey(privateKey).then(setKey).catch((e) => setError(String(e)));
+  }, [privateKey]);
+  return (
+    <Field label="SSH 공개키" help={error ?? "GitHub·GitLab 등의 SSH 키 설정에 붙여 넣어 등록하세요."}>
+      {key && <textarea className="input mono pubkey" readOnly rows={3} value={key} onFocus={(e) => e.currentTarget.select()} />}
+      <div className="row-inline">
+        <button
+          className="btn small"
+          disabled={!key}
+          onClick={() => {
+            if (!key) return;
+            void navigator.clipboard.writeText(key);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          }}
+        >
+          {copied ? "복사됨" : "공개키 복사"}
+        </button>
+      </div>
+    </Field>
+  );
+}
+
+function GenerateKey(p: {
+  defaultComment: string;
+  agentOn: boolean;
+  onGenerated: (path: string) => void;
+  onUse: () => void;
+  onError: (msg: string) => void;
+}) {
+  const [kind, setKind] = useState<"ed25519" | "rsa">("ed25519");
+  const [name, setName] = useState("id_ed25519_gitcrab");
+  const [comment, setComment] = useState(p.defaultComment);
+  const [passphrase, setPassphrase] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => setComment((c) => c || p.defaultComment), [p.defaultComment]);
+
+  const generate = async () => {
+    setBusy(true);
+    try {
+      const path = await join(await homeDir(), ".ssh", name.trim());
+      await api.generateSshKey(path, kind, comment.trim(), passphrase);
+      setDone(path);
+      setPassphrase("");
+      p.onGenerated(path);
+    } catch (e) {
+      p.onError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Field
+      label="SSH 키 생성"
+      help={
+        done
+          ? p.agentOn
+            ? "새 키를 만들고 개인키로 선택했습니다. git이 이 키를 쓰게 하려면 'SSH agent 사용'을 끄세요."
+            : "새 키를 만들고 개인키로 선택했습니다. 위 공개키를 원격 서비스에 등록하세요."
+          : "~/.ssh 아래에 새 키 쌍을 만듭니다 (ssh-keygen). 같은 이름의 파일이 있으면 덮어쓰지 않습니다."
+      }
+    >
+      <div className="keygen">
+        <select
+          className="input"
+          value={kind}
+          onChange={(e) => {
+            const k = e.target.value as "ed25519" | "rsa";
+            setKind(k);
+            setName((n) => (n.startsWith("id_") ? `id_${k}_gitcrab` : n));
+          }}
+          aria-label="키 종류"
+        >
+          <option value="ed25519">Ed25519 (권장)</option>
+          <option value="rsa">RSA 4096</option>
+        </select>
+        <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} aria-label="파일 이름" placeholder="파일 이름" />
+        <input className="input" value={comment} onChange={(e) => setComment(e.target.value)} aria-label="주석 (보통 이메일)" placeholder="주석 (보통 이메일)" />
+        <input
+          className="input"
+          type="password"
+          value={passphrase}
+          onChange={(e) => setPassphrase(e.target.value)}
+          aria-label="암호 (선택)"
+          placeholder="암호 (선택)"
+          autoComplete="new-password"
+        />
+      </div>
+      <div className="row-inline">
+        <button className="btn primary" disabled={busy || !/^[\w.-]+$/.test(name.trim())} onClick={() => void generate()}>
+          {busy ? "생성 중…" : "키 생성"}
+        </button>
+        {done && p.agentOn && (
+          <button className="btn" onClick={p.onUse}>
+            이 키 사용 (agent 끄기)
+          </button>
+        )}
+      </div>
+    </Field>
+  );
+}
+
 interface Props {
   activeRepo: string | null;
   onClose: () => void;
@@ -202,16 +313,14 @@ export function Preferences({ activeRepo, onClose, onError }: Props) {
             )}
           </div>
         </Field>
-        {prefs.sshPrivateKey && (
-          <Field label="SSH 공개키">
-            <div className="row-inline">
-              <span className="mono small path-text">{prefs.sshPrivateKey}.pub</span>
-              <button className="btn small" onClick={() => void navigator.clipboard.writeText(`${prefs.sshPrivateKey}.pub`)}>
-                경로 복사
-              </button>
-            </div>
-          </Field>
-        )}
+        {prefs.sshPrivateKey && <PublicKey privateKey={prefs.sshPrivateKey} />}
+        <GenerateKey
+          defaultComment={g("user.email")}
+          onGenerated={(path) => update({ sshPrivateKey: path })}
+          onUse={() => update({ useSshAgent: false })}
+          agentOn={prefs.useSshAgent}
+          onError={onError}
+        />
       </>
     ),
     ui: (

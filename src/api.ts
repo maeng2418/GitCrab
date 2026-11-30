@@ -7,6 +7,9 @@ export const api = {
   graph: (repo: string, limit?: number, visibility?: Visibility) => invoke<Graph>("get_graph", { repo, limit, visibility }),
   refs: (repo: string) => invoke<Refs>("get_refs", { repo }),
   action: (repo: string, action: Action) => invoke<Outcome>("run_action", { repo, action }),
+  generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) =>
+    invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
+  readPublicKey: (path: string) => invoke<string>("read_public_key", { path }),
   rebasePlan: (repo: string, base: string) => invoke<RebasePlan>("get_rebase_plan", { repo, base }),
   undoState: (repo: string) => invoke<UndoState>("get_undo_state", { repo }),
   undo: (repo: string) => invoke<string>("undo_last", { repo }),

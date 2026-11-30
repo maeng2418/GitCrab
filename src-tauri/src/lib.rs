@@ -6,6 +6,7 @@ mod git;
 mod graph;
 mod rebase;
 mod refs;
+mod ssh;
 mod status;
 mod undo;
 
@@ -72,6 +73,16 @@ fn commit_recorded(repo: &std::path::Path, message: &str, options: status::Commi
     status::commit_with(repo, message, options)?;
     undo::after_commit(repo, before, message.lines().next().unwrap_or_default());
     Ok(())
+}
+
+#[tauri::command]
+async fn generate_ssh_key(path: String, kind: String, comment: String, passphrase: String) -> Result<String, String> {
+    blocking(move || ssh::generate(&PathBuf::from(path), &kind, &comment, &passphrase)).await
+}
+
+#[tauri::command]
+async fn read_public_key(path: String) -> Result<String, String> {
+    blocking(move || ssh::read_public_key(&PathBuf::from(path))).await
 }
 
 #[tauri::command]
@@ -244,6 +255,8 @@ pub fn run() {
             run_action,
             get_undo_state,
             get_rebase_plan,
+            generate_ssh_key,
+            read_public_key,
             undo_last,
             redo_last,
             get_status,
