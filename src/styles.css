@@ -1048,8 +1048,10 @@ button {
 .ctx-menu {
   position: fixed;
   z-index: 51;
+  /* Size to the content, not to the room left of the window edge; the position is clamped after. */
+  width: max-content;
   min-width: 220px;
-  max-width: 520px;
+  max-width: min(520px, calc(100vw - 8px));
   margin: 0;
   padding: 4px 0;
   list-style: none;
@@ -1094,6 +1096,14 @@ button {
 .ctx-arrow {
   font-size: 11px;
   opacity: 0.7;
+}
+/* When space is short the hint gives way first, so the label stays readable. */
+.ctx-hint {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ctx-sep {
   height: 1px;
