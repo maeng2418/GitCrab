@@ -128,6 +128,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     if (diffTargetRef.current?.kind === "working") setDiffEpoch((n) => n + 1);
   }, []);
 
+  // Identity-stable: Shell passes an inline closure, which must not retrigger refresh, the poll or auto-fetch.
+  const reportUnavailable = useEvent(onUnavailable);
+
   const refresh = useCallback(async () => {
     try {
       const state = await api.repoState(repo, commitLimit, visibility);
@@ -139,12 +142,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       setRefs(state.refs);
       setSelected((cur) => (cur && state.graph.rows.some((row) => row.sha === cur) ? cur : (state.graph.rows[0]?.sha ?? null)));
     } catch (e) {
-      if (!loaded.current) onUnavailable(errorText(e));
+      if (!loaded.current) reportUnavailable(errorText(e));
       else notify("error", errorText(e));
     } finally {
       setLoadingMore(false);
     }
-  }, [repo, commitLimit, visibility, notify, onUnavailable, applyStatus]);
+  }, [repo, commitLimit, visibility, notify, reportUnavailable, applyStatus]);
 
   // Status only: skips the graph and refs. Promotes to a full refresh when the WIP row appears or disappears.
   // `silent` is for the background poll: a failure is reported by the next explicit refresh, not on every tick.
