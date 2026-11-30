@@ -2339,3 +2339,36 @@ body.resizing-y {
 .repo-status {
   font-size: 11px;
 }
+
+/* ---------- Clone dialog: source tabs (URL / GitHub.com) ---------- */
+.clone-sources {
+  display: flex;
+  gap: 4px;
+  margin: 0 -18px 2px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.clone-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  cursor: pointer;
+}
+.clone-source:hover:not(:disabled) {
+  color: var(--text);
+}
+.clone-source.on {
+  color: var(--text);
+  border-bottom-color: var(--accent-2);
+}
+.clone-source:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}

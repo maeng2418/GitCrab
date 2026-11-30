@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type RemoteRepo } from "../api";
+import { BranchIcon, RemoteIcon } from "./icons";
 
 const REPOS_KEY = "gitcrab.githubRepos";
 const OPTION_HEIGHT = 28;
@@ -76,8 +77,13 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   const [error, setError] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
-  const github = useGithubRepos(mode === "clone");
-  const options = useMemo(() => (listOpen ? filterRepos(github.repos, url) : []), [listOpen, github.repos, url]);
+  // Clone sources, as in GitKraken: a pasted URL, or a repository picked from GitHub.com.
+  const [source, setSource] = useState<"url" | "github">("url");
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<RemoteRepo | null>(null);
+  const github = useGithubRepos(mode === "clone" && source === "github");
+  const options = useMemo(() => (listOpen ? filterRepos(github.repos, picked ? "" : query) : []), [listOpen, github.repos, query, picked]);
+  const cloneUrl = source === "github" ? (picked?.url ?? "") : url;
   // Virtual list: owner headings and repositories share one fixed row height.
   const rows = useMemo(() => {
     const out: ({ kind: "owner"; owner: string } | { kind: "repo"; repo: RemoteRepo; index: number })[] = [];
@@ -104,7 +110,8 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
   };
   const pick = (r: RemoteRepo) => {
-    setUrl(r.url);
+    setPicked(r);
+    setQuery(`${r.owner}/${r.name}`);
     setListOpen(false);
   };
 
@@ -120,8 +127,8 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   }, [onCancel, busy]);
 
   const clone = mode === "clone";
-  const folder = clone ? name.trim() || cloneFolderName(url) : name.trim();
-  const ready = !!parent && !!folder && (!clone || !!url.trim()) && !busy;
+  const folder = clone ? name.trim() || cloneFolderName(cloneUrl) : name.trim();
+  const ready = !!parent && !!folder && (!clone || !!cloneUrl.trim()) && !busy;
 
   const browse = async () => {
     const dir = await open({ directory: true, defaultPath: parent || undefined, title: clone ? "Clone할 위치" : "저장소를 만들 위치" });
@@ -132,7 +139,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
     setBusy(true);
     setError(null);
     try {
-      const path = clone ? await api.cloneRepo(url.trim(), parent, name.trim() || null, shallow) : await api.initRepo(parent, folder, branch, readme);
+      const path = clone ? await api.cloneRepo(cloneUrl.trim(), parent, name.trim() || null, shallow) : await api.initRepo(parent, folder, branch, readme);
       localStorage.setItem(PARENT_KEY, parent);
       onDone(path);
     } catch (e) {
@@ -156,100 +163,29 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
       >
         <h3>{clone ? "저장소 Clone" : "새 저장소 만들기"}</h3>
         {clone && (
-          <div className="newrepo-field">
-            <label htmlFor="newrepo-url">저장소 (GitHub에서 검색하거나 URL 입력)</label>
-            <div className="repo-combo">
-              <input
-                id="newrepo-url"
-                className="input mono"
-                autoFocus
-                role="combobox"
-                aria-expanded={options.length > 0}
-                aria-controls="newrepo-options"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="저장소 이름 검색 · git@github.com:org/repo.git · https://…"
-                value={url}
-                onChange={(e) => {
-                  setUrl(e.target.value);
-                  setListOpen(true);
-                  setCursor(0);
-                  if (listRef.current) listRef.current.scrollTop = 0;
-                }}
-                onFocus={() => setListOpen(true)}
-                onBlur={() => setListOpen(false)}
-                onKeyDown={(e) => {
-                  const n = options.length;
-                  if (n === 0) return;
-                  const page = Math.floor(LIST_HEIGHT / OPTION_HEIGHT) - 1;
-                  const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
-                  if (step) {
-                    e.preventDefault();
-                    // Arrows wrap around; paging stops at the ends.
-                    moveCursor(Math.abs(step) === 1 ? (cursor + step + n) % n : Math.min(n - 1, Math.max(0, cursor + step)));
-                  } else if (e.key === "Enter") {
-                    e.preventDefault();
-                    pick(options[Math.min(cursor, n - 1)]);
-                  } else if (e.key === "Escape") {
-                    e.stopPropagation();
-                    setListOpen(false);
-                  }
-                }}
+          <div className="clone-sources" role="tablist" aria-label="Clone 방식">
+            {(
+              [
+                ["url", "URL로 Clone"],
+                ["github", "GitHub.com"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={source === id}
+                className={`clone-source${source === id ? " on" : ""}`}
                 disabled={busy}
-              />
-              {rows.length > 0 && (
-                <div
-                  id="newrepo-options"
-                  className="repo-options"
-                  role="listbox"
-                  ref={listRef}
-                  onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-                  // mousedown must not blur the input (that would close the list), also on the scrollbar.
-                  onMouseDown={(e) => e.preventDefault()}
-                >
-                  <div style={{ height: rows.length * OPTION_HEIGHT, position: "relative" }}>
-                    {rows.slice(first, last).map((row, k) => {
-                      const top = (first + k) * OPTION_HEIGHT;
-                      if (row.kind === "owner")
-                        return (
-                          <div key={`o:${row.owner}`} className="repo-owner" style={{ top }}>
-                            {row.owner}
-                          </div>
-                        );
-                      const { repo: r, index: i } = row;
-                      return (
-                        <div
-                          key={`${r.owner}/${r.name}`}
-                          role="option"
-                          aria-selected={i === cursor}
-                          className={`repo-option${i === cursor ? " on" : ""}${r.archived ? " archived" : ""}`}
-                          style={{ top }}
-                          onMouseDown={() => pick(r)}
-                          onMouseMove={() => i !== cursor && setCursor(i)}
-                        >
-                          <span className="repo-vis" title={r.private ? "비공개" : "공개"}>
-                            {r.private ? "🔒" : "○"}
-                          </span>
-                          <span className="repo-name">{r.name}</span>
-                          {r.archived && <span className="dim small">보관됨</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-            <span className="repo-status">
-              {github.state === "loading"
-                ? github.repos.length
-                  ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 (목록 새로 고치는 중…)`
-                  : "GitHub 저장소 목록 불러오는 중…"
-                : github.state === "ready"
-                  ? options.length && url.trim()
-                    ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 중 ${options.length.toLocaleString()}개 일치`
-                    : `GitHub 저장소 ${github.repos.length.toLocaleString()}개에서 검색`
-                  : `GitHub 목록을 불러오지 못했습니다 (${github.state}). URL은 직접 입력할 수 있습니다.`}
-            </span>
+                onClick={() => {
+                  setSource(id);
+                  setError(null);
+                }}
+              >
+                {id === "url" ? <RemoteIcon size={14} /> : <BranchIcon size={14} />}
+                {label}
+              </button>
+            ))}
           </div>
         )}
         <label className="newrepo-field">
@@ -261,6 +197,119 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
             </button>
           </span>
         </label>
+        {clone &&
+          (source === "url" ? (
+            <label className="newrepo-field">
+              <span>URL</span>
+              <input
+                className="input mono"
+                autoFocus
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="git@github.com:org/repo.git 또는 https://…"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+          ) : (
+            <div className="newrepo-field">
+              <label htmlFor="newrepo-url">Clone할 저장소</label>
+              <div className="repo-combo">
+                <input
+                  id="newrepo-url"
+                  className="input mono"
+                  autoFocus
+                  role="combobox"
+                  aria-expanded={options.length > 0}
+                  aria-controls="newrepo-options"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="저장소 이름 검색 (조직/이름)"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPicked(null);
+                    setListOpen(true);
+                    setCursor(0);
+                    if (listRef.current) listRef.current.scrollTop = 0;
+                  }}
+                  onFocus={() => setListOpen(true)}
+                  onBlur={() => setListOpen(false)}
+                  onKeyDown={(e) => {
+                    const n = options.length;
+                    if (n === 0) return;
+                    const page = Math.floor(LIST_HEIGHT / OPTION_HEIGHT) - 1;
+                    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+                    if (step) {
+                      e.preventDefault();
+                      // Arrows wrap around; paging stops at the ends.
+                      moveCursor(Math.abs(step) === 1 ? (cursor + step + n) % n : Math.min(n - 1, Math.max(0, cursor + step)));
+                    } else if (e.key === "Enter") {
+                      e.preventDefault();
+                      pick(options[Math.min(cursor, n - 1)]);
+                    } else if (e.key === "Escape") {
+                      e.stopPropagation();
+                      setListOpen(false);
+                    }
+                  }}
+                  disabled={busy}
+                />
+                {rows.length > 0 && (
+                  <div
+                    id="newrepo-options"
+                    className="repo-options"
+                    role="listbox"
+                    ref={listRef}
+                    onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+                    // mousedown must not blur the input (that would close the list), also on the scrollbar.
+                    onMouseDown={(e) => e.preventDefault()}
+                  >
+                    <div style={{ height: rows.length * OPTION_HEIGHT, position: "relative" }}>
+                      {rows.slice(first, last).map((row, k) => {
+                        const top = (first + k) * OPTION_HEIGHT;
+                        if (row.kind === "owner")
+                          return (
+                            <div key={`o:${row.owner}`} className="repo-owner" style={{ top }}>
+                              {row.owner}
+                            </div>
+                          );
+                        const { repo: r, index: i } = row;
+                        return (
+                          <div
+                            key={`${r.owner}/${r.name}`}
+                            role="option"
+                            aria-selected={i === cursor}
+                            className={`repo-option${i === cursor ? " on" : ""}${r.archived ? " archived" : ""}`}
+                            style={{ top }}
+                            onMouseDown={() => pick(r)}
+                            onMouseMove={() => i !== cursor && setCursor(i)}
+                          >
+                            <span className="repo-vis" title={r.private ? "비공개" : "공개"}>
+                              {r.private ? "🔒" : "○"}
+                            </span>
+                            <span className="repo-name">{r.name}</span>
+                            {r.archived && <span className="dim small">보관됨</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <span className="repo-status">
+                {github.state === "loading"
+                  ? github.repos.length
+                    ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 (목록 새로 고치는 중…)`
+                    : "GitHub 저장소 목록 불러오는 중…"
+                  : github.state === "ready"
+                    ? options.length && query.trim() && !picked
+                      ? `GitHub 저장소 ${github.repos.length.toLocaleString()}개 중 ${options.length.toLocaleString()}개 일치`
+                      : `GitHub 저장소 ${github.repos.length.toLocaleString()}개에서 검색`
+                    : `GitHub 목록을 불러오지 못했습니다 (${github.state}). "URL로 Clone"은 그대로 쓸 수 있습니다.`}
+              </span>
+            </div>
+          ))}
         <label className="newrepo-field">
           <span>{clone ? "폴더 이름" : "저장소 이름"}</span>
           <input
@@ -268,7 +317,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
             autoFocus={!clone}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={clone ? cloneFolderName(url) || "URL에서 자동으로 정함" : "my-project"}
+            placeholder={clone ? cloneFolderName(cloneUrl) || "저장소 이름에서 자동으로 정함" : "my-project"}
             disabled={busy}
           />
         </label>
