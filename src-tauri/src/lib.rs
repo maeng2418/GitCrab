@@ -6,6 +6,7 @@ mod git;
 mod graph;
 mod rebase;
 mod refs;
+mod snapshot;
 mod ssh;
 mod status;
 mod undo;
@@ -40,17 +41,22 @@ async fn initial_repo() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-async fn get_graph(
+async fn get_repo_state(
     repo: String,
     limit: Option<usize>,
     visibility: Option<graph::Visibility>,
-) -> Result<graph::Graph, String> {
-    blocking(move || graph::load(&PathBuf::from(repo), limit.unwrap_or(2000), &visibility.unwrap_or_default())).await
+) -> Result<snapshot::RepoState, String> {
+    blocking(move || snapshot::load(&PathBuf::from(repo), limit.unwrap_or(2000), &visibility.unwrap_or_default())).await
 }
 
 #[tauri::command]
-async fn get_refs(repo: String) -> Result<refs::Refs, String> {
-    blocking(move || refs::load(&PathBuf::from(repo))).await
+async fn get_fingerprint(repo: String) -> Result<snapshot::Fingerprint, String> {
+    blocking(move || snapshot::fingerprint(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+async fn get_status_state(repo: String) -> Result<snapshot::StatusState, String> {
+    blocking(move || snapshot::status_state(&PathBuf::from(repo))).await
 }
 
 #[tauri::command]
@@ -105,11 +111,6 @@ async fn get_rebase_plan(repo: String, base: String) -> Result<rebase::RebasePla
 }
 
 #[tauri::command]
-async fn get_undo_state(repo: String) -> Result<undo::UndoState, String> {
-    blocking(move || Ok(undo::state(&PathBuf::from(repo)))).await
-}
-
-#[tauri::command]
 async fn undo_last(repo: String) -> Result<String, String> {
     blocking(move || undo::undo(&PathBuf::from(repo))).await
 }
@@ -117,11 +118,6 @@ async fn undo_last(repo: String) -> Result<String, String> {
 #[tauri::command]
 async fn redo_last(repo: String) -> Result<String, String> {
     blocking(move || undo::redo(&PathBuf::from(repo))).await
-}
-
-#[tauri::command]
-async fn get_status(repo: String) -> Result<status::Status, String> {
-    blocking(move || status::load(&PathBuf::from(repo))).await
 }
 
 #[tauri::command]
@@ -275,10 +271,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_repo,
             initial_repo,
-            get_graph,
-            get_refs,
+            get_repo_state,
+            get_fingerprint,
+            get_status_state,
             run_action,
-            get_undo_state,
             get_rebase_plan,
             generate_ssh_key,
             open_diff_tool,
@@ -286,7 +282,6 @@ pub fn run() {
             read_public_key,
             undo_last,
             redo_last,
-            get_status,
             get_working_diff,
             stage_files,
             unstage_files,
@@ -761,5 +756,65 @@ mod integration {
         config::set(Some(p), "local", "user.email", None).unwrap();
         assert!(!config::load(Some(p)).local.contains_key("user.email"));
         assert!(config::set(Some(p), "local", "core.sshCommand", Some("evil")).is_err(), "only allowlisted keys");
+    }
+
+    #[test]
+    fn repo_state_bundles_graph_status_refs_and_fingerprint() {
+        use actions::Action::*;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "1\n", "one");
+        act(p, CreateBranch { name: "feat/x".into(), start: "HEAD".into(), checkout: false });
+        sh(p, &["tag", "-a", "v1", "-m", "v1"]);
+        fs::write(p.join("a"), "dirty\n").unwrap();
+
+        let s = snapshot::load(p, 100, &Default::default()).unwrap();
+        assert!(s.graph.rows[0].is_wip);
+        assert_eq!(s.graph.branch.as_deref(), Some("main"));
+        let names: Vec<_> = s.graph.rows[1].refs.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, vec!["main", "feat/x", "v1"], "head first, then locals, then tags");
+        assert_eq!(s.refs.locals.len(), 2);
+        assert_eq!(s.status.unstaged[0].path, "a");
+        let fp = snapshot::fingerprint(p).unwrap();
+        assert_eq!((fp.status.as_str(), fp.refs.as_str()), (s.fingerprint.status.as_str(), s.fingerprint.refs.as_str()));
+        assert_eq!(snapshot::status_state(p).unwrap().fingerprint, fp.status);
+    }
+
+    #[test]
+    fn fingerprint_parts_change_independently() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "1\n", "one");
+        let base = snapshot::fingerprint(p).unwrap();
+        assert_eq!(snapshot::fingerprint(p).unwrap().status, base.status, "stable when nothing changes");
+
+        fs::write(p.join("a"), "2\n").unwrap();
+        let dirty = snapshot::fingerprint(p).unwrap();
+        assert_ne!(dirty.status, base.status);
+        assert_eq!(dirty.refs, base.refs);
+
+        sh(p, &["branch", "topic"]);
+        let branched = snapshot::fingerprint(p).unwrap();
+        assert_eq!(branched.status, dirty.status);
+        assert_ne!(branched.refs, dirty.refs);
+
+        sh(p, &["checkout", "-q", "--detach", "HEAD"]);
+        assert_ne!(snapshot::fingerprint(p).unwrap().refs, branched.refs, "detaching HEAD counts as a ref change");
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_repo_state() {
+        let repo = std::env::var("GITCRAB_BENCH_REPO").expect("set GITCRAB_BENCH_REPO");
+        let p = Path::new(&repo);
+        for name in ["repo_state", "fingerprint", "status_state"] {
+            let t = std::time::Instant::now();
+            match name {
+                "repo_state" => drop(snapshot::load(p, 2000, &Default::default()).unwrap()),
+                "fingerprint" => drop(snapshot::fingerprint(p).unwrap()),
+                _ => drop(snapshot::status_state(p).unwrap()),
+            }
+            println!("{name}: {} ms", t.elapsed().as_millis());
+        }
     }
 }

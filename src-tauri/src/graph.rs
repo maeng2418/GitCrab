@@ -7,7 +7,7 @@
 //! independently and virtualized.
 
 use crate::git::{self, GitResult};
-use crate::status;
+use crate::refs;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -226,44 +226,21 @@ pub fn rev_args(v: &Visibility, has_head: bool) -> Vec<String> {
     args
 }
 
-fn load_refs(repo: &Path, current: Option<&str>) -> GitResult<HashMap<String, Vec<RefLabel>>> {
-    let out = git::run(
-        repo,
-        &[
-            "for-each-ref",
-            "--format=%(objectname)%1f%(*objectname)%1f%(refname)",
-            "refs/heads",
-            "refs/remotes",
-            "refs/tags",
-        ],
-    )?;
+/// Builds the per-commit ref labels shown on the graph from already loaded refs.
+pub fn labels(refs: &refs::Refs, current: Option<&str>) -> HashMap<String, Vec<RefLabel>> {
     let mut map: HashMap<String, Vec<RefLabel>> = HashMap::new();
-    for line in out.lines() {
-        let mut f = line.split('\x1f');
-        let (Some(obj), Some(peeled), Some(name)) = (f.next(), f.next(), f.next()) else {
-            continue;
-        };
-        // Annotated tags point at a tag object; the peeled sha is the commit.
-        let target = if peeled.is_empty() { obj } else { peeled };
-        let (kind, short) = if let Some(n) = name.strip_prefix("refs/heads/") {
-            (RefKind::Local, n)
-        } else if let Some(n) = name.strip_prefix("refs/remotes/") {
-            if n.ends_with("/HEAD") {
-                continue;
-            }
-            (RefKind::Remote, n)
-        } else if let Some(n) = name.strip_prefix("refs/tags/") {
-            (RefKind::Tag, n)
-        } else {
-            continue;
-        };
-        let is_head = matches!(kind, RefKind::Local) && Some(short) == current;
-        map.entry(target.to_string()).or_default().push(RefLabel {
-            full_name: name.to_string(),
-            name: short.to_string(),
-            kind,
-            is_head,
-        });
+    let mut add = |sha: &str, full_name: String, name: &str, kind: RefKind| {
+        let is_head = matches!(kind, RefKind::Local) && Some(name) == current;
+        map.entry(sha.to_string()).or_default().push(RefLabel { full_name, name: name.to_string(), kind, is_head });
+    };
+    for b in &refs.locals {
+        add(&b.sha, format!("refs/heads/{}", b.name), &b.name, RefKind::Local);
+    }
+    for b in &refs.remotes {
+        add(&b.sha, format!("refs/remotes/{}", b.name), &b.name, RefKind::Remote);
+    }
+    for t in &refs.tags {
+        add(&t.sha, format!("refs/tags/{}", t.name), &t.name, RefKind::Tag);
     }
     for labels in map.values_mut() {
         // Checked-out branch first, then locals, remotes, tags.
@@ -278,58 +255,59 @@ fn load_refs(repo: &Path, current: Option<&str>) -> GitResult<HashMap<String, Ve
             )
         });
     }
-    Ok(map)
+    map
 }
 
-pub fn load(repo: &Path, limit: usize, visibility: &Visibility) -> GitResult<Graph> {
-    let head = git::head_sha(repo);
-    let branch = git::current_branch(repo);
-    let mut refs = load_refs(repo, branch.as_deref())?;
+/// Runs `git log` for the walked refs. `visibility.solo` must already be filtered to existing refs.
+pub fn fetch_log(repo: &Path, limit: usize, visibility: &Visibility, has_head: bool) -> GitResult<String> {
+    let max = format!("--max-count={}", limit + 1);
+    let revs = rev_args(visibility, has_head);
+    let mut args = vec!["log", "--topo-order", max.as_str(), "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1e"];
+    args.extend(revs.iter().map(String::as_str));
+    args.push("--");
+    git::run(repo, &args)
+}
+
+/// Parses the raw log, attaches labels and the WIP row, and lays out the lanes.
+pub fn assemble(
+    head: Option<String>,
+    branch: Option<String>,
+    mut labels: HashMap<String, Vec<RefLabel>>,
+    log_raw: &str,
+    limit: usize,
+    dirty: bool,
+    visibility: &Visibility,
+) -> Graph {
     let hidden: HashSet<&str> = visibility.hidden.iter().map(String::as_str).collect();
-    for labels in refs.values_mut() {
-        labels.retain(|l| !hidden.contains(l.full_name.as_str()));
+    for l in labels.values_mut() {
+        l.retain(|l| !hidden.contains(l.full_name.as_str()));
     }
-    // Ignore solo entries for refs that no longer exist (e.g. deleted branches).
-    let known: HashSet<String> = refs.values().flatten().map(|l| l.full_name.clone()).collect();
-    let visibility = Visibility {
-        solo: visibility.solo.iter().filter(|r| known.contains(*r)).cloned().collect(),
-        hidden: visibility.hidden.clone(),
-    };
 
     let mut commits: Vec<(String, Vec<String>, String, String, i64, String)> = Vec::new();
     let mut truncated = false;
-    if head.is_some() || !refs.is_empty() {
-        let max = format!("--max-count={}", limit + 1);
-        let revs = rev_args(&visibility, head.is_some());
-        let mut args = vec!["log", "--topo-order", max.as_str(), "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1e"];
-        args.extend(revs.iter().map(String::as_str));
-        args.push("--");
-        let out = git::run(repo, &args)?;
-        for rec in out.split('\x1e') {
-            let rec = rec.trim_start_matches('\n');
-            if rec.is_empty() {
-                continue;
-            }
-            let f: Vec<&str> = rec.splitn(6, '\x1f').collect();
-            if f.len() < 6 {
-                continue;
-            }
-            commits.push((
-                f[0].to_string(),
-                f[1].split_whitespace().map(String::from).collect(),
-                f[2].to_string(),
-                f[3].to_string(),
-                f[4].parse().unwrap_or(0),
-                f[5].to_string(),
-            ));
+    for rec in log_raw.split('\x1e') {
+        let rec = rec.trim_start_matches('\n');
+        if rec.is_empty() {
+            continue;
         }
-        if commits.len() > limit {
-            commits.truncate(limit);
-            truncated = true;
+        let f: Vec<&str> = rec.splitn(6, '\x1f').collect();
+        if f.len() < 6 {
+            continue;
         }
+        commits.push((
+            f[0].to_string(),
+            f[1].split_whitespace().map(String::from).collect(),
+            f[2].to_string(),
+            f[3].to_string(),
+            f[4].parse().unwrap_or(0),
+            f[5].to_string(),
+        ));
+    }
+    if commits.len() > limit {
+        commits.truncate(limit);
+        truncated = true;
     }
 
-    let dirty = status::load(repo).map(|s| !s.is_clean()).unwrap_or(false);
     // While soloing other branches the WIP row would have nothing to attach to.
     let head_visible = head.as_ref().is_none_or(|h| commits.iter().any(|c| &c.0 == h));
     if dirty && head_visible {
@@ -346,7 +324,7 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility) -> GitResult<Gra
         .zip(layouts)
         .map(|((sha, parents, author, email, timestamp, subject), l)| GraphRow {
             is_wip: sha == WIP_SHA,
-            refs: refs.remove(&sha).unwrap_or_default(),
+            refs: labels.remove(&sha).unwrap_or_default(),
             sha,
             parents,
             author,
@@ -359,7 +337,12 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility) -> GitResult<Gra
         })
         .collect();
 
-    Ok(Graph { rows, columns, head, branch, truncated })
+    Graph { rows, columns, head, branch, truncated }
+}
+
+#[cfg(test)]
+pub fn load(repo: &Path, limit: usize, visibility: &Visibility) -> GitResult<Graph> {
+    Ok(crate::snapshot::load(repo, limit, visibility)?.graph)
 }
 
 #[cfg(test)]
