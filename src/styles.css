@@ -294,14 +294,29 @@ button {
   font-size: 11px;
   color: var(--dim);
 }
+/* Below the scroll area (not inside it), so rows can never paint over it. */
 .truncated {
-  position: sticky;
-  bottom: 0;
-  padding: 6px;
-  text-align: center;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
   font-size: 11px;
   color: var(--dim);
   background: var(--bg-2);
+  white-space: nowrap;
+}
+.truncated-count {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.truncated .link {
+  flex: none;
+  padding: 0;
 }
 
 /* Side panels */

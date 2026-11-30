@@ -460,21 +460,21 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
             );
           })}
         </div>
-        {truncated && (
-          <div className="truncated">
-            {loadingMore ? (
-              "이전 커밋 불러오는 중…"
-            ) : (
-              <>
-                최근 {commitCount.toLocaleString()}개 커밋 표시 중 ·{" "}
-                <button className="link" onClick={onLoadMore}>
-                  더 불러오기
-                </button>
-              </>
-            )}
-          </div>
-        )}
       </div>
+      {truncated && (
+        <div className="truncated">
+          {loadingMore ? (
+            "이전 커밋 불러오는 중…"
+          ) : (
+            <>
+              <span className="truncated-count">최근 {commitCount.toLocaleString()}개 커밋 표시 중</span>
+              <button className="link" onClick={onLoadMore}>
+                더 불러오기
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 });
