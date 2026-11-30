@@ -80,6 +80,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
   const [filter, setFilter] = useState("");
   const [me, setMe] = useState<Identity | null>(null);
+  const [hoverSha, setHoverSha] = useState<string | null>(null);
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null });
   const filterRef = useRef<HTMLInputElement>(null);
@@ -515,6 +516,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             onRemoteMenu={(e, r) => openMenu(e, remoteBranchMenu(menuCtx, r))}
             onTagMenu={(e, t) => openMenu(e, tagMenu(menuCtx, t))}
             onStashMenu={(e, s) => openMenu(e, stashMenu(menuCtx, s))}
+            onHoverSha={setHoverSha}
           />
         )}
         {leftOpen && (
@@ -589,6 +591,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               }}
               truncated={graph?.truncated ?? false}
               me={me}
+              linked={hoverSha}
             />
           )}
         </div>

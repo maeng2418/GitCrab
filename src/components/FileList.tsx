@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { splitPath } from "../format";
 import { buildFileTree, type DirNode } from "../fileTree";
 import { usePrefs } from "../prefs";
+import { ChevronDown, ChevronRight, ListIcon, SortIcon, TreeIcon } from "./icons";
 
 export type FileListMode = "path" | "tree";
 
@@ -47,7 +48,7 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty }: F
         return (
           <Fragment key={`d:${d.path}`}>
             <li className="file-row folder-row" style={{ paddingLeft: 10 + depth * 14 }} onClick={() => flip(d.path)} title={d.path}>
-              <span className="folder-caret">{open ? "▾" : "▸"}</span>
+              <span className="folder-caret">{open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}</span>
               <span className="file-name">{d.name}</span>
             </li>
             {open && render(d, depth + 1)}
@@ -68,16 +69,18 @@ export function FileListToolbar({ viewAll, onViewAll }: { viewAll?: boolean; onV
   return (
     <div className="file-toolbar">
       <button
-        className="btn ghost small"
+        className="btn ghost small icon-only"
+        aria-label="정렬 순서 바꾸기"
         title={prefs.fileSort === "asc" ? "이름 오름차순 (클릭: 내림차순)" : "이름 내림차순 (클릭: 오름차순)"}
         onClick={() => update({ fileSort: prefs.fileSort === "asc" ? "desc" : "asc" })}
       >
-        {prefs.fileSort === "asc" ? "A→Z" : "Z→A"}
+        <SortIcon desc={prefs.fileSort === "desc"} size={14} />
       </button>
       <div className="seg" role="group" aria-label="파일 목록 보기 방식">
         {(["path", "tree"] as const).map((m) => (
           <button key={m} className={`btn small${prefs.fileListMode === m ? " on" : ""}`} aria-pressed={prefs.fileListMode === m} onClick={() => update({ fileListMode: m })}>
-            {m === "path" ? "☰ Path" : "⊞ Tree"}
+            {m === "path" ? <ListIcon /> : <TreeIcon />}
+            {m === "path" ? "Path" : "Tree"}
           </button>
         ))}
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { GraphRow, RefLabel, Segment, Status } from "../types";
 import { fullDate, relativeTime } from "../format";
 import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
@@ -60,7 +60,6 @@ function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width
         <circle cx={cx} cy={cy} r={4} fill={color} />
       ) : avatars ? (
         <g>
-          <title>{row.author}</title>
           {isHead && <circle cx={cx} cy={cy} r={11.5} fill="none" stroke={color} strokeWidth={1.5} />}
           <circle cx={cx} cy={cy} r={9} fill={authorColor(row.email, row.author)} stroke={color} strokeWidth={2} />
           <text x={cx} y={cy} className="node-initials" textAnchor="middle" dominantBaseline="central">
@@ -105,7 +104,11 @@ function RefChips({ row, onDoubleClick }: { row: GraphRow; onDoubleClick: (ref: 
         </span>
         <span className="ref-name">{first.label}</span>
       </span>
-      {rest.length > 0 && <span className="ref-more">+{rest.length}</span>}
+      {rest.length > 0 && (
+        <span className="ref-more" title={rest.map(describe).join("\n")}>
+          +{rest.length}
+        </span>
+      )}
     </>
   );
 }
@@ -121,29 +124,56 @@ interface Props {
   onRefDoubleClick: (ref: RefLabel) => void;
   truncated: boolean;
   me: Identity | null;
+  /** Commit to highlight because its ref is hovered elsewhere (left panel). */
+  linked?: string | null;
 }
 
 type Column = "refs" | "graph" | "message" | "author" | "date" | "sha";
 type Sized = Exclude<Column, "message">;
 const ORDER: Column[] = ["refs", "graph", "message", "author", "date", "sha"];
 const LABEL: Record<Column, string> = { refs: "브랜치 / 태그", graph: "그래프", message: "커밋 메시지", author: "작성자", date: "날짜", sha: "SHA" };
+const MIN_MESSAGE = 180;
+/** Graph row right padding. */
+const ROW_PAD = 8;
+const DROP_ORDER: Sized[] = ["sha", "date", "author", "refs", "graph"];
 const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 600], author: [40, 400], date: [50, 260], sha: [40, 200] };
 
-export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, me }: Props) {
+export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, me, linked }: Props) {
   const { prefs, update } = usePrefs();
   const cols = prefs.columns;
   const layout = prefs.layout;
   const setWidth = (k: keyof Prefs["layout"], v: number) => update({ layout: { ...prefs.layout, [k]: v } });
   // The message column always stays so rows remain readable.
-  const visible = ORDER.filter((k) => k === "message" || cols[k]);
+  const wanted = ORDER.filter((k) => k === "message" || cols[k]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(600);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [boxWidth, setBoxWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBoxWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const lane = prefs.graphAvatars ? AVATAR_LANE_WIDTH : LANE_WIDTH;
   const fitWidth = Math.min(Math.max(columns, 1) * lane + LANE_PAD * 2, 360);
   const graphWidth = layout.graph > 0 ? layout.graph : fitWidth;
-  const width = (k: Column) => (k === "message" ? "minmax(160px, 1fr)" : k === "graph" ? `${graphWidth}px` : `${layout[k]}px`);
+  const px = (k: Column) => (k === "message" ? MIN_MESSAGE : k === "graph" ? graphWidth : layout[k]);
+  // When the pane is too narrow, drop the least important columns instead of overflowing.
+  const visible = useMemo(() => {
+    let cols = wanted;
+    for (const k of DROP_ORDER) {
+      if (boxWidth === 0 || cols.reduce((sum, c) => sum + px(c), ROW_PAD) <= boxWidth) break;
+      cols = cols.filter((c) => c !== k);
+    }
+    return cols;
+  }, [wanted.join(), boxWidth, graphWidth, layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  const autoHidden = wanted.filter((k) => !visible.includes(k));
+  const width = (k: Column) => (k === "message" ? `minmax(${MIN_MESSAGE}px, 1fr)` : `${px(k)}px`);
   const template = visible.map(width).join(" ");
+  const show = (k: Sized) => visible.includes(k);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -168,8 +198,11 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
   const changeCount = status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0;
 
   return (
-    <div className="graph" style={{ ["--graph-w" as string]: `${graphWidth}px`, ["--graph-cols" as string]: template }}>
-      <div className="graph-header graph-grid">
+    <div className="graph" ref={boxRef} style={{ ["--graph-w" as string]: `${graphWidth}px`, ["--graph-cols" as string]: template }}>
+      <div
+        className="graph-header graph-grid"
+        title={autoHidden.length ? `창이 좁아 숨긴 컬럼: ${autoHidden.map((k) => LABEL[k]).join(", ")}` : undefined}
+      >
         {visible.map((k) => {
           const afterMessage = visible.indexOf(k) > visible.indexOf("message");
           return (
@@ -202,28 +235,28 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
             return (
               <div
                 key={row.sha}
-                className={`graph-row graph-grid${isSelected ? " selected" : ""}${row.isWip ? " wip" : ""}${others ? " others" : ""}`}
+                className={`graph-row graph-grid${isSelected ? " selected" : ""}${row.isWip ? " wip" : ""}${others ? " others" : ""}${row.sha === linked ? " linked" : ""}`}
                 style={{ top: index * ROW_HEIGHT }}
                 onClick={() => onSelect(row.sha)}
                 onContextMenu={(e) => onRowContextMenu(e, row)}
                 role="row"
                 aria-selected={isSelected}
               >
-                {cols.refs && (
+                {show("refs") && (
                   <span className="cell refs">
                     <RefChips row={row} onDoubleClick={onRefDoubleClick} />
                   </span>
                 )}
-                {cols.graph && (
-                  <span className="cell graph-cell">
+                {show("graph") && (
+                  <span className="cell graph-cell" title={row.isWip ? undefined : row.author}>
                     <GraphCell row={row} width={Math.max(graphWidth, fitWidth)} lane={lane} avatars={prefs.graphAvatars} isHead={row.sha === head} />
                   </span>
                 )}
-                <span className="cell message">
-                  {!cols.refs && row.refs.length > 0 && <span className="inline-ref">{row.refs[0].name}</span>}
+                <span className="cell message" title={row.isWip ? undefined : row.subject} data-tip-clipped>
+                  {!show("refs") && row.refs.length > 0 && <span className="inline-ref">{row.refs[0].name}</span>}
                   {row.isWip ? <em>작업 중인 변경 · 파일 {changeCount}개</em> : row.subject}
                 </span>
-                {cols.author && (
+                {show("author") && (
                   <span className={`cell author${mine ? " mine" : ""}`} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
                     {!row.isWip && (
                       <>
@@ -236,12 +269,12 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
                     )}
                   </span>
                 )}
-                {cols.date && (
+                {show("date") && (
                   <span className="cell dim" title={row.isWip ? "" : fullDate(row.timestamp)}>
                     {row.isWip ? "" : prefs.relativeDates ? relativeTime(row.timestamp) : fullDate(row.timestamp)}
                   </span>
                 )}
-                {cols.sha && <span className="cell mono dim">{row.isWip ? "" : row.sha.slice(0, 7)}</span>}
+                {show("sha") && <span className="cell mono dim">{row.isWip ? "" : row.sha.slice(0, 7)}</span>}
               </div>
             );
           })}

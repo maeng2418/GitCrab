@@ -1,5 +1,5 @@
 import { Fragment, forwardRef, useMemo, useState, type ReactNode } from "react";
-import { HeadIcon, LocalIcon, RemoteIcon, StashIcon, TagIcon } from "./icons";
+import { ChevronDown, ChevronRight, EyeIcon, EyeOffIcon, HeadIcon, LocalIcon, SoloIcon, RemoteIcon, StashIcon, TagIcon } from "./icons";
 import type { LocalBranch, Refs, RemoteBranch, Stash, Tag } from "../types";
 
 interface TreeNode<T> {
@@ -48,20 +48,28 @@ interface RowProps {
   onDoubleClick?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   actions?: ReactNode;
+  folder?: boolean;
+  onHover?: (hovering: boolean) => void;
 }
 
 function Row(p: RowProps) {
+  // Plain names only need a tooltip when cut off; richer titles (upstream, stash ref) always help.
+  const rich = !!p.title && /→|\(|·/.test(p.title);
   return (
     <li
-      className={`lp-row${p.active ? " active" : ""}${p.dim ? " dim-row" : ""}${p.soloed ? " soloed" : ""}`}
+      className={`lp-row${p.active ? " active" : ""}${p.dim ? " dim-row" : ""}${p.soloed ? " soloed" : ""}${p.folder ? " folder" : ""}`}
       style={{ paddingLeft: 12 + p.depth * 14 }}
-      title={p.title}
+      title={rich ? p.title : undefined}
       onClick={p.onClick}
       onDoubleClick={p.onDoubleClick}
       onContextMenu={p.onContextMenu}
+      onMouseEnter={p.onHover && (() => p.onHover!(true))}
+      onMouseLeave={p.onHover && (() => p.onHover!(false))}
     >
       <span className="lp-icon">{p.icon}</span>
-      <span className="lp-label">{p.label}</span>
+      <span className="lp-label" title={rich ? undefined : (p.title ?? (typeof p.label === "string" ? p.label : undefined))} data-tip-clipped>
+        {p.label}
+      </span>
       {p.badges}
       {p.actions && <span className="lp-actions">{p.actions}</span>}
     </li>
@@ -84,6 +92,8 @@ interface Props {
   onRemoteMenu: (e: React.MouseEvent, r: RemoteBranch) => void;
   onTagMenu: (e: React.MouseEvent, t: Tag) => void;
   onStashMenu: (e: React.MouseEvent, s: Stash) => void;
+  /** Highlights the ref's commit in the graph while hovered. */
+  onHoverSha: (sha: string | null) => void;
 }
 
 export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(props, filterRef) {
@@ -118,7 +128,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
           props.onToggleSolo(fullName);
         }}
       >
-        S
+        <SoloIcon />
       </button>
       <button
         className={`icon-btn${hidden.has(fullName) ? " on" : ""}`}
@@ -128,7 +138,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
           props.onToggleHidden(fullName);
         }}
       >
-        {hidden.has(fullName) ? "◌" : "◉"}
+        {hidden.has(fullName) ? <EyeOffIcon /> : <EyeIcon />}
       </button>
     </>
   );
@@ -145,7 +155,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
       const open = !collapsed.has(key) || !!q;
       return (
         <Fragment key={key}>
-          <Row depth={depth} icon={open ? "▾" : "▸"} label={node.name} onClick={() => toggle(key)} />
+          <Row depth={depth} icon={open ? <ChevronDown /> : <ChevronRight />} label={node.name} folder onClick={() => toggle(key)} />
           {open && renderTree(node.children, depth + 1, scope, leaf)}
         </Fragment>
       );
@@ -171,6 +181,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
         }
         actions={visibilityButtons(full)}
         onClick={() => props.onSelectSha(b.sha)}
+        onHover={(h) => props.onHoverSha(h ? b.sha : null)}
         onDoubleClick={() => !b.isHead && props.onCheckoutLocal(b)}
         onContextMenu={(e) => props.onLocalMenu(e, b)}
       />
@@ -183,7 +194,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
       <section className="lp-section">
         <header onClick={() => toggle(key)}>
           <span>
-            {open ? "▾" : "▸"} {icon} {title}
+            {open ? <ChevronDown size={10} /> : <ChevronRight size={10} />} {icon} {title}
           </span>
           <span className="lp-count">{count}</span>
         </header>
@@ -195,7 +206,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
   const remotesByName = (refs?.remoteNames ?? []).map((name) => ({ name, branches: remotes.filter((r) => r.remote === name) }));
 
   return (
-    <nav className="left-panel" aria-label="브랜치">
+    <nav className="left-panel" aria-label="브랜치" onMouseLeave={() => props.onHoverSha(null)}>
       <div className="lp-head">
         <span className="dim small">
           커밋 <strong>{props.shownCommits}</strong>개 표시
@@ -222,7 +233,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
             const open = !collapsed.has(key) || !!q;
             return (
               <Fragment key={key}>
-                <Row depth={0} icon={open ? "▾" : "▸"} label={name} onClick={() => toggle(key)} badges={<span className="lp-count">{branches.length}</span>} />
+                <Row depth={0} icon={open ? <ChevronDown /> : <ChevronRight />} label={name} folder onClick={() => toggle(key)} badges={<span className="lp-count">{branches.length}</span>} />
                 {open &&
                   renderTree(buildTree(branches, (r) => r.branch), 1, key, (r, node, depth) => {
                     const full = `refs/remotes/${r.name}`;
@@ -236,6 +247,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
                         soloed={soloed.has(full)}
                         actions={visibilityButtons(full)}
                         onClick={() => props.onSelectSha(r.sha)}
+                        onHover={(h) => props.onHoverSha(h ? r.sha : null)}
                         onDoubleClick={() => props.onCheckoutRemote(r)}
                         onContextMenu={(e) => props.onRemoteMenu(e, r)}
                       />
@@ -277,6 +289,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
                 dim={hidden.has(full)}
                 actions={visibilityButtons(full)}
                 onClick={() => props.onSelectSha(t.sha)}
+                onHover={(h) => props.onHoverSha(h ? t.sha : null)}
                 onContextMenu={(e) => props.onTagMenu(e, t)}
               />
             );

@@ -1,4 +1,5 @@
 import { useContextMenu } from "./ContextMenu";
+import { CloseIcon, GearIcon, PlusIcon, RepoIcon } from "./icons";
 
 export interface TabInfo {
   id: string;
@@ -49,7 +50,7 @@ export function TabBar(p: Props) {
               ])
             }
           >
-            <span className="tab-icon">{t.repo ? "⎇" : "+"}</span>
+            <span className="tab-icon">{t.repo ? <RepoIcon /> : <PlusIcon />}</span>
             <span className="tab-title">{tabTitle(t)}</span>
             {i < 9 && <span className="tab-key">⌘{i + 1}</span>}
             <button
@@ -60,16 +61,16 @@ export function TabBar(p: Props) {
                 p.onClose(t.id);
               }}
             >
-              ×
+              <CloseIcon size={10} />
             </button>
           </div>
         ))}
         <button className="tab-new" onClick={p.onNew} title="새 탭 (⌘T)" aria-label="새 탭">
-          +
+          <PlusIcon size={14} />
         </button>
       </div>
       <button className="tab-prefs" onClick={p.onPrefs} title="환경설정 (⌘,)" aria-label="환경설정">
-        ⚙
+        <GearIcon size={15} />
       </button>
     </div>
   );

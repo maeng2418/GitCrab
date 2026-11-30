@@ -9,6 +9,7 @@ import { TabBar, type TabInfo } from "./components/TabBar";
 import { NewTab } from "./components/NewTab";
 import { Preferences } from "./components/Preferences";
 import { RepoView } from "./RepoView";
+import { TooltipLayer } from "./components/Tooltip";
 
 const TABS_KEY = "gitcrab.tabs";
 const RECENT_KEY = "gitcrab.recent";
@@ -235,6 +236,7 @@ export default function App() {
       <DialogProvider>
         <ContextMenuProvider>
           <Shell />
+          <TooltipLayer />
         </ContextMenuProvider>
       </DialogProvider>
     </PrefsProvider>

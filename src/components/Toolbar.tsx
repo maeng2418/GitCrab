@@ -1,5 +1,21 @@
 import type { PullMode } from "../types";
+import type { ReactNode } from "react";
 import { useContextMenu } from "./ContextMenu";
+import {
+  BranchIcon,
+  ChevronDown,
+  EditorIcon,
+  FolderIcon,
+  PanelIcon,
+  PopIcon,
+  PullIcon,
+  PushIcon,
+  RedoIcon,
+  RefreshIcon,
+  StashIcon,
+  TerminalIcon,
+  UndoIcon,
+} from "./icons";
 
 export type PullChoice = PullMode | "fetch";
 
@@ -36,7 +52,7 @@ interface Props {
   onRefresh: () => void;
 }
 
-function ToolButton(p: { icon: string; label: string; title?: string; disabled?: boolean; showLabel: boolean; onClick: () => void }) {
+function ToolButton(p: { icon: ReactNode; label: string; title?: string; disabled?: boolean; showLabel: boolean; onClick: () => void }) {
   return (
     <button className="tool-btn" disabled={p.disabled} onClick={p.onClick} title={p.title ?? p.label} aria-label={p.label}>
       <span className="tool-icon" aria-hidden>
@@ -54,8 +70,10 @@ export function Toolbar(p: Props) {
 
   return (
     <header className="toolbar">
-      <button className="tool-btn" onClick={p.onToggleLeft} title="좌측 패널 (⌘J)" aria-label="좌측 패널 토글">
-        <span className="tool-icon">{p.leftOpen ? "◧" : "▢"}</span>
+      <button className={`tool-btn${p.leftOpen ? " on" : ""}`} aria-pressed={p.leftOpen} onClick={p.onToggleLeft} title="좌측 패널 (⌘J)" aria-label="좌측 패널 토글">
+        <span className="tool-icon">
+          <PanelIcon size={16} />
+        </span>
       </button>
       <div className="repo-crumb" title={p.repoPath}>
         <span className="crumb-label">저장소</span>
@@ -68,7 +86,7 @@ export function Toolbar(p: Props) {
       </div>
       <span className="spacer" />
       <ToolButton
-        icon="↶"
+        icon={<UndoIcon size={16} />}
         label="Undo"
         title={p.undoLabel ? `실행 취소: ${p.undoLabel} (⌘Z)` : "실행 취소할 작업 없음"}
         disabled={busy || !p.undoLabel}
@@ -76,7 +94,7 @@ export function Toolbar(p: Props) {
         onClick={p.onUndo}
       />
       <ToolButton
-        icon="↷"
+        icon={<RedoIcon size={16} />}
         label="Redo"
         title={p.redoLabel ? `다시 실행: ${p.redoLabel} (⌘⇧Z)` : "다시 실행할 작업 없음"}
         disabled={busy || !p.redoLabel}
@@ -86,7 +104,7 @@ export function Toolbar(p: Props) {
       <span className="tool-divider" />
       <div className="split-btn">
         <ToolButton
-          icon="⤓"
+          icon={<PullIcon size={16} />}
           label="Pull"
           title={`${PULL_LABEL[p.defaultPull]} (⌘L: Fetch)`}
           disabled={pullDisabled}
@@ -109,19 +127,26 @@ export function Toolbar(p: Props) {
             );
           }}
         >
-          ▾
+          <ChevronDown size={10} />
         </button>
       </div>
-      <ToolButton icon="⤒" label="Push" disabled={busy || !p.branch} showLabel={p.showLabels} onClick={p.onPush} />
-      <ToolButton icon="⎇" label="Branch" title="브랜치 만들기 (⌘B)" disabled={busy} showLabel={p.showLabels} onClick={p.onBranch} />
-      <ToolButton icon="⊟" label="Stash" disabled={busy} showLabel={p.showLabels} onClick={p.onStash} />
-      <ToolButton icon="⊞" label="Pop" title="최근 stash pop" disabled={busy || p.stashCount === 0} showLabel={p.showLabels} onClick={p.onPop} />
+      <ToolButton icon={<PushIcon size={16} />} label="Push" disabled={busy || !p.branch} showLabel={p.showLabels} onClick={p.onPush} />
+      <ToolButton icon={<BranchIcon size={16} />} label="Branch" title="브랜치 만들기 (⌘B)" disabled={busy} showLabel={p.showLabels} onClick={p.onBranch} />
+      <ToolButton icon={<StashIcon size={16} />} label="Stash" disabled={busy} showLabel={p.showLabels} onClick={p.onStash} />
+      <ToolButton icon={<PopIcon size={16} />} label="Pop" title="최근 stash pop" disabled={busy || p.stashCount === 0} showLabel={p.showLabels} onClick={p.onPop} />
       <span className="tool-divider" />
-      <ToolButton icon="›_" label="터미널" showLabel={p.showLabels} onClick={p.onTerminal} />
-      <ToolButton icon="✎" label="에디터" showLabel={p.showLabels} onClick={p.onEditor} />
-      <ToolButton icon="▤" label="폴더" showLabel={p.showLabels} onClick={p.onFolder} />
+      <ToolButton icon={<TerminalIcon size={16} />} label="터미널" showLabel={p.showLabels} onClick={p.onTerminal} />
+      <ToolButton icon={<EditorIcon size={16} />} label="에디터" showLabel={p.showLabels} onClick={p.onEditor} />
+      <ToolButton icon={<FolderIcon size={16} />} label="폴더" showLabel={p.showLabels} onClick={p.onFolder} />
       <span className="tool-divider" />
-      {p.busy ? <span className="busy-label">{p.busy}…</span> : <ToolButton icon="↻" label="새로고침" showLabel={p.showLabels} onClick={p.onRefresh} />}
+      {p.busy ? (
+        <span className="busy-label" role="status">
+          <span className="spinner" aria-hidden />
+          {p.busy}…
+        </span>
+      ) : (
+        <ToolButton icon={<RefreshIcon size={16} />} label="새로고침" showLabel={p.showLabels} onClick={p.onRefresh} />
+      )}
     </header>
   );
 }

@@ -128,6 +128,7 @@ export function StagingPanel(props: Props) {
         <span>작업 중인 변경</span>
         {branch && <span className="branch-pill">⎇ {branch}</span>}
       </div>
+      <FileListToolbar />
 
       {status.conflicted.length > 0 && (
         <section className="file-section conflicted">
@@ -154,8 +155,6 @@ export function StagingPanel(props: Props) {
           />
         </section>
       )}
-
-      <FileListToolbar />
 
       <section className="file-section">
         <header>
