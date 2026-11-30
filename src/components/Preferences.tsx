@@ -233,6 +233,17 @@ export function Preferences({ activeRepo, onClose, onError }: Props) {
             상대 시간 (예: 3시간 전)
           </Check>
         </Field>
+        <Field
+          label="작성자 구분"
+          help="커밋 작성자 이메일이 이 저장소의 user.email과 같으면 내 커밋으로 표시합니다. 작성자마다 고유 색이 붙습니다."
+        >
+          <Check checked={prefs.graphAvatars} onChange={set("graphAvatars")}>
+            그래프 노드에 작성자 이니셜 표시
+          </Check>
+          <Check checked={prefs.dimOthers} onChange={set("dimOthers")}>
+            동료 커밋 흐리게 (내 커밋만 강조)
+          </Check>
+        </Field>
         <Field label="그래프 컬럼">
           <div className="check-grid">
             {(

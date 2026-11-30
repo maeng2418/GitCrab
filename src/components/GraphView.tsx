@@ -2,10 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GraphRow, RefLabel, Segment, Status } from "../types";
 import { fullDate, relativeTime } from "../format";
 import { usePrefs } from "../prefs";
+import { authorColor, initials, isMine, type Identity } from "../authors";
 
 export const ROW_HEIGHT = 28;
 const LANE_WIDTH = 16;
-const LANE_PAD = 10;
+/** Wider lanes leave room for author avatars inside commit nodes. */
+const AVATAR_LANE_WIDTH = 22;
+const LANE_PAD = 12;
 const OVERSCAN = 12;
 
 export const LANE_COLORS = [
@@ -20,11 +23,11 @@ export const LANE_COLORS = [
 ];
 
 const laneColor = (i: number) => LANE_COLORS[i % LANE_COLORS.length];
-const laneX = (i: number) => LANE_PAD + i * LANE_WIDTH;
+const laneX = (i: number, lane: number) => LANE_PAD + i * lane;
 
-function segmentPath(s: Segment): string {
-  const x1 = laneX(s.from);
-  const x2 = laneX(s.to);
+function segmentPath(s: Segment, lane: number): string {
+  const x1 = laneX(s.from, lane);
+  const x2 = laneX(s.to, lane);
   const mid = ROW_HEIGHT / 2;
   const [y1, y2] = s.top ? [0, mid] : [mid, ROW_HEIGHT];
   if (x1 === x2) return `M${x1} ${y1}L${x2} ${y2}`;
@@ -32,8 +35,8 @@ function segmentPath(s: Segment): string {
   return `M${x1} ${y1}C${x1} ${c} ${x2} ${c} ${x2} ${y2}`;
 }
 
-function GraphCell({ row, width, isHead }: { row: GraphRow; width: number; isHead: boolean }) {
-  const cx = laneX(row.column);
+function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width: number; lane: number; avatars: boolean; isHead: boolean }) {
+  const cx = laneX(row.column, lane);
   const cy = ROW_HEIGHT / 2;
   const color = laneColor(row.color);
   return (
@@ -41,7 +44,7 @@ function GraphCell({ row, width, isHead }: { row: GraphRow; width: number; isHea
       {row.segments.map((s, i) => (
         <path
           key={i}
-          d={segmentPath(s)}
+          d={segmentPath(s, lane)}
           stroke={laneColor(s.color)}
           strokeDasharray={row.isWip && !s.top ? "3 3" : undefined}
           strokeWidth={2}
@@ -52,6 +55,15 @@ function GraphCell({ row, width, isHead }: { row: GraphRow; width: number; isHea
         <circle cx={cx} cy={cy} r={6} fill="var(--bg)" stroke={color} strokeWidth={2} strokeDasharray="3 2" />
       ) : row.parents.length > 1 ? (
         <circle cx={cx} cy={cy} r={4} fill={color} />
+      ) : avatars ? (
+        <g>
+          <title>{row.author}</title>
+          {isHead && <circle cx={cx} cy={cy} r={11.5} fill="none" stroke={color} strokeWidth={1.5} />}
+          <circle cx={cx} cy={cy} r={9} fill={authorColor(row.email, row.author)} stroke={color} strokeWidth={2} />
+          <text x={cx} y={cy} className="node-initials" textAnchor="middle" dominantBaseline="central">
+            {initials(row.author)}
+          </text>
+        </g>
       ) : (
         <circle cx={cx} cy={cy} r={6} fill={isHead ? "var(--bg)" : color} stroke={color} strokeWidth={isHead ? 3 : 0} />
       )}
@@ -92,11 +104,12 @@ interface Props {
   onRowContextMenu: (e: React.MouseEvent, row: GraphRow) => void;
   onRefDoubleClick: (ref: RefLabel) => void;
   truncated: boolean;
+  me: Identity | null;
 }
 
 const COLUMN_WIDTH = { refs: "170px", graph: "var(--graph-w)", message: "minmax(200px, 1fr)", author: "140px", date: "110px", sha: "72px" };
 
-export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated }: Props) {
+export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, me }: Props) {
   const { prefs } = usePrefs();
   const cols = prefs.columns;
   // The message column always stays so rows remain readable.
@@ -105,7 +118,8 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(600);
-  const graphWidth = Math.min(Math.max(columns, 1) * LANE_WIDTH + LANE_PAD * 2, 320);
+  const lane = prefs.graphAvatars ? AVATAR_LANE_WIDTH : LANE_WIDTH;
+  const graphWidth = Math.min(Math.max(columns, 1) * lane + LANE_PAD * 2, 360);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -145,10 +159,12 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
           {rows.slice(start, end).map((row, i) => {
             const index = start + i;
             const isSelected = row.sha === selected;
+            const mine = !row.isWip && isMine(me, row.email, row.author);
+            const others = !row.isWip && !mine && prefs.dimOthers;
             return (
               <div
                 key={row.sha}
-                className={`graph-row graph-grid${isSelected ? " selected" : ""}${row.isWip ? " wip" : ""}`}
+                className={`graph-row graph-grid${isSelected ? " selected" : ""}${row.isWip ? " wip" : ""}${others ? " others" : ""}`}
                 style={{ top: index * ROW_HEIGHT }}
                 onClick={() => onSelect(row.sha)}
                 onContextMenu={(e) => onRowContextMenu(e, row)}
@@ -162,14 +178,26 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
                 )}
                 {cols.graph && (
                   <span className="cell graph-cell">
-                    <GraphCell row={row} width={graphWidth} isHead={row.sha === head} />
+                    <GraphCell row={row} width={graphWidth} lane={lane} avatars={prefs.graphAvatars} isHead={row.sha === head} />
                   </span>
                 )}
                 <span className="cell message">
                   {!cols.refs && row.refs.length > 0 && <span className="inline-ref">{row.refs[0].name}</span>}
                   {row.isWip ? <em>작업 중인 변경 · 파일 {changeCount}개</em> : row.subject}
                 </span>
-                {cols.author && <span className="cell dim">{row.author}</span>}
+                {cols.author && (
+                  <span className={`cell author${mine ? " mine" : ""}`} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
+                    {!row.isWip && (
+                      <>
+                        <span className="author-dot" style={{ background: authorColor(row.email, row.author) }}>
+                          {initials(row.author)}
+                        </span>
+                        {mine && <span className="me-badge">나</span>}
+                        {row.author}
+                      </>
+                    )}
+                  </span>
+                )}
                 {cols.date && (
                   <span className="cell dim" title={row.isWip ? "" : fullDate(row.timestamp)}>
                     {row.isWip ? "" : prefs.relativeDates ? relativeTime(row.timestamp) : fullDate(row.timestamp)}

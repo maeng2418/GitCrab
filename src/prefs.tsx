@@ -17,6 +17,10 @@ export interface Prefs {
   theme: "dark" | "light" | "system";
   showToolbarLabels: boolean;
   relativeDates: boolean;
+  /** Author initials inside graph nodes. */
+  graphAvatars: boolean;
+  /** Fade commits whose author is not the configured user. */
+  dimOthers: boolean;
   columns: { refs: boolean; graph: boolean; message: boolean; author: boolean; date: boolean; sha: boolean };
   // Commit
   commitTemplate: string;
@@ -45,6 +49,8 @@ export const DEFAULT_PREFS: Prefs = {
   theme: "dark",
   showToolbarLabels: true,
   relativeDates: true,
+  graphAvatars: true,
+  dimOthers: false,
   columns: { refs: true, graph: true, message: true, author: true, date: true, sha: true },
   commitTemplate: "",
   useCommitTemplate: false,

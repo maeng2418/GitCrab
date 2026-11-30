@@ -10,6 +10,7 @@ import { LeftPanel } from "./components/LeftPanel";
 import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
+import type { Identity } from "./authors";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
 const WIP = "WIP";
@@ -74,6 +75,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [visibility, setVisibility] = useState<Visibility>(() => loadVisibility(repo));
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
   const [filter, setFilter] = useState("");
+  const [me, setMe] = useState<Identity | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const signature = useRef("");
   const loaded = useRef(false);
@@ -102,6 +104,18 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Effective author identity (local config overrides global); re-read when the tab gains focus.
+  useEffect(() => {
+    if (!active) return;
+    api
+      .gitConfig(repo)
+      .then((c) => {
+        const pick = (k: string) => c.local[k] ?? c.global[k] ?? "";
+        setMe({ name: pick("user.name"), email: pick("user.email") });
+      })
+      .catch(() => setMe(null));
+  }, [repo, active]);
 
   // Pick up changes made outside the app while this tab is visible.
   useEffect(() => {
@@ -500,6 +514,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                 }
               }}
               truncated={graph?.truncated ?? false}
+              me={me}
             />
           )}
         </div>

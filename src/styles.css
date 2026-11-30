@@ -1285,3 +1285,47 @@ button {
 .diff-body.no-ln .hunk-lines.split .ln-col {
   width: 0;
 }
+
+/* ---------- Authors ---------- */
+.node-initials {
+  fill: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.cell.author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+}
+.cell.author.mine {
+  color: var(--text);
+  font-weight: 600;
+}
+.author-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.me-badge {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--accent-2);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+}
+.graph-row.others .cell.message,
+.graph-row.others .cell.author,
+.graph-row.others .graph-svg {
+  opacity: 0.45;
+}
