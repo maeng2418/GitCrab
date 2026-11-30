@@ -1,4 +1,5 @@
 import { Fragment, forwardRef, useMemo, useState, type ReactNode } from "react";
+import { HeadIcon, LocalIcon, RemoteIcon, StashIcon, TagIcon } from "./icons";
 import type { LocalBranch, Refs, RemoteBranch, Stash, Tag } from "../types";
 
 interface TreeNode<T> {
@@ -36,7 +37,7 @@ function buildTree<T>(items: T[], nameOf: (t: T) => string): TreeNode<T>[] {
 
 interface RowProps {
   depth: number;
-  icon: string;
+  icon: ReactNode;
   label: ReactNode;
   title?: string;
   active?: boolean;
@@ -155,7 +156,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
     return (
       <Row
         depth={depth}
-        icon={b.isHead ? "✓" : "⎇"}
+        icon={b.isHead ? <HeadIcon title="현재 브랜치" /> : <LocalIcon title="로컬 브랜치" />}
         label={node.name}
         title={`${b.name}${b.upstream ? ` → ${b.upstream}` : ""}${b.gone ? " (원격 삭제됨)" : ""}`}
         active={b.isHead}
@@ -176,13 +177,13 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
     );
   };
 
-  const section = (key: string, title: string, count: number, body: ReactNode) => {
+  const section = (key: string, title: string, count: number, body: ReactNode, icon?: ReactNode) => {
     const open = !collapsed.has(key) || (!!q && count > 0);
     return (
       <section className="lp-section">
         <header onClick={() => toggle(key)}>
           <span>
-            {open ? "▾" : "▸"} {title}
+            {open ? "▾" : "▸"} {icon} {title}
           </span>
           <span className="lp-count">{count}</span>
         </header>
@@ -211,7 +212,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
         />
       </div>
       <div className="lp-scroll">
-        {section("local", "LOCAL", locals.length, renderTree(buildTree(locals, (b) => b.name), 0, "local", localLeaf))}
+        {section("local", "LOCAL", locals.length, renderTree(buildTree(locals, (b) => b.name), 0, "local", localLeaf), <LocalIcon />)}
         {section(
           "remote",
           "REMOTE",
@@ -228,7 +229,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
                     return (
                       <Row
                         depth={depth}
-                        icon="☁"
+                        icon={<RemoteIcon title={`원격 브랜치 (${r.remote})`} />}
                         label={node.name}
                         title={r.name}
                         dim={hidden.has(full)}
@@ -243,6 +244,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
               </Fragment>
             );
           }),
+          <RemoteIcon />,
         )}
         {section(
           "stashes",
@@ -252,12 +254,13 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
             <Row
               key={s.sha}
               depth={0}
-              icon="⊟"
+              icon={<StashIcon />}
               label={s.message}
               title={`stash@{${s.index}} · ${s.message}`}
               onContextMenu={(e) => props.onStashMenu(e, s)}
             />
           )),
+          <StashIcon />,
         )}
         {section(
           "tags",
@@ -269,7 +272,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
               <Row
                 key={t.name}
                 depth={0}
-                icon="◆"
+                icon={<TagIcon />}
                 label={t.name}
                 dim={hidden.has(full)}
                 actions={visibilityButtons(full)}
@@ -278,6 +281,7 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
               />
             );
           }),
+          <TagIcon />,
         )}
       </div>
     </nav>

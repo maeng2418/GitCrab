@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GraphRow, RefLabel, Segment, Status } from "../types";
 import { fullDate, relativeTime } from "../format";
 import { usePrefs } from "../prefs";
+import { groupRefs, remoteName, type ChipGroup } from "../refGroups";
+import { HeadIcon, LocalIcon, RemoteIcon, TagIcon } from "./icons";
 import { authorColor, initials, isMine, type Identity } from "../authors";
 
 export const ROW_HEIGHT = 28;
@@ -71,23 +73,36 @@ function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width
   );
 }
 
+function describe(g: ChipGroup): string {
+  if (g.tag) return `태그 ${g.label}`;
+  const where = [g.local && "로컬", ...g.remotes.map(remoteName)].filter(Boolean).join(" + ");
+  return `${g.label} (${where})`;
+}
+
 function RefChips({ row, onDoubleClick }: { row: GraphRow; onDoubleClick: (ref: RefLabel) => void }) {
   if (row.isWip) return <span className="ref-chip wip">WIP</span>;
-  if (row.refs.length === 0) return null;
-  const [first, ...rest] = row.refs;
+  const groups = groupRefs(row.refs);
+  if (groups.length === 0) return null;
+  const [first, ...rest] = groups;
+  const target = first.local ?? first.remotes[0] ?? first.tag!;
   return (
     <>
       <span
-        className={`ref-chip ${first.kind}${first.isHead ? " head" : ""}`}
+        className={`ref-chip${first.tag ? " tag" : first.local ? " local" : " remote"}${first.isHead ? " head" : ""}`}
         style={{ borderColor: laneColor(row.color) }}
-        title={`${row.refs.map((r) => r.name).join("\n")}\n(더블클릭: 체크아웃)`}
+        title={`${groups.map(describe).join("\n")}\n(더블클릭: 체크아웃)`}
         onDoubleClick={(e) => {
           e.stopPropagation();
-          onDoubleClick(first);
+          onDoubleClick(target);
         }}
       >
-        {first.isHead && "✓ "}
-        {first.name}
+        <span className="ref-icons">
+          {first.isHead && <HeadIcon title="현재 체크아웃" />}
+          {first.local && <LocalIcon title="로컬 브랜치" />}
+          {first.remotes.length > 0 && <RemoteIcon title={first.remotes.map((r) => r.name).join(", ")} />}
+          {first.tag && <TagIcon title="태그" />}
+        </span>
+        <span className="ref-name">{first.label}</span>
       </span>
       {rest.length > 0 && <span className="ref-more">+{rest.length}</span>}
     </>

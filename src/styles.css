@@ -235,7 +235,9 @@ button {
   gap: 4px;
 }
 .ref-chip {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   max-width: 130px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -249,11 +251,6 @@ button {
   font-size: 11px;
 }
 .ref-chip.remote {
-  font-style: italic;
-  color: var(--dim);
-}
-.ref-chip.tag::before {
-  content: "◆ ";
   color: var(--dim);
 }
 .ref-chip.head {
@@ -1328,4 +1325,34 @@ button {
 .graph-row.others .cell.author,
 .graph-row.others .graph-svg {
   opacity: 0.45;
+}
+
+/* ---------- Ref icons ---------- */
+.icon {
+  display: block;
+  flex: none;
+}
+.ref-icons {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--dim);
+  flex: none;
+}
+.ref-chip.head .ref-icons {
+  color: var(--accent-2);
+}
+.ref-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ref-chip.remote .ref-name {
+  font-style: italic;
+}
+.lp-icon {
+  display: inline-flex;
+  justify-content: center;
+}
+.lp-section header .icon {
+  display: inline-block;
+  vertical-align: -1px;
 }
