@@ -324,6 +324,22 @@ mod integration {
     }
 
     #[test]
+    fn passive_status_matches_and_leaves_the_index_alone() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "1\n", "one");
+        // Same size, new mtime: a normal `git status` would refresh the index entry.
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        fs::write(p.join("a"), "1\n").unwrap();
+        let index = p.join(".git/index");
+        let before = fs::read(&index).unwrap();
+        let passive = status::load_passive(p).unwrap();
+        assert!(passive.is_clean());
+        assert_eq!(fs::read(&index).unwrap(), before, "passive status must not rewrite the index");
+        assert!(status::load(p).unwrap().is_clean());
+    }
+
+    #[test]
     fn unborn_repo_stages_and_commits() {
         let dir = init();
         let p = dir.path();

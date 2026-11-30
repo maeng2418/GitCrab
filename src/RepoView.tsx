@@ -12,6 +12,7 @@ import { LeftPanel } from "./components/LeftPanel";
 import { Resizer } from "./components/Resizer";
 import { InteractiveRebase } from "./components/InteractiveRebase";
 import { DEFAULT_PREFS } from "./prefs";
+import { pollDelay } from "./pollDelay";
 import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
@@ -19,7 +20,6 @@ import type { Identity } from "./authors";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
 const WIP = "WIP";
-const POLL_MS = 4000;
 // Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
 const EMPTY_ROWS: GraphRow[] = [];
 
@@ -143,7 +143,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   }, [repo, commitLimit, visibility, notify, onUnavailable, applyStatus]);
 
   // Status only: skips the graph and refs. Promotes to a full refresh when the WIP row appears or disappears.
-  const refreshStatus = useCallback(async () => {
+  // `silent` is for the background poll: a failure is reported by the next explicit refresh, not on every tick.
+  const refreshStatus = useCallback(async (silent = false) => {
     try {
       const next = await api.statusState(repo);
       if (wipFlipped(statusRef.current, next.status)) {
@@ -153,7 +154,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       applyStatus(next.status);
       if (fp.current) fp.current = { ...fp.current, status: next.fingerprint };
     } catch (e) {
-      notify("error", errorText(e));
+      if (!silent) notify("error", errorText(e));
     }
   }, [repo, refresh, applyStatus, notify]);
 
@@ -173,31 +174,72 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       .catch(() => setMe(null));
   }, [repo, active]);
 
-  // Pick up changes made outside the app while this tab is visible.
+  // Compare the cheap fingerprint with the last loaded state and reload only what changed.
+  // Returns the wall-clock cost of the fingerprint call (one poll's git cost). Throws if the fingerprint fails.
+  const syncIfChanged = useCallback(async () => {
+    const t0 = performance.now();
+    const next = await api.fingerprint(repo);
+    const cost = performance.now() - t0;
+    const plan = planRefresh(fp.current, next);
+    if (plan === "status") await refreshStatus(true);
+    else if (plan === "full") await refresh();
+    return cost;
+  }, [repo, refresh, refreshStatus]);
+
+  // Pick up changes made outside the app while this tab is visible. One setTimeout chain: 4s when focused,
+  // slower in the background or on slow repositories, stopped while hidden (see pollDelay).
   useEffect(() => {
     if (!active) return;
-    async function check() {
-      if (polling.current || busyRef.current) return;
-      polling.current = true;
-      try {
-        const next = await api.fingerprint(repo);
-        const plan = planRefresh(fp.current, next);
-        if (plan === "status") await refreshStatus();
-        else if (plan === "full") await refresh();
-      } catch {
-        /* reported by the next explicit refresh */
-      } finally {
-        polling.current = false;
-      }
-    }
-    void check();
-    const id = window.setInterval(check, POLL_MS);
-    window.addEventListener("focus", check);
-    return () => {
-      window.clearInterval(id);
-      window.removeEventListener("focus", check);
+    let stopped = false;
+    let inFlight = false;
+    let lastMs = 0;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (stopped) return;
+      const delay = pollDelay({ focused: document.hasFocus(), hidden: document.hidden, lastMs });
+      if (delay != null) timer = window.setTimeout(tick, delay);
     };
-  }, [active, repo, refresh, refreshStatus]);
+    async function tick() {
+      timer = undefined;
+      if (stopped || inFlight) return;
+      // Wait for the initial load (it fills fp) so the first poll cannot trigger a second full load.
+      if (!document.hidden && fp.current && !polling.current && !busyRef.current) {
+        inFlight = true;
+        polling.current = true;
+        try {
+          lastMs = await syncIfChanged();
+        } catch {
+          /* reported by the next explicit refresh */
+        } finally {
+          polling.current = false;
+          inFlight = false;
+        }
+      }
+      schedule();
+    }
+    // Poll now and continue the chain from there; an in-flight poll reschedules itself.
+    const restart = () => {
+      if (stopped || inFlight) return;
+      window.clearTimeout(timer);
+      timer = undefined;
+      void tick();
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      } else restart();
+    };
+    void tick();
+    window.addEventListener("focus", restart);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", restart);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [active, syncIfChanged]);
 
   // The working diff can change on disk without the status changing; refetch it when the window regains focus.
   useEffect(() => {
@@ -216,13 +258,15 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       if (busyRef.current || !refs?.remoteNames.length) return;
       try {
         await api.action(repo, { type: "fetch", prune: prefs.autoPrune });
-        void refresh();
       } catch {
         notify("warn", "자동 fetch에 실패했습니다. 직접 fetch해서 자세한 내용을 확인하세요.");
+        return;
       }
+      // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
+      syncIfChanged().catch(() => {});
     }, prefs.autoFetchMinutes * 60_000);
     return () => window.clearInterval(id);
-  }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, refs?.remoteNames.length, refresh, notify]);
+  }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, refs?.remoteNames.length, syncIfChanged, notify]);
 
   const run = useCallback(
     async (action: Action, opts?: { silent?: boolean }): Promise<RunResult> => {

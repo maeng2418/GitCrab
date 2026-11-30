@@ -95,7 +95,7 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility) -> GitResult<Rep
 
 pub fn fingerprint(repo: &Path) -> GitResult<Fingerprint> {
     let (status, refs_part) = thread::scope(|s| {
-        let a = s.spawn(|| status::load(repo));
+        let a = s.spawn(|| status::load_passive(repo));
         let b = s.spawn(|| {
             let head = git::head_sha(repo);
             let branch = git::current_branch(repo);
