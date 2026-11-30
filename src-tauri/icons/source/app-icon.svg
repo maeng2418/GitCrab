@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- GitCrab app icon: flat single-colour crab glyph on a dark tile, with a git branch cut out of the shell. -->
+  <!-- GitCrab app icon: a round emblem. The crab's arms sweep into a ring that ends in the claws; a git branch is cut out of the shell. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#2b2e37"/>
@@ -10,40 +10,35 @@
       <stop offset="1" stop-color="#f4582f"/>
     </linearGradient>
     <mask id="glyph" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
-      <g fill="#fff" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+        <!-- arms: ring open at the top, joined to the shell -->
+        <path stroke-width="44" d="M653 255A300 300 0 1 1 371 255"/>
+        <path stroke-width="44" d="M362 540C285 540 232 500 223 440M662 540C739 540 792 500 801 440"/>
         <!-- legs -->
-        <g fill="none" stroke-width="40">
-          <path d="M300 660Q215 665 185 730M320 715Q250 740 235 805M370 755Q330 790 330 850"/>
-          <path d="M724 660Q809 665 839 730M704 715Q774 740 789 805M654 755Q694 790 694 850"/>
-        </g>
-        <!-- arms -->
-        <g fill="none" stroke-width="52">
-          <path d="M300 570C215 550 190 480 215 420"/>
-          <path d="M724 570C809 550 834 480 809 420"/>
-        </g>
-        <!-- claws, eyes, shell -->
-        <g stroke="none">
-          <circle cx="215" cy="345" r="90"/>
-          <circle cx="809" cy="345" r="90"/>
-          <rect x="412" y="380" width="44" height="110" rx="22"/>
-          <rect x="568" y="380" width="44" height="110" rx="22"/>
-          <circle cx="434" cy="372" r="46"/>
-          <circle cx="590" cy="372" r="46"/>
-          <rect x="277" y="455" width="470" height="320" rx="160"/>
-        </g>
+        <path stroke-width="30" d="M372 592Q312 600 296 650M400 634Q350 668 352 715M455 646Q436 700 452 752"/>
+        <path stroke-width="30" d="M652 592Q712 600 728 650M624 634Q674 668 672 715M569 646Q588 700 572 752"/>
+      </g>
+      <g fill="#fff">
+        <circle cx="371" cy="255" r="64"/>
+        <circle cx="653" cy="255" r="64"/>
+        <rect x="455" y="372" width="30" height="80" rx="15"/>
+        <rect x="539" y="372" width="30" height="80" rx="15"/>
+        <circle cx="470" cy="368" r="31"/>
+        <circle cx="554" cy="368" r="31"/>
+        <rect x="352" y="415" width="320" height="235" rx="115"/>
       </g>
       <!-- cut-outs -->
       <g fill="#000">
-        <path d="M215 355L238 235L330 300Z"/>
-        <path d="M809 355L786 235L694 300Z"/>
-        <circle cx="434" cy="372" r="18"/>
-        <circle cx="590" cy="372" r="18"/>
-        <circle cx="452" cy="700" r="30"/>
-        <circle cx="452" cy="540" r="30"/>
-        <circle cx="572" cy="570" r="30"/>
+        <path d="M366 264L398 172L452 246Z"/>
+        <path d="M658 264L626 172L572 246Z"/>
+        <circle cx="470" cy="368" r="12"/>
+        <circle cx="554" cy="368" r="12"/>
+        <circle cx="472" cy="600" r="24"/>
+        <circle cx="472" cy="472" r="24"/>
+        <circle cx="560" cy="497" r="24"/>
       </g>
-      <g fill="none" stroke="#000" stroke-width="22" stroke-linecap="round">
-        <path d="M452 700V540M452 650C452 610 572 630 572 570"/>
+      <g fill="none" stroke="#000" stroke-width="18" stroke-linecap="round">
+        <path d="M472 600V472M472 562C472 530 560 545 560 497"/>
       </g>
     </mask>
   </defs>
