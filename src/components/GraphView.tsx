@@ -15,14 +15,17 @@ const LANE_PAD = 12;
 const OVERSCAN = 12;
 
 export const LANE_COLORS = [
-  "#5ec4ff",
-  "#ff7a59",
-  "#7bd88f",
-  "#c792ea",
-  "#ffd166",
-  "#4dd0c8",
-  "#ff6b9a",
-  "#a3a7ff",
+  // GitKraken Dark graph-color-0..9
+  "#15a0bf",
+  "#0669f7",
+  "#8e00c2",
+  "#c517b6",
+  "#d90171",
+  "#cd0101",
+  "#f25d2e",
+  "#f2ca33",
+  "#7bd938",
+  "#2ece9d",
 ];
 
 const laneColor = (i: number) => LANE_COLORS[i % LANE_COLORS.length];
