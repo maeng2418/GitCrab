@@ -110,36 +110,6 @@ const keySlug = (s: string) => s.replace(/[^\w.-]+/g, "_").replace(/^[._-]+|[._-
 /** Name the key gets in GitHub's SSH key list. */
 const KEY_TITLE = "GitCrab";
 
-function PublicKey({ privateKey }: { privateKey: string }) {
-  const [key, setKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    setKey(null);
-    setError(null);
-    api.readPublicKey(privateKey).then(setKey).catch((e) => setError(String(e)));
-  }, [privateKey]);
-  return (
-    <Field label="SSH 공개키" help={error ?? "GitHub·GitLab 등의 SSH 키 설정에 붙여 넣어 등록하세요."}>
-      {key && <textarea className="input mono pubkey" readOnly rows={3} value={key} onFocus={(e) => e.currentTarget.select()} />}
-      <div className="row-inline">
-        <button
-          className="btn small"
-          disabled={!key}
-          onClick={() => {
-            if (!key) return;
-            void navigator.clipboard.writeText(key);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1500);
-          }}
-        >
-          {copied ? "복사됨" : "공개키 복사"}
-        </button>
-      </div>
-    </Field>
-  );
-}
-
 /** Registers a public key with the profile's GitHub account; offers a fresh sign-in when the saved one may not add keys. */
 function RegisterKeyButton({ account, publicPath, registered, onError }: { account: string; publicPath: string; registered: boolean; onError: (msg: string) => void }) {
   const [state, setState] = useState<"idle" | "busy" | "done" | "needLogin">("idle");
@@ -355,7 +325,7 @@ function GenerateKey(p: {
             ? "새 키를 만들고 개인키로 선택했습니다. git이 이 키를 쓰게 하려면 'SSH agent 사용'을 끄세요."
             : registered
               ? `새 키를 만들어 개인키로 선택하고 GitHub ${p.account} 계정에 등록했습니다.`
-              : "새 키를 만들고 개인키로 선택했습니다. 위 공개키를 원격 서비스에 등록하세요."
+              : "새 키를 만들고 개인키로 선택했습니다. 위 목록에서 공개키를 복사해 원격 서비스에 등록하세요."
           : "~/.ssh 아래에 새 키 쌍을 만듭니다 (ssh-keygen). 같은 이름의 파일이 있으면 덮어쓰지 않습니다."
       }
     >
@@ -605,7 +575,6 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
             )}
           </div>
         </Field>
-        {prefs.sshPrivateKey && <PublicKey privateKey={prefs.sshPrivateKey} />}
         <ExistingKeys
           selected={prefs.sshPrivateKey}
           owned={ownedKeys}
