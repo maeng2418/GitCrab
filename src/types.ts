@@ -1,11 +1,3 @@
-export interface Segment {
-  from: number;
-  to: number;
-  /** true: row top edge -> node level. false: node level -> row bottom edge. */
-  top: boolean;
-  color: number;
-}
-
 export interface RefLabel {
   name: string;
   fullName: string;
@@ -24,7 +16,8 @@ export interface GraphRow {
   isWip: boolean;
   column: number;
   color: number;
-  segments: Segment[];
+  /** Flat quads: from, to, top (1 = top half), color. */
+  segments: number[];
 }
 
 export interface Graph {

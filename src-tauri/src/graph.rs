@@ -15,8 +15,7 @@ use std::path::Path;
 /// Pseudo sha of the "work in progress" row shown above HEAD when the work tree is dirty.
 pub const WIP_SHA: &str = "WIP";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     pub from: usize,
     pub to: usize,
@@ -178,7 +177,21 @@ pub struct GraphRow {
     pub is_wip: bool,
     pub column: usize,
     pub color: usize,
+    /// Serialized as a flat `[from, to, top (0|1), color, ...]` array to keep the payload small.
+    #[serde(serialize_with = "flat_segments")]
     pub segments: Vec<Segment>,
+}
+
+fn flat_segments<S: serde::Serializer>(segments: &[Segment], serializer: S) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq;
+    let mut seq = serializer.serialize_seq(Some(segments.len() * 4))?;
+    for s in segments {
+        seq.serialize_element(&s.from)?;
+        seq.serialize_element(&s.to)?;
+        seq.serialize_element(&(s.top as u8))?;
+        seq.serialize_element(&s.color)?;
+    }
+    seq.end()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -404,5 +417,19 @@ mod tests {
         assert_eq!(rows[0].column, 0);
         assert_eq!(rows[1].column, 1);
         assert_eq!(rows[2].column, 0);
+    }
+
+    #[test]
+    fn segments_serialize_as_flat_quads() {
+        let row = GraphRow {
+            sha: "a".into(), parents: vec![], author: String::new(), email: String::new(), timestamp: 0,
+            subject: String::new(), refs: vec![], is_wip: false, column: 0, color: 0,
+            segments: vec![
+                Segment { from: 0, to: 1, top: true, color: 3 },
+                Segment { from: 2, to: 2, top: false, color: 4 },
+            ],
+        };
+        let json = serde_json::to_value(&row).unwrap();
+        assert_eq!(json["segments"], serde_json::json!([0, 1, 1, 3, 2, 2, 0, 4]));
     }
 }

@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { countRender } from "../renderCount";
-import type { GraphRow, RefLabel, Segment, Status } from "../types";
+import type { GraphRow, RefLabel, Status } from "../types";
+import { rowPaths } from "../graphPaths";
 import { fullDate, relativeTime } from "../format";
 import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
 import { Resizer } from "./Resizer";
@@ -37,30 +38,24 @@ export const LANE_COLORS = [
 const laneColor = (i: number) => LANE_COLORS[i % LANE_COLORS.length];
 const laneX = (i: number, lane: number) => LANE_PAD + i * lane;
 
-function segmentPath(s: Segment, lane: number): string {
-  const x1 = laneX(s.from, lane);
-  const x2 = laneX(s.to, lane);
-  const mid = ROW_HEIGHT / 2;
-  const [y1, y2] = s.top ? [0, mid] : [mid, ROW_HEIGHT];
-  if (x1 === x2) return `M${x1} ${y1}L${x2} ${y2}`;
-  const c = (y1 + y2) / 2;
-  return `M${x1} ${y1}C${x1} ${c} ${x2} ${c} ${x2} ${y2}`;
-}
-
 function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width: number; lane: number; avatars: boolean; isHead: boolean }) {
   const cx = laneX(row.column, lane);
   const cy = ROW_HEIGHT / 2;
   const color = laneColor(row.color);
+  const paths = useMemo(
+    () => rowPaths(row.segments, lane, LANE_PAD, ROW_HEIGHT, LANE_COLORS.length, row.isWip),
+    [row.segments, lane, row.isWip],
+  );
   return (
     <svg width={width} height={ROW_HEIGHT} className="graph-svg" aria-hidden>
       {/* GitKraken-style strip from the node to the column edge, shown on hover / selection. */}
       <rect className="lane-band" x={cx} y={1} width={Math.max(0, width - cx)} height={ROW_HEIGHT - 2} fill={color} />
-      {row.segments.map((s, i) => (
+      {paths.map((p) => (
         <path
-          key={i}
-          d={segmentPath(s, lane)}
-          stroke={laneColor(s.color)}
-          strokeDasharray={row.isWip && !s.top ? "3 3" : undefined}
+          key={`${p.color}${p.dashed ? "d" : ""}`}
+          d={p.d}
+          stroke={LANE_COLORS[p.color]}
+          strokeDasharray={p.dashed ? "3 3" : undefined}
           strokeWidth={2}
           fill="none"
         />
