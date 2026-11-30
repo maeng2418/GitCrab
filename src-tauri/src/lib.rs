@@ -245,8 +245,19 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
             &P::select_all(app, None)?,
         ],
     )?;
+    // View zoom items forward to the web view, which scales itself and remembers the level.
+    let view = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[
+            &MenuItem::with_id(app, "zoom_in", "확대", true, Some("CmdOrCtrl+="))?,
+            &MenuItem::with_id(app, "zoom_out", "축소", true, Some("CmdOrCtrl+-"))?,
+            &MenuItem::with_id(app, "zoom_reset", "실제 크기", true, Some("CmdOrCtrl+0"))?,
+        ],
+    )?;
     let window = Submenu::with_items(app, "Window", true, &[&P::minimize(app, None)?, &P::fullscreen(app, None)?])?;
-    Menu::with_items(app, &[&app_sub, &edit, &window])
+    Menu::with_items(app, &[&app_sub, &edit, &view, &window])
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -257,7 +268,7 @@ pub fn run() {
         .on_menu_event(|app, event| {
             use tauri::Emitter;
             let id = event.id().as_ref();
-            if id == "undo" || id == "redo" {
+            if matches!(id, "undo" | "redo" | "zoom_in" | "zoom_out" | "zoom_reset") {
                 let _ = app.emit("menu", id);
             }
         })

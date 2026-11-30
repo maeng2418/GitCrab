@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { api } from "../api";
-import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
+import { DEFAULT_PREFS, ZOOM_LEVELS, usePrefs, type Prefs } from "../prefs";
 import type { GitConfig } from "../types";
 import { PULL_LABEL, type PullChoice } from "./Toolbar";
 
@@ -359,6 +359,15 @@ export function Preferences({ activeRepo, onClose, onError }: Props) {
             <option value="dark">다크</option>
             <option value="light">라이트</option>
             <option value="system">시스템 설정 따르기</option>
+          </select>
+        </Field>
+        <Field label="화면 배율" help="⌘+ 확대 · ⌘- 축소 · ⌘0 실제 크기. 글자와 아이콘이 함께 커집니다.">
+          <select className="input" value={prefs.zoom} onChange={(e) => update({ zoom: Number(e.target.value) })}>
+            {ZOOM_LEVELS.map((z) => (
+              <option key={z} value={z}>
+                {Math.round(z * 100)}%
+              </option>
+            ))}
           </select>
         </Field>
         <Field label="툴바 아이콘 라벨">

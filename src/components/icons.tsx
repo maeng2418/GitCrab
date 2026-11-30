@@ -216,3 +216,10 @@ export const SortIcon = ({ desc, ...p }: IconProps & { desc?: boolean }) => (
     <path d="M9 4h4.5M9 8h3.5M9 12h2" />
   </Svg>
 );
+
+export const ZoomIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="7" cy="7" r="4.5" />
+    <path d="m10.5 10.5 3.5 3.5M5 7h4M7 5v4" />
+  </Svg>
+);

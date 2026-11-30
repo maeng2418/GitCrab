@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
-import { PrefsProvider, usePrefs } from "./prefs";
+import { PrefsProvider, stepZoom, usePrefs } from "./prefs";
 import { ContextMenuProvider } from "./components/ContextMenu";
 import { DialogProvider } from "./components/Dialogs";
 import { TabBar, type TabInfo } from "./components/TabBar";
@@ -43,7 +43,7 @@ function loadTabs(remember: boolean): { tabs: TabInfo[]; activeId: string } {
 }
 
 function Shell() {
-  const { prefs } = usePrefs();
+  const { prefs, update } = usePrefs();
   const [state, setState] = useState(() => loadTabs(prefs.rememberTabs));
   const [closed, setClosed] = useState<TabInfo[]>([]);
   const [recent, setRecent] = useState<string[]>(loadRecent);
@@ -171,6 +171,10 @@ function Shell() {
   // Edit > Undo/Redo (Cmd+Z / Cmd+Shift+Z): text undo while typing, git undo otherwise.
   useEffect(() => {
     const unlisten = listen<string>("menu", ({ payload }) => {
+      if (payload.startsWith("zoom_")) {
+        window.dispatchEvent(new CustomEvent("gitcrab:zoom", { detail: payload }));
+        return;
+      }
       if (payload !== "undo" && payload !== "redo") return;
       const el = document.activeElement;
       const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
@@ -179,6 +183,39 @@ function Shell() {
     });
     return () => void unlisten.then((f) => f());
   }, [prefsOpen]);
+
+  // Zoom: View menu accelerators arrive as events; keydown covers Cmd+Shift+= ("+") and non-menu platforms.
+  const zoomRef = useRef(prefs.zoom);
+  zoomRef.current = prefs.zoom;
+  const lastZoom = useRef({ action: "", at: 0 });
+  const zoom = useCallback(
+    (action: string) => {
+      // The menu accelerator and keydown can both see one keypress; count it once.
+      const now = performance.now();
+      if (lastZoom.current.action === action && now - lastZoom.current.at < 80) return;
+      lastZoom.current = { action, at: now };
+      const z = zoomRef.current;
+      const next = action === "zoom_in" ? stepZoom(z, 1) : action === "zoom_out" ? stepZoom(z, -1) : 1;
+      if (next !== z) update({ zoom: next });
+    },
+    [update],
+  );
+  useEffect(() => {
+    const onMenu = (e: Event) => zoom((e as CustomEvent<string>).detail);
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const action = e.key === "+" || e.key === "=" ? "zoom_in" : e.key === "-" || e.key === "_" ? "zoom_out" : e.key === "0" ? "zoom_reset" : null;
+      if (!action) return;
+      e.preventDefault();
+      zoom(action);
+    };
+    window.addEventListener("gitcrab:zoom", onMenu);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("gitcrab:zoom", onMenu);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [zoom]);
 
   const openRepos = useMemo(() => new Set(tabs.map((t) => t.repo).filter((r): r is string => !!r)), [tabs]);
 
@@ -195,6 +232,8 @@ function Shell() {
         onNew={newTab}
         onReopen={reopen}
         onPrefs={() => setPrefsOpen((o) => !o)}
+        zoom={prefs.zoom}
+        onZoomReset={() => update({ zoom: 1 })}
       />
       <div className="tab-pages">
         {tabs.map((t) => (

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "./api";
 import type { PullMode } from "./types";
 
@@ -15,6 +16,8 @@ export interface Prefs {
   sshPrivateKey: string;
   // UI
   theme: "dark" | "light" | "system";
+  /** Whole-window zoom factor (Cmd +/- / 0). */
+  zoom: number;
   showToolbarLabels: boolean;
   relativeDates: boolean;
   /** Author initials inside graph nodes. */
@@ -56,6 +59,7 @@ export const DEFAULT_PREFS: Prefs = {
   useSshAgent: true,
   sshPrivateKey: "",
   theme: "dark",
+  zoom: 1,
   showToolbarLabels: true,
   relativeDates: true,
   graphAvatars: true,
@@ -81,6 +85,14 @@ export const DEFAULT_PREFS: Prefs = {
 };
 
 const KEY = "gitcrab.prefs";
+
+/** Browser-like zoom steps. */
+export const ZOOM_LEVELS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+
+export function stepZoom(current: number, dir: 1 | -1): number {
+  if (dir > 0) return ZOOM_LEVELS.find((z) => z > current + 0.001) ?? ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
+  return [...ZOOM_LEVELS].reverse().find((z) => z < current - 0.001) ?? ZOOM_LEVELS[0];
+}
 
 function load(): Prefs {
   try {
@@ -125,6 +137,16 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [prefs.theme]);
+
+  // Native web view zoom keeps layout maths (tooltips, menus) in one coordinate space.
+  useEffect(() => {
+    getCurrentWebview()
+      .setZoom(prefs.zoom)
+      .catch(() => {
+        // Outside Tauri (browser preview) fall back to CSS zoom.
+        document.documentElement.style.setProperty("zoom", String(prefs.zoom));
+      });
+  }, [prefs.zoom]);
 
   // Settings the Rust side needs when spawning git (SSH key selection).
   useEffect(() => {

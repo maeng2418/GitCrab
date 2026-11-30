@@ -1,5 +1,5 @@
 import { useContextMenu } from "./ContextMenu";
-import { CloseIcon, GearIcon, PlusIcon, RepoIcon } from "./icons";
+import { CloseIcon, GearIcon, PlusIcon, RepoIcon, ZoomIcon } from "./icons";
 
 export interface TabInfo {
   id: string;
@@ -19,6 +19,8 @@ interface Props {
   onNew: () => void;
   onReopen: () => void;
   onPrefs: () => void;
+  zoom: number;
+  onZoomReset: () => void;
 }
 
 export function TabBar(p: Props) {
@@ -69,6 +71,12 @@ export function TabBar(p: Props) {
           <PlusIcon size={14} />
         </button>
       </div>
+      {Math.abs(p.zoom - 1) > 0.001 && (
+        <button className="tab-zoom" onClick={p.onZoomReset} title="클릭: 실제 크기 (⌘0)\n⌘+ 확대 · ⌘- 축소">
+          <ZoomIcon size={13} />
+          {Math.round(p.zoom * 100)}%
+        </button>
+      )}
       <button className="tab-prefs" onClick={p.onPrefs} title="환경설정 (⌘,)" aria-label="환경설정">
         <GearIcon size={15} />
       </button>
