@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
-import { STATUS_LABEL } from "../format";
 import { toSplitRows } from "../diffSplit";
 import { usePrefs } from "../prefs";
+import { FileStatusIcon } from "./DiffStats";
 
 type ViewMode = "hunk" | "split";
 const MODE_KEY = "gitcrab.diffMode";
@@ -106,12 +106,7 @@ export function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile,
   return (
     <div className="diff">
       <div className="diff-header">
-        <span
-          className={`status-badge s-${file.status === "?" ? "N" : file.status || "none"}`}
-          title={file.status ? STATUS_LABEL[file.status] : "변경 없음"}
-        >
-          {file.status === "?" ? "+" : file.status || "·"}
-        </span>
+        <FileStatusIcon status={file.status} />
         <span className="mono diff-path" title={file.path}>
           {file.origPath ? `${file.origPath} → ` : ""}
           {file.path}

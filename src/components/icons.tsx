@@ -224,3 +224,37 @@ export const ZoomIcon = (p: IconProps) => (
     <path d="m10.5 10.5 3.5 3.5M5 7h4M7 5v4" />
   </Svg>
 );
+
+/* ---------- File change types (GitKraken: pencil / plus / minus / file-arrow) ---------- */
+
+export const ModifiedIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M11 2.5 13.5 5 6 12.5l-3.5 1 1-3.5Z" />
+  </Svg>
+);
+
+export const AddedIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 2.5v11M2.5 8h11" />
+  </Svg>
+);
+
+export const DeletedIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.5 8h11" />
+  </Svg>
+);
+
+export const RenamedIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5Z" />
+    <path d="M9.5 1.5V5H13M5.5 10h5M8.5 8l2 2-2 2" />
+  </Svg>
+);
+
+export const ConflictIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 1.8 14.5 13.5h-13Z" />
+    <path d="M8 6.5v3M8 11.5h.01" />
+  </Svg>
+);

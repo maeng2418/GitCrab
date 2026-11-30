@@ -18,6 +18,12 @@
   /* Opaque hover for rows whose controls overlay the label (blue 10% over --bg-2). */
   --hover-solid: #2b3446;
   --focus: #4d88ff;
+  /* GitKraken change-type colours (orange / green / red / blue). */
+  --st-modified: #de9b43;
+  --st-added: #5cb85c;
+  --st-deleted: #e0524e;
+  --st-renamed: #5b93ff;
+  --wip-banner: rgba(77, 136, 255, 0.35);
   --tip-bg: #f1f3f8;
   --tip-fg: #1c1e23;
   --pop-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), 0 2px 6px rgba(0, 0, 0, 0.25);
@@ -255,9 +261,6 @@ button {
 .graph-svg {
   display: block;
 }
-.cell.message em {
-  color: var(--dim);
-}
 .refs {
   display: flex;
   align-items: center;
@@ -284,10 +287,6 @@ button {
 }
 .ref-chip.head {
   font-weight: 700;
-}
-.ref-chip.wip {
-  border-style: dashed;
-  color: var(--dim);
 }
 .ref-more {
   font-size: 11px;
@@ -359,34 +358,6 @@ button {
 .file-row:focus-within .row-action,
 .file-row.active .row-action {
   visibility: visible;
-}
-.status-badge {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  line-height: 18px;
-  text-align: center;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--bg-3);
-}
-.s-M {
-  color: #ffd166;
-}
-.s-A,
-.s-N {
-  color: var(--add-fg);
-}
-.s-D {
-  color: var(--del-fg);
-}
-.s-R,
-.s-C {
-  color: var(--accent-2);
-}
-.s-U {
-  color: var(--accent);
 }
 .commit-box {
   margin-top: auto;
@@ -622,6 +593,11 @@ button {
   --hover-solid: #e3e7ef;
   --bg-toolbar: #eef0f5;
   --focus: #1a7fc4;
+  --st-modified: #b86e00;
+  --st-added: #1f8a37;
+  --st-deleted: #c4283b;
+  --st-renamed: #1a6fd1;
+  --wip-banner: rgba(26, 127, 196, 0.16);
   --tip-bg: #1c2230;
   --tip-fg: #f7f8fb;
   --pop-shadow: 0 10px 28px rgba(28, 34, 48, 0.16), 0 2px 6px rgba(28, 34, 48, 0.1);
@@ -1509,10 +1485,6 @@ body.resizing {
 .file-row.unchanged .file-name {
   color: var(--dim);
 }
-.status-badge.s-none {
-  background: transparent;
-  color: var(--dim);
-}
 .file-toolbar .check {
   padding-top: 0;
   margin-left: auto;
@@ -1858,4 +1830,204 @@ body.resizing * {
 /* Commit description wraps; never show a horizontal scrollbar (visible under zoom). */
 .commit-box textarea {
   overflow-x: hidden;
+}
+
+/* ---------- Change-type icons & counts (GitKraken style) ---------- */
+.fs-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.fs-icon.k-none {
+  color: var(--dim);
+}
+.k-modified {
+  color: var(--st-modified);
+}
+.k-added {
+  color: var(--st-added);
+}
+.k-deleted,
+.k-conflict {
+  color: var(--st-deleted);
+}
+.k-renamed {
+  color: var(--st-renamed);
+}
+.diff-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-weight: 400;
+}
+.ds-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ds-count {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- WIP row ---------- */
+.wip-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  min-width: 0;
+}
+.wip-input {
+  flex: 0 1 220px;
+  min-width: 90px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text);
+  font: inherit;
+}
+:root[data-theme="light"] .wip-input {
+  background: var(--bg);
+}
+.wip-input::placeholder {
+  color: var(--dim);
+  opacity: 0.8;
+}
+.wip-input:focus {
+  outline: none;
+  border-color: var(--focus);
+}
+.wip-stats {
+  flex: none;
+}
+
+/* Lane-coloured strip from the node to the graph column edge. */
+.lane-band {
+  opacity: 0;
+  transition: opacity 0.12s var(--ease-out);
+}
+.graph-row:hover .lane-band {
+  opacity: 0.22;
+}
+.graph-row.selected .lane-band {
+  opacity: 0.42;
+}
+
+/* ---------- Commit detail (GitKraken layout) ---------- */
+.wip-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--wip-banner);
+  color: var(--text);
+  font-size: 12px;
+}
+.wip-banner .btn {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+.commit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.commit-head-sha {
+  font-size: 12px;
+}
+.commit-message-box {
+  margin: 12px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  overflow: auto;
+}
+.commit-message-box .commit-subject {
+  margin: 0 0 6px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.commit-message-box .commit-body {
+  margin: 0;
+  line-height: 1.5;
+}
+.resizer-y {
+  cursor: row-resize;
+}
+.message-resizer {
+  align-self: center;
+  width: 72px;
+  height: 4px;
+  margin: 5px 0;
+  border-radius: 2px;
+  background: var(--bg-3);
+}
+body.resizing-y {
+  cursor: row-resize;
+  user-select: none;
+}
+.commit-author {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 12px 10px;
+}
+.author-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+}
+.commit-author-text {
+  flex: 1;
+  min-width: 0;
+}
+.commit-author-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commit-date {
+  color: var(--text);
+}
+.commit-parents {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 45%;
+  font-size: 12px;
+}
+.commit-detail .file-section header {
+  padding-top: 6px;
+}
+.folder-stats {
+  flex: none;
+  gap: 8px;
+  font-size: 12px;
+}
+.tree-toggle-all {
+  display: block;
+  margin: 6px 12px 2px;
+  font-size: 12px;
 }

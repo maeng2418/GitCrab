@@ -11,17 +11,20 @@ interface Props {
   invert?: boolean;
   className?: string;
   label: string;
+  /** "y" resizes a height with a horizontal bar (default "x"). */
+  axis?: "x" | "y";
 }
 
-/** Vertical drag handle that resizes a panel or column horizontally. */
-export function Resizer({ value, min, max, onChange, onReset, invert, className, label }: Props) {
+/** Drag handle that resizes a panel or column (horizontally by default). */
+export function Resizer({ value, min, max, onChange, onReset, invert, className, label, axis = "x" }: Props) {
   const drag = useRef<{ x: number; start: number } | null>(null);
+  const pos = (e: { clientX: number; clientY: number }) => (axis === "y" ? e.clientY : e.clientX);
 
   return (
     <div
-      className={`resizer${className ? ` ${className}` : ""}`}
+      className={`resizer${axis === "y" ? " resizer-y" : ""}${className ? ` ${className}` : ""}`}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={axis === "y" ? "horizontal" : "vertical"}
       aria-label={label}
       aria-valuenow={Math.round(value)}
       aria-valuemin={min}
@@ -32,17 +35,17 @@ export function Resizer({ value, min, max, onChange, onReset, invert, className,
         e.preventDefault();
         e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { x: e.clientX, start: value };
-        document.body.classList.add("resizing");
+        drag.current = { x: pos(e), start: value };
+        document.body.classList.add(axis === "y" ? "resizing-y" : "resizing");
       }}
       onPointerMove={(e) => {
         if (!drag.current) return;
-        const dx = (e.clientX - drag.current.x) * (invert ? -1 : 1);
+        const dx = (pos(e) - drag.current.x) * (invert ? -1 : 1);
         onChange(Math.round(Math.min(max, Math.max(min, drag.current.start + dx))));
       }}
       onPointerUp={() => {
         drag.current = null;
-        document.body.classList.remove("resizing");
+        document.body.classList.remove("resizing", "resizing-y");
       }}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => {
@@ -51,7 +54,8 @@ export function Resizer({ value, min, max, onChange, onReset, invert, className,
       }}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 40 : 10;
-        const dir = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+        const [less, more] = axis === "y" ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+        const dir = e.key === less ? -1 : e.key === more ? 1 : 0;
         if (!dir) return;
         e.preventDefault();
         onChange(Math.min(max, Math.max(min, value + dir * step * (invert ? -1 : 1))));

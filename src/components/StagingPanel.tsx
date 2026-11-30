@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { usePrefs } from "../prefs";
 import type { FileChange, Status } from "../types";
-import { STATUS_LABEL } from "../format";
 import { FileList, FileListToolbar } from "./FileList";
+import { FileStatusIcon } from "./DiffStats";
 
 const pathOf = (f: FileChange) => f.path;
 
@@ -30,12 +30,9 @@ function FileRow({
   extra?: { label: string; onClick: () => void };
 }) {
   const { dir, name } = label;
-  const code = file.status === "?" ? "N" : file.status;
   return (
     <li className={`file-row${active ? " active" : ""}`} style={depth ? { paddingLeft: 10 + depth * 14 } : undefined} onClick={onOpen} title={file.path}>
-      <span className={`status-badge s-${code}`} title={STATUS_LABEL[file.status]}>
-        {code === "N" ? "+" : code}
-      </span>
+      <FileStatusIcon status={file.status} />
       <span className="file-name">
         <span className="dim">{dir}</span>
         {name}
@@ -80,16 +77,32 @@ interface Props {
   onUnstageAll: () => void;
   onCommit: (message: string, stageAllFirst: boolean) => Promise<boolean>;
   onMergeTool: (path: string) => void;
+  /** Commit message draft, shared with the graph's WIP row. */
+  draft: CommitDraft;
+  onDraft: (update: (d: CommitDraft) => CommitDraft) => void;
+}
+
+export interface CommitDraft {
+  summary: string;
+  description: string;
+}
+
+/** The empty draft: the commit template when enabled. */
+export function templateDraft(prefs: { useCommitTemplate: boolean; commitTemplate: string }): CommitDraft {
+  const template = prefs.useCommitTemplate ? prefs.commitTemplate : "";
+  const [summary, ...rest] = template.split("\n");
+  return { summary: summary ?? "", description: rest.join("\n").trim() };
 }
 
 export function StagingPanel(props: Props) {
   const { status, branch, busy, activePath } = props;
   const { prefs } = usePrefs();
-  const template = prefs.useCommitTemplate ? prefs.commitTemplate : "";
-  const [tplSummary, ...tplRest] = template.split("\n");
-  const tplDescription = tplRest.join("\n").trim();
-  const [summary, setSummary] = useState(tplSummary ?? "");
-  const [description, setDescription] = useState(tplDescription);
+  const { summary: tplSummary, description: tplDescription } = templateDraft(prefs);
+  const { summary, description } = props.draft;
+  const setSummary = (v: string | ((s: string) => string)) =>
+    props.onDraft((d) => ({ ...d, summary: typeof v === "function" ? v(d.summary) : v }));
+  const setDescription = (v: string | ((s: string) => string)) =>
+    props.onDraft((d) => ({ ...d, description: typeof v === "function" ? v(d.description) : v }));
 
   // During a merge/cherry-pick, prefill the message git prepared (MERGE_MSG).
   const pending = status.operationMessage;

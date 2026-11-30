@@ -1,6 +1,8 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { splitPath } from "../format";
 import { buildFileTree, type DirNode } from "../fileTree";
+import { countDiffStats, type DiffStats as Stats } from "../diffStats";
+import { DiffStats } from "./DiffStats";
 import { usePrefs } from "../prefs";
 import { ChevronDown, ChevronRight, ListIcon, SortIcon, TreeIcon } from "./icons";
 
@@ -14,12 +16,18 @@ interface FileListProps<T> {
   /** Initial open state of a folder in tree mode (default: open). */
   defaultOpen?: (dirPath: string) => boolean;
   empty?: ReactNode;
+  /** Git status letter of a file; folders then show their change counts. */
+  statusOf?: (t: T) => string;
+  /** Show a "모두 펼치기 / 모두 접기" control above the tree. */
+  expandAll?: boolean;
 }
 
 /** A file list that follows the Path / Tree and sort preferences. */
-export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty }: FileListProps<T>) {
+export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, statusOf, expandAll }: FileListProps<T>) {
   const { prefs } = usePrefs();
   const [toggled, setToggled] = useState<Set<string>>(new Set());
+  /** Set by "expand / collapse all"; individual toggles flip relative to it. */
+  const [all, setAll] = useState<boolean | null>(null);
   const sort = prefs.fileSort;
   const mode = prefs.fileListMode;
 
@@ -28,11 +36,29 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty }: F
     return [...files].sort((a, b) => d * pathOf(a).localeCompare(pathOf(b)));
   }, [files, pathOf, sort]);
   const tree = useMemo(() => (mode === "tree" ? buildFileTree(files, pathOf, sort) : null), [files, pathOf, sort, mode]);
+  const folderStats = useMemo(() => {
+    const out = new Map<string, Stats>();
+    if (!tree || !statusOf) return out;
+    const walk = (node: DirNode<T>): string[] => {
+      const statuses = [...node.files.map((f) => statusOf(f.item)), ...node.dirs.flatMap(walk)];
+      out.set(node.path, countDiffStats(statuses));
+      return statuses;
+    };
+    walk(tree);
+    return out;
+  }, [tree, statusOf]);
+  const dirPaths = useMemo(() => {
+    const out: string[] = [];
+    const walk = (node: DirNode<T>) => node.dirs.forEach((d) => (out.push(d.path), walk(d)));
+    if (tree) walk(tree);
+    return out;
+  }, [tree]);
 
   if (files.length === 0) return <ul>{empty}</ul>;
   if (!tree) return <ul>{sorted.map((f) => <Fragment key={pathOf(f)}>{renderFile(f, splitPath(pathOf(f)), 0)}</Fragment>)}</ul>;
 
-  const isOpen = (path: string) => (defaultOpen?.(path) ?? true) !== toggled.has(path);
+  const isOpen = (path: string) => (all ?? defaultOpen?.(path) ?? true) !== toggled.has(path);
+  const allOpen = dirPaths.every(isOpen);
   const flip = (path: string) =>
     setToggled((s) => {
       const next = new Set(s);
@@ -50,6 +76,7 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty }: F
             <li className="file-row folder-row" style={{ paddingLeft: 10 + depth * 14 }} onClick={() => flip(d.path)} title={d.path}>
               <span className="folder-caret">{open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}</span>
               <span className="file-name">{d.name}</span>
+              {folderStats.get(d.path) && <DiffStats stats={folderStats.get(d.path)!} className="folder-stats" />}
             </li>
             {open && render(d, depth + 1)}
           </Fragment>
@@ -60,7 +87,22 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty }: F
       ))}
     </>
   );
-  return <ul>{render(tree, 0)}</ul>;
+  return (
+    <>
+      {expandAll && dirPaths.length > 0 && (
+        <button
+          className="link tree-toggle-all"
+          onClick={() => {
+            setAll(!allOpen);
+            setToggled(new Set());
+          }}
+        >
+          {allOpen ? "모두 접기" : "모두 펼치기"}
+        </button>
+      )}
+      <ul>{render(tree, 0)}</ul>
+    </>
+  );
 }
 
 /** Sort / Path / Tree / View all files controls above a file list. */

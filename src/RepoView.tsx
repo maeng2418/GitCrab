@@ -3,7 +3,7 @@ import { api } from "./api";
 import { usePrefs } from "./prefs";
 import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, Operation, Refs, Status, Visibility } from "./types";
 import { GraphView } from "./components/GraphView";
-import { StagingPanel } from "./components/StagingPanel";
+import { StagingPanel, templateDraft, type CommitDraft } from "./components/StagingPanel";
 import { CommitPanel } from "./components/CommitPanel";
 import { DiffView } from "./components/DiffView";
 import { LeftPanel } from "./components/LeftPanel";
@@ -81,6 +81,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [filter, setFilter] = useState("");
   const [me, setMe] = useState<Identity | null>(null);
   const [hoverSha, setHoverSha] = useState<string | null>(null);
+  // Lives here so the WIP row and the staging panel edit the same message, and it survives switching commits.
+  const [draft, setDraft] = useState<CommitDraft>(() => templateDraft(prefs));
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null });
   const filterRef = useRef<HTMLInputElement>(null);
@@ -592,6 +594,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               truncated={graph?.truncated ?? false}
               me={me}
               linked={hoverSha}
+              wipSummary={draft.summary}
+              onWipSummary={(summary) => setDraft((d) => ({ ...d, summary }))}
             />
           )}
         </div>
@@ -618,6 +622,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               onStageAll={stageAll}
               onUnstageAll={unstageAll}
               onCommit={commit}
+              draft={draft}
+              onDraft={setDraft}
               onMergeTool={(path) => {
                 notify("info", "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.");
                 api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
@@ -630,6 +636,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               activePath={diffTarget?.kind === "commit" ? diffTarget.file.path : null}
               onOpenFile={(file) => setDiffTarget({ kind: "commit", sha: selected, file })}
               onSelectCommit={jumpTo}
+              wipCount={status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0}
+              onViewChanges={() => selectRow(WIP)}
             />
           ) : (
             <div className="panel">

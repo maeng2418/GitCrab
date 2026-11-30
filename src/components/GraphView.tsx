@@ -5,6 +5,8 @@ import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
 import { Resizer } from "./Resizer";
 import { groupRefs, remoteName, type ChipGroup } from "../refGroups";
 import { HeadIcon, LocalIcon, RemoteIcon, TagIcon } from "./icons";
+import { DiffStats } from "./DiffStats";
+import { countDiffStats } from "../diffStats";
 import { authorColor, initials, isMine, type Identity } from "../authors";
 
 export const ROW_HEIGHT = 28;
@@ -47,6 +49,8 @@ function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width
   const color = laneColor(row.color);
   return (
     <svg width={width} height={ROW_HEIGHT} className="graph-svg" aria-hidden>
+      {/* GitKraken-style strip from the node to the column edge, shown on hover / selection. */}
+      <rect className="lane-band" x={cx} y={1} width={Math.max(0, width - cx)} height={ROW_HEIGHT - 2} fill={color} />
       {row.segments.map((s, i) => (
         <path
           key={i}
@@ -83,7 +87,7 @@ function describe(g: ChipGroup): string {
 }
 
 function RefChips({ row, onDoubleClick }: { row: GraphRow; onDoubleClick: (ref: RefLabel) => void }) {
-  if (row.isWip) return <span className="ref-chip wip">WIP</span>;
+  if (row.isWip) return null;
   const groups = groupRefs(row.refs);
   if (groups.length === 0) return null;
   const [first, ...rest] = groups;
@@ -129,6 +133,9 @@ interface Props {
   me: Identity | null;
   /** Commit to highlight because its ref is hovered elsewhere (left panel). */
   linked?: string | null;
+  /** Commit summary draft, editable from the WIP row like GitKraken. */
+  wipSummary: string;
+  onWipSummary: (summary: string) => void;
 }
 
 type Column = "refs" | "graph" | "message" | "author" | "date" | "sha";
@@ -141,7 +148,7 @@ const ROW_PAD = 8;
 const DROP_ORDER: Sized[] = ["sha", "date", "author", "refs", "graph"];
 const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 600], author: [40, 400], date: [50, 260], sha: [40, 200] };
 
-export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, me, linked }: Props) {
+export function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, me, linked, wipSummary, onWipSummary }: Props) {
   const { prefs, update } = usePrefs();
   const cols = prefs.columns;
   const layout = prefs.layout;
@@ -198,7 +205,13 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
 
   const start = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   const end = Math.min(rows.length, Math.ceil((scrollTop + viewport) / ROW_HEIGHT) + OVERSCAN);
-  const changeCount = status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0;
+  const wipStats = useMemo(() => {
+    if (!status) return null;
+    // A file both staged and unstaged counts once, by its working-tree state.
+    const byPath = new Map<string, string>();
+    for (const f of [...status.staged, ...status.unstaged, ...status.conflicted]) byPath.set(f.path, f.status);
+    return countDiffStats(byPath.values());
+  }, [status]);
 
   return (
     <div className="graph" ref={boxRef} style={{ ["--graph-w" as string]: `${graphWidth}px`, ["--graph-cols" as string]: template }}>
@@ -257,7 +270,23 @@ export function GraphView({ rows, columns, head, status, selected, onSelect, onR
                 )}
                 <span className="cell message" title={row.isWip ? undefined : row.subject} data-tip-clipped>
                   {!show("refs") && row.refs.length > 0 && <span className="inline-ref">{row.refs[0].name}</span>}
-                  {row.isWip ? <em>작업 중인 변경 · 파일 {changeCount}개</em> : row.subject}
+                  {row.isWip ? (
+                    <span className="wip-line">
+                      <input
+                        className="wip-input"
+                        placeholder="// WIP"
+                        value={wipSummary}
+                        aria-label="커밋 요약 (작업 중인 변경)"
+                        onChange={(e) => onWipSummary(e.target.value)}
+                        onFocus={() => onSelect(row.sha)}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      />
+                      {wipStats && <DiffStats stats={wipStats} className="wip-stats" />}
+                    </span>
+                  ) : (
+                    row.subject
+                  )}
                 </span>
                 {show("author") && (
                   <span className={`cell author${mine ? " mine" : ""}`} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
