@@ -2064,3 +2064,19 @@ body.resizing-y {
   margin: 6px 12px 2px;
   font-size: 12px;
 }
+
+/* ---------- Left panel: lines between branch folder groups ---------- */
+.lp-group.top,
+.lp-group.top + .lp-row {
+  border-top: 1px solid var(--line);
+}
+.lp-group.top {
+  padding: 2px 0;
+}
+.lp-section ul > .lp-group.top:first-child,
+.lp-row.folder + .lp-group.top {
+  border-top: 0;
+}
+.lp-group ul {
+  padding: 0;
+}

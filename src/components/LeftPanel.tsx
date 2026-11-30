@@ -153,11 +153,15 @@ export const LeftPanel = forwardRef<HTMLInputElement, Props>(function LeftPanel(
       if (node.item) return <Fragment key={`${scope}:${node.path}`}>{leaf(node.item, node, depth)}</Fragment>;
       const key = `${scope}/${node.path}`;
       const open = !collapsed.has(key) || !!q;
+      // Top-level folders (and the folders directly under a remote) are divided by a line.
+      const top = depth === (scope.startsWith("remote:") ? 1 : 0);
       return (
-        <Fragment key={key}>
+        <li key={key} className={top ? "lp-group top" : "lp-group"}>
+          <ul>
           <Row depth={depth} icon={open ? <ChevronDown /> : <ChevronRight />} label={node.name} folder onClick={() => toggle(key)} />
           {open && renderTree(node.children, depth + 1, scope, leaf)}
-        </Fragment>
+          </ul>
+        </li>
       );
     });
 
