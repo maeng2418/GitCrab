@@ -130,7 +130,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const applyStatus = useCallback((st: Status) => {
     statusRef.current = st;
     setStatus(st);
-    if (diffTargetRef.current?.kind === "working") setDiffEpoch((n) => n + 1);
+    if (diffTargetRef.current?.kind === "working") {
+      setDiffEpoch((n) => n + 1);
+      // Same batch as the epoch bump: the refetch effect runs after paint, and until then the old
+      // hunks must not be clickable (their indexes no longer match the index file).
+      setDiffLoading(true);
+    }
   }, []);
 
   // Identity-stable: Shell passes an inline closure, which must not retrigger refresh, the poll or auto-fetch.
