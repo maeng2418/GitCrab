@@ -555,19 +555,18 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     ),
     ssh: (
       <>
-        <Field label="로컬 SSH agent 사용" help="켜면 ssh-agent와 ~/.ssh/config 설정을 그대로 사용합니다.">
+        <Field label="로컬 SSH agent 사용" help="켜면 ssh-agent와 ~/.ssh/config 설정을 그대로 사용하고, 아래에서 선택한 키는 쓰지 않습니다.">
           <Check checked={prefs.useSshAgent} onChange={set("useSshAgent")}>
             사용
           </Check>
         </Field>
-        <Field label="SSH 개인키" help={prefs.useSshAgent ? "agent 사용 중에는 무시됩니다." : "fetch/pull/push 시 이 키만 사용합니다 (GIT_SSH_COMMAND)."}>
+        <Field label="SSH 개인키" help={prefs.useSshAgent ? "agent 사용 중에는 이 키를 쓰지 않습니다. 키를 선택하면 agent 사용이 꺼집니다." : "fetch/pull/push 시 이 키만 사용합니다 (GIT_SSH_COMMAND)."}>
           <div className="row-inline">
             <button
               className="btn"
-              disabled={prefs.useSshAgent}
               onClick={async () => {
                 const f = await pickFile("SSH 개인키 선택");
-                if (f) update({ sshPrivateKey: f, sshKeys: withKey(f) });
+                if (f) update({ sshPrivateKey: f, sshKeys: withKey(f), useSshAgent: false });
               }}
             >
               찾아보기
@@ -586,7 +585,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           profileName={active?.label || active?.email || "현재"}
           account={active?.github ?? ""}
           onError={onError}
-          onUse={(path) => update({ sshPrivateKey: path })}
+          onUse={(path) => update({ sshPrivateKey: path, useSshAgent: false })}
           onAdd={(path) => update({ sshKeys: withKey(path) })}
           onRemove={(path) => update({ sshKeys: ownedKeys.filter((k) => k !== path), ...(prefs.sshPrivateKey === path ? { sshPrivateKey: "" } : {}) })}
         />
@@ -594,7 +593,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           defaultComment={g("user.email")}
           account={active?.github ?? ""}
           defaultName={`id_ed25519_${keySlug(active?.github || active?.email.split("@")[0] || "")}`}
-          onGenerated={(path) => update({ sshPrivateKey: path, sshKeys: withKey(path) })}
+          onGenerated={(path) => update({ sshPrivateKey: path, sshKeys: withKey(path), useSshAgent: false })}
           onUse={() => update({ useSshAgent: false })}
           agentOn={prefs.useSshAgent}
           onError={onError}

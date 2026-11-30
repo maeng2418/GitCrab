@@ -18,6 +18,8 @@ export interface Prefs {
   // SSH
   useSshAgent: boolean;
   sshPrivateKey: string;
+  /** Set once the "a chosen key turns the agent off" fix-up has run for this profile. */
+  sshKeyChoiceApplied: boolean;
   /** Private keys that belong to this profile; Preferences > SSH lists only these. */
   sshKeys: string[];
   // UI
@@ -65,6 +67,7 @@ export const DEFAULT_PREFS: Prefs = {
   defaultPull: "merge",
   useSshAgent: true,
   sshPrivateKey: "",
+  sshKeyChoiceApplied: false,
   sshKeys: [],
   theme: "dark",
   zoom: 1,
@@ -113,12 +116,19 @@ export function stepZoom(current: number, dir: 1 | -1): number {
 function load(): Prefs {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return {
+    const prefs: Prefs = {
       ...DEFAULT_PREFS,
       ...saved,
       columns: { ...DEFAULT_PREFS.columns, ...saved.columns },
       layout: { ...DEFAULT_PREFS.layout, ...saved.layout },
     };
+    // Earlier versions left "use SSH agent" on after a key was chosen, which silently ignored the
+    // key. Once per profile: a chosen key means "use this key".
+    if (!prefs.sshKeyChoiceApplied) {
+      prefs.sshKeyChoiceApplied = true;
+      if (prefs.sshPrivateKey.trim()) prefs.useSshAgent = false;
+    }
+    return prefs;
   } catch {
     return DEFAULT_PREFS;
   }
