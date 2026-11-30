@@ -2398,7 +2398,7 @@ body.resizing-y {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 190px;
+  max-width: 260px;
   padding: 0 10px;
   border: 0;
   border-left: 1px solid var(--line);
@@ -2569,4 +2569,19 @@ body.resizing-y {
   flex-basis: 100%;
   display: grid;
   gap: 6px;
+}
+.profile-override {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--st-modified);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.profile-override p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
 }

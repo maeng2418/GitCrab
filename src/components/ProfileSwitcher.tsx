@@ -45,6 +45,8 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
   const run = (work: Promise<void>) => void work.catch((e) => onError(String(e).replace(/^Error: /, "")));
   const identity = config ? effectiveIdentity(config) : null;
   const outOfSync = !!active && !!config && !identityApplied(active, config);
+  // The repository's own author setting beats the profile: commits here would carry someone else.
+  const overridden = !!identity?.local;
 
   const menu = (): MenuItem[] => [
     { label: "프로필 전환", disabled: true },
@@ -58,7 +60,7 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
     ),
     "separator",
     ...(outOfSync && active ? [{ label: "~/.gitconfig에 이 프로필 작성자 다시 적용", onClick: () => run(writeGlobalIdentity(active)) }] : []),
-    ...(repo && identity?.local ? [{ label: "이 저장소 전용 작성자 설정 해제", onClick: () => run(clearLocalIdentity(repo)) }] : []),
+    ...(repo && overridden ? [{ label: `이 저장소 전용 작성자 해제 (${identity?.email})`, onClick: () => run(clearLocalIdentity(repo)) }] : []),
     { label: "프로필 관리…", onClick: onManage },
   ];
 
@@ -66,12 +68,12 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
   const notes = [
     active ? `프로필: ${label}` : "",
     identity?.email ? `커밋 작성자: ${identity.name} <${identity.email}>` : "작성자(user.name / user.email)가 설정되지 않았습니다",
-    identity?.local ? "이 저장소는 전용 작성자 설정을 씁니다" : "",
+    overridden ? "이 저장소는 전용 작성자 설정이 있어 프로필과 다르게 커밋됩니다. 클릭해서 해제할 수 있습니다" : "",
     outOfSync ? "~/.gitconfig의 작성자가 이 프로필과 다릅니다" : "",
   ];
   return (
     <button
-      className={`tab-profile${outOfSync ? " warn" : ""}`}
+      className={`tab-profile${outOfSync || overridden ? " warn" : ""}`}
       title={notes.filter(Boolean).join("\n")}
       aria-label={`프로필: ${label}`}
       onClick={(e) => {
@@ -82,7 +84,7 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
       <span className="tab-profile-avatar" style={{ background: active?.email ? authorColor(active.email, active.name) : "var(--bg-3)" }} aria-hidden>
         {initials(active?.label || active?.name || "?")}
       </span>
-      <span className="tab-profile-label">{label}</span>
+      <span className="tab-profile-label">{overridden ? `${label} · 저장소 전용 작성자` : label}</span>
       <ChevronDown size={10} />
     </button>
   );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { addProfile, IDENTITY_EVENT, removeProfile, switchProfile, updateProfile, useProfiles, writeGlobalIdentity, type Profile } from "../profiles";
+import { addProfile, clearLocalIdentity, IDENTITY_EVENT, removeProfile, switchProfile, updateProfile, useProfiles, writeGlobalIdentity, type Profile } from "../profiles";
 import { useDialogs } from "./Dialogs";
 import { GithubLogin } from "./GithubLogin";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -468,7 +468,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
       <>
         <p className="pref-help">
           프로필마다 환경설정, 열어 둔 탭, 최근 저장소가 따로 저장됩니다. 프로필을 전환하면 그 프로필의 작성자가 ~/.gitconfig(user.name /
-          user.email)에 기록되고, 화면이 그 프로필의 탭과 설정으로 바뀝니다. SSH 키는 각 프로필의 SSH 설정에서 지정합니다. GitHub 계정을 적으면 Clone
+          user.email)에 기록되고, 화면이 그 프로필의 탭과 설정으로 바뀝니다. 터미널을 포함해 어디서 커밋하든 이 작성자가 쓰입니다. SSH 키는 각 프로필의 SSH 설정에서 지정합니다. GitHub 계정을 적으면 Clone
           창의 저장소 목록이 그 계정 것으로 나옵니다.
         </p>
         <div className="profile-list">
@@ -533,18 +533,23 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
             + 프로필 추가
           </button>
         </div>
-        <h3 className="pref-sub">이 저장소에만 적용 {repoName ? `(${repoName})` : ""}</h3>
-        {activeRepo ? (
-          <>
-            <Field label="작성자 이름" help="비워 두면 전역 값을 사용합니다.">
-              <CommitInput value={l("user.name")} placeholder={g("user.name")} onCommit={(v) => setGit("local", "user.name", v || null)} />
-            </Field>
-            <Field label="작성자 이메일" help="회사·개인 저장소마다 이메일을 다르게 쓸 때 유용합니다.">
-              <CommitInput value={l("user.email")} placeholder={g("user.email")} onCommit={(v) => setGit("local", "user.email", v || null)} />
-            </Field>
-          </>
-        ) : (
-          <p className="pref-help">저장소 탭을 연 상태에서 설정할 수 있습니다.</p>
+        {activeRepo && (l("user.name") || l("user.email")) && (
+          <div className="profile-override" role="status">
+            <p>
+              <strong>{repoName}</strong> 저장소에는 전용 작성자 설정이 있어 프로필과 다르게 커밋됩니다: {l("user.name") || g("user.name")} &lt;
+              {l("user.email") || g("user.email")}&gt;
+            </p>
+            <button
+              className="btn small"
+              onClick={() =>
+                void clearLocalIdentity(activeRepo)
+                  .then(reloadConfig)
+                  .catch((e) => onError(String(e)))
+              }
+            >
+              해제하고 프로필 따르기
+            </button>
+          </div>
         )}
       </>
     ),
