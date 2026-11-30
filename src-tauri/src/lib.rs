@@ -138,6 +138,12 @@ async fn github_login(app: tauri::AppHandle) -> Result<String, String> {
     .await
 }
 
+/// Registers a public key file with the GitHub account.
+#[tauri::command]
+async fn github_add_ssh_key(account: Option<String>, public_key: String, title: String) -> Result<(), String> {
+    blocking(move || github::add_ssh_key(account.as_deref(), &PathBuf::from(public_key), &title)).await
+}
+
 #[tauri::command]
 fn github_login_cancel() {
     github::cancel();
@@ -335,6 +341,7 @@ pub fn run() {
             generate_ssh_key,
             list_ssh_keys,
             github_login,
+            github_add_ssh_key,
             github_login_cancel,
             open_github_device_page,
             open_diff_tool,

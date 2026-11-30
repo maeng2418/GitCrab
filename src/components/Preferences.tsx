@@ -104,6 +104,9 @@ function ToolSelect({ value, onChange, configured }: { value: string; onChange: 
   );
 }
 
+/** Name the key gets in GitHub's SSH key list. */
+const KEY_TITLE = "GitCrab";
+
 function PublicKey({ privateKey }: { privateKey: string }) {
   const [key, setKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +137,30 @@ function PublicKey({ privateKey }: { privateKey: string }) {
   );
 }
 
+/** Registers a public key with the profile's GitHub account. */
+function RegisterKeyButton({ account, publicPath, onError }: { account: string; publicPath: string; onError: (msg: string) => void }) {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  return (
+    <button
+      className="btn small"
+      disabled={state !== "idle"}
+      title={account ? `GitHub ${account} 계정의 SSH 키로 등록합니다` : "gh 기본 계정의 SSH 키로 등록합니다. 프로필에 GitHub 계정을 지정하면 그 계정에 등록합니다."}
+      onClick={async () => {
+        setState("busy");
+        try {
+          await api.githubAddSshKey(account || null, publicPath, KEY_TITLE);
+          setState("done");
+        } catch (e) {
+          onError(String(e).replace(/^Error: /, ""));
+          setState("idle");
+        }
+      }}
+    >
+      {state === "busy" ? "등록 중…" : state === "done" ? "GitHub에 등록됨" : account ? `GitHub(${account})에 등록` : "GitHub에 등록"}
+    </button>
+  );
+}
+
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -151,7 +178,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 }
 
 /** Key pairs already on this machine: where they live, and a copy button for each public key. */
-function ExistingKeys(p: { selected: string; refresh: string; onUse: (privatePath: string) => void }) {
+function ExistingKeys(p: { selected: string; refresh: string; account: string; onUse: (privatePath: string) => void; onError: (msg: string) => void }) {
   const [keys, setKeys] = useState<SshKey[] | null>(null);
   useEffect(() => {
     api.listSshKeys().then(setKeys).catch(() => setKeys([]));
@@ -178,6 +205,7 @@ function ExistingKeys(p: { selected: string; refresh: string; onUse: (privatePat
               </dl>
               <div className="row-inline">
                 <CopyButton text={k.publicKey} label="공개키 복사" />
+                <RegisterKeyButton account={p.account} publicPath={k.publicPath} onError={p.onError} />
                 {k.privatePath === p.selected ? (
                   <span className="ssh-key-tag on">선택됨</span>
                 ) : (
@@ -198,6 +226,8 @@ function ExistingKeys(p: { selected: string; refresh: string; onUse: (privatePat
 function GenerateKey(p: {
   defaultComment: string;
   agentOn: boolean;
+  /** GitHub login of the active profile; empty when none is set. */
+  account: string;
   onGenerated: (path: string) => void;
   onUse: () => void;
   onError: (msg: string) => void;
@@ -208,6 +238,8 @@ function GenerateKey(p: {
   const [passphrase, setPassphrase] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const [register, setRegister] = useState(true);
+  const [registered, setRegistered] = useState(false);
   useEffect(() => setComment((c) => c || p.defaultComment), [p.defaultComment]);
 
   const generate = async () => {
@@ -217,9 +249,15 @@ function GenerateKey(p: {
       await api.generateSshKey(path, kind, comment.trim(), passphrase);
       setDone(path);
       setPassphrase("");
+      setRegistered(false);
       p.onGenerated(path);
+      // The key exists either way; a failed upload is reported and can be retried from the list above.
+      if (register && p.account) {
+        await api.githubAddSshKey(p.account, `${path}.pub`, KEY_TITLE);
+        setRegistered(true);
+      }
     } catch (e) {
-      p.onError(String(e));
+      p.onError(String(e).replace(/^Error: /, ""));
     } finally {
       setBusy(false);
     }
@@ -232,7 +270,9 @@ function GenerateKey(p: {
         done
           ? p.agentOn
             ? "새 키를 만들고 개인키로 선택했습니다. git이 이 키를 쓰게 하려면 'SSH agent 사용'을 끄세요."
-            : "새 키를 만들고 개인키로 선택했습니다. 위 공개키를 원격 서비스에 등록하세요."
+            : registered
+              ? `새 키를 만들어 개인키로 선택하고 GitHub ${p.account} 계정에 등록했습니다.`
+              : "새 키를 만들고 개인키로 선택했습니다. 위 공개키를 원격 서비스에 등록하세요."
           : "~/.ssh 아래에 새 키 쌍을 만듭니다 (ssh-keygen). 같은 이름의 파일이 있으면 덮어쓰지 않습니다."
       }
     >
@@ -262,6 +302,11 @@ function GenerateKey(p: {
           autoComplete="new-password"
         />
       </div>
+      {p.account && (
+        <Check checked={register} onChange={setRegister}>
+          만든 키를 GitHub {p.account} 계정에 바로 등록
+        </Check>
+      )}
       <div className="row-inline">
         <button className="btn primary" disabled={busy || !/^[\w.-]+$/.test(name.trim())} onClick={() => void generate()}>
           {busy ? "생성 중…" : "키 생성"}
@@ -475,9 +520,10 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           </div>
         </Field>
         {prefs.sshPrivateKey && <PublicKey privateKey={prefs.sshPrivateKey} />}
-        <ExistingKeys selected={prefs.sshPrivateKey} refresh={prefs.sshPrivateKey} onUse={(path) => update({ sshPrivateKey: path })} />
+        <ExistingKeys selected={prefs.sshPrivateKey} refresh={prefs.sshPrivateKey} account={active?.github ?? ""} onError={onError} onUse={(path) => update({ sshPrivateKey: path })} />
         <GenerateKey
           defaultComment={g("user.email")}
+          account={active?.github ?? ""}
           onGenerated={(path) => update({ sshPrivateKey: path })}
           onUse={() => update({ useSshAgent: false })}
           agentOn={prefs.useSshAgent}
