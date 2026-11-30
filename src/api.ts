@@ -31,6 +31,10 @@ export const api = {
   generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) =>
     invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
   readPublicKey: (path: string) => invoke<string>("read_public_key", { path }),
+  /** Resolves with the signed-in login once the browser step is approved. */
+  githubLogin: () => invoke<string>("github_login"),
+  githubLoginCancel: () => invoke<void>("github_login_cancel"),
+  openGithubDevicePage: () => invoke<void>("open_github_device_page"),
   listSshKeys: () => invoke<SshKey[]>("list_ssh_keys"),
   openDiffTool: (
     repo: string,

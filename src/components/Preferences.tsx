@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { addProfile, IDENTITY_EVENT, removeProfile, switchProfile, updateProfile, useProfiles, writeGlobalIdentity, type Profile } from "../profiles";
 import { useDialogs } from "./Dialogs";
+import { GithubLogin } from "./GithubLogin";
 import { open } from "@tauri-apps/plugin-dialog";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { api, type SshKey } from "../api";
@@ -392,10 +393,11 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
                     <span>이메일 (user.email)</span>
                     <CommitInput value={p.email} onCommit={(email) => edit({ email })} />
                   </label>
-                  <label title="Clone 창의 GitHub 저장소 목록을 이 계정으로 불러옵니다. gh CLI에 로그인된 계정이어야 합니다.">
+                  <label title="Clone 창의 GitHub 저장소 목록을 이 계정으로 불러옵니다.">
                     <span>GitHub 계정 (선택)</span>
                     <CommitInput value={p.github ?? ""} placeholder="비우면 gh 기본 계정" mono onCommit={(github) => edit({ github: github.trim() })} />
                   </label>
+                  <GithubLogin account={p.github ?? ""} onLogin={(github) => edit({ github })} />
                 </div>
                 <div className="profile-actions">
                   {isActive ? (

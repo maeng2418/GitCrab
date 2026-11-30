@@ -2527,3 +2527,27 @@ body.resizing-y {
 .ssh-key-tag.on {
   color: var(--accent-2);
 }
+
+/* Preferences > 프로필: GitHub sign-in row under a profile's fields */
+.gh-login {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.gh-login-code {
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--bg-3);
+  color: var(--text);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  user-select: text;
+}
+.gh-login-error {
+  color: var(--st-deleted);
+}

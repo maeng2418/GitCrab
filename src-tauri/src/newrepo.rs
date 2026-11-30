@@ -155,7 +155,7 @@ pub fn github_repos(account: Option<&str>) -> GitResult<GithubRepos> {
         let err = String::from_utf8_lossy(&out.stderr);
         if let (Some(4), Some(a)) = (out.status.code(), account) {
             return Err(GitError(format!(
-                "gh에 {a} 계정이 로그인되어 있지 않습니다. 터미널에서 env -u GITHUB_TOKEN gh auth login -h github.com 을 실행해 이 계정으로 로그인하세요"
+                "gh에 {a} 계정이 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요"
             )));
         }
         let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("gh 실행 실패");

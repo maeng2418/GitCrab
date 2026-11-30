@@ -3,6 +3,7 @@ mod config;
 mod diff;
 mod external;
 mod git;
+mod github;
 mod graph;
 mod newrepo;
 mod rebase;
@@ -123,6 +124,28 @@ async fn generate_ssh_key(path: String, kind: String, comment: String, passphras
 #[tauri::command]
 async fn read_public_key(path: String) -> Result<String, String> {
     blocking(move || ssh::read_public_key(&PathBuf::from(path))).await
+}
+
+/// Signs in a GitHub account through gh; emits `github-login-code` with the code to type.
+#[tauri::command]
+async fn github_login(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Emitter;
+    blocking(move || {
+        github::login(|code| {
+            let _ = app.emit("github-login-code", code);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn github_login_cancel() {
+    github::cancel();
+}
+
+#[tauri::command]
+fn open_github_device_page() -> Result<(), String> {
+    github::open_device_page().map_err(String::from)
 }
 
 #[tauri::command]
@@ -311,6 +334,9 @@ pub fn run() {
             get_rebase_plan,
             generate_ssh_key,
             list_ssh_keys,
+            github_login,
+            github_login_cancel,
+            open_github_device_page,
             open_diff_tool,
             open_merge_tool,
             read_public_key,
