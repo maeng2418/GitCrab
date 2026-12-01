@@ -196,6 +196,8 @@ interface Props {
   onStashMenu: (e: React.MouseEvent, s: Stash) => void;
   /** Highlights the ref's commit in the graph while hovered. */
   onHoverSha: (sha: string | null) => void;
+  /** GitHub block (pull requests, issues, Actions) shown under the ref list. */
+  github?: ReactNode;
 }
 
 export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftPanel(props, filterRef) {
@@ -292,6 +294,7 @@ export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftP
           })}
         </ul>
       </div>
+      {props.github}
     </nav>
   );
 }));

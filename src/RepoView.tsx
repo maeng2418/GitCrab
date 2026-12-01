@@ -20,7 +20,9 @@ import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
 import type { Identity } from "./authors";
-import { effectiveIdentity, IDENTITY_EVENT } from "./profiles";
+import { effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
+import { githubRepo, type Gh } from "./github";
+import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
 const WIP = "WIP";
@@ -75,6 +77,33 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const { prefs, update } = usePrefs();
   const openMenu = useContextMenu();
   const dialogs = useDialogs();
+  // GitHub screens (pull requests, issues, Actions) replace the graph while a route is set.
+  const { active: profile } = useProfiles();
+  const [slug, setSlug] = useState<[string, string] | null>(null);
+  const [ghRoute, setGhRoute] = useState<GhRoute | null>(null);
+  useEffect(() => {
+    let stale = false;
+    githubRepo(repo)
+      .then((s) => !stale && setSlug(s))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [repo]);
+  const githubAccount = profile?.github?.trim() || null;
+  const gh = useMemo<Gh | null>(() => (slug ? { owner: slug[0], name: slug[1], account: githubAccount } : null), [slug, githubAccount]);
+  // Stable element: the left panel is memoised and must not re-render on every graph update.
+  const githubNav = useMemo(() => (gh ? <GithubNav gh={gh} route={ghRoute} onRoute={setGhRoute} /> : undefined), [gh, ghRoute]);
+  useEffect(() => {
+    if (!ghRoute || !active) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      // Escape inside a field or dialog belongs to that field.
+      if (e.key === "Escape" && !el?.closest("input, textarea, select, .dialog, .ctx-menu")) setGhRoute(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ghRoute, active]);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [refs, setRefs] = useState<Refs | null>(null);
@@ -757,6 +786,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             onTagMenu={onTagMenu}
             onStashMenu={onStashMenu}
             onHoverSha={setHoverSha}
+            github={githubNav}
           />
         )}
         {leftOpen && (
@@ -770,6 +800,22 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             onReset={() => update({ layout: { ...prefs.layout, left: DEFAULT_PREFS.layout.left } })}
           />
         )}
+        {ghRoute && gh ? (
+          <GithubPanel
+            gh={gh}
+            route={ghRoute}
+            onRoute={setGhRoute}
+            branch={current}
+            localBranches={refs?.locals.map((b) => b.name) ?? []}
+            onError={(m) => notify("error", m)}
+            onCheckout={(branch) => {
+              setGhRoute(null);
+              // The pull request's branch may not have been fetched yet.
+              void run({ type: "fetch", prune: prefs.autoPrune }).then(() => run({ type: "checkoutRemote", remote: "origin", branch }));
+            }}
+          />
+        ) : (
+          <>
         <div className="center">
           {visibility.solo.length > 0 && !diffTarget && (
             <div className="solo-banner">
@@ -873,6 +919,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             </div>
           )}
         </aside>
+          </>
+        )}
       </main>
       {rebaseBase && (
         <InteractiveRebase

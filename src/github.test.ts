@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { dispatchInputs, duration, parsePatch, runState, threadComments, type GhReviewComment } from "./github";
+
+describe("github helpers", () => {
+  it("numbers the lines of a patch on both sides", () => {
+    const lines = parsePatch("@@ -3,3 +3,4 @@ fn x\n a\n-b\n+B\n+c\n d\n\\ No newline at end of file");
+    expect(lines.map((l) => [l.kind, l.oldLine, l.newLine])).toEqual([
+      ["hunk", null, null],
+      ["ctx", 3, 3],
+      ["del", 4, null],
+      ["add", null, 4],
+      ["add", null, 5],
+      ["ctx", 5, 6],
+    ]);
+    expect(lines[3].text).toBe("B");
+  });
+  it("reads the inputs of a manually runnable workflow", () => {
+    const yaml = `name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build"
+        default: '0.2.0'
+      dry-run:
+        type: boolean
+jobs:
+  build:
+    runs-on: macos-latest`;
+    expect(dispatchInputs(yaml)).toEqual([
+      { name: "version", default: "0.2.0", description: "Version to build" },
+      { name: "dry-run", default: "", description: "" },
+    ]);
+    expect(dispatchInputs("on:\n  workflow_dispatch:\njobs:\n  a: {}")).toEqual([]);
+    expect(dispatchInputs("on: [push, workflow_dispatch]\njobs: {}")).toEqual([]);
+    expect(dispatchInputs("on:\n  push:\njobs: {}")).toBeNull();
+  });
+  it("groups review comments into threads in time order", () => {
+    const c = (id: number, at: string, reply?: number) => ({ id, created_at: at, in_reply_to_id: reply }) as GhReviewComment;
+    const threads = threadComments([c(3, "2026-01-03", 1), c(1, "2026-01-01"), c(2, "2026-01-02")]);
+    expect(threads.map((t) => t.map((x) => x.id))).toEqual([[1, 3], [2]]);
+  });
+  it("summarises run state and duration", () => {
+    expect(runState("in_progress", null)).toBe("running");
+    expect(runState("queued", null)).toBe("waiting");
+    expect(runState("completed", "success")).toBe("success");
+    expect(runState("completed", "timed_out")).toBe("failure");
+    expect(duration("2026-01-01T00:00:00Z", "2026-01-01T00:02:14Z")).toBe("2분 14초");
+    expect(duration("2026-01-01T00:00:00Z", "2026-01-01T00:00:48Z")).toBe("48초");
+    expect(duration(null, null)).toBe("");
+  });
+});

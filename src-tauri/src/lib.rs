@@ -145,6 +145,23 @@ async fn github_ssh_keys(account: Option<String>) -> Result<Vec<String>, String>
     blocking(move || github::registered_keys(account.as_deref())).await
 }
 
+/// One GitHub API call as the profile's account; returns the raw response body.
+#[tauri::command]
+async fn github_api(account: Option<String>, method: String, path: String, body: Option<String>, accept: Option<String>) -> Result<String, String> {
+    blocking(move || github::api(account.as_deref(), &method, &path, body.as_deref(), accept.as_deref())).await
+}
+
+/// `[owner, name]` of the repository's GitHub remote, or null when it is not on github.com.
+#[tauri::command]
+async fn github_repo(repo: String) -> Result<Option<(String, String)>, String> {
+    tauri::async_runtime::spawn_blocking(move || github::repo_slug(&PathBuf::from(repo))).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    github::open_url(&url).map_err(String::from)
+}
+
 #[tauri::command]
 fn github_login_cancel() {
     github::cancel();
@@ -343,6 +360,9 @@ pub fn run() {
             list_ssh_keys,
             github_login,
             github_add_ssh_key,
+            github_api,
+            open_url,
+            github_repo,
             github_ssh_keys,
             github_login_cancel,
             open_github_device_page,

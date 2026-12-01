@@ -117,6 +117,126 @@ pub fn add_ssh_key(account: Option<&str>, public_key: &std::path::Path, title: &
     Err(GitError(explain_add_key_failure(&text)))
 }
 
+// ---------- REST / GraphQL passthrough for pull requests, issues and Actions ----------
+
+/// Absolute path of `gh`, found once through a login shell (Finder-launched apps get a bare PATH).
+fn gh_path() -> GitResult<String> {
+    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let out = Command::new(shell).args(["-lc", "command -v gh"]).stdin(Stdio::null()).output().ok()?;
+        let path = String::from_utf8_lossy(&out.stdout).lines().last()?.trim().to_string();
+        std::path::Path::new(&path).is_file().then_some(path)
+    })
+    .clone()
+    .ok_or_else(|| GitError("gh CLI가 설치되어 있지 않습니다".into()))
+}
+
+/// Tokens by account ("" = gh's active account), kept in memory only.
+static TOKENS: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
+
+fn token(account: Option<&str>) -> GitResult<String> {
+    let key = account.unwrap_or("").to_string();
+    if let Some(t) = TOKENS.lock().unwrap().as_ref().and_then(|m| m.get(&key)) {
+        return Ok(t.clone());
+    }
+    let mut cmd = Command::new(gh_path()?);
+    cmd.args(["auth", "token", "-h", "github.com"]);
+    if let Some(a) = account {
+        // A named account must use its own stored login, not the shell's GITHUB_TOKEN.
+        cmd.args(["-u", a]).env_remove("GITHUB_TOKEN").env_remove("GH_TOKEN");
+    }
+    let out = cmd.stdin(Stdio::null()).output().map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    let t = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if t.is_empty() {
+        return Err(GitError(match account {
+            Some(a) => format!("gh에 {a} 계정이 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요"),
+            None => "GitHub에 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요".into(),
+        }));
+    }
+    TOKENS.lock().unwrap().get_or_insert_with(Default::default).insert(key, t.clone());
+    Ok(t)
+}
+
+/// What a caller may send: a fixed set of methods and a relative API path without shell or
+/// flag characters. The path goes to `gh api` as one argument, never through a shell.
+fn valid_request(method: &str, path: &str) -> bool {
+    matches!(method, "GET" | "POST" | "PATCH" | "PUT" | "DELETE")
+        && !path.is_empty()
+        && !path.starts_with(['-', '/'])
+        && !path.contains("..")
+        && (path == "graphql" || path.starts_with("repos/") || path == "user")
+        && path.chars().all(|c| c.is_ascii_alphanumeric() || "/_.-?&=%:+,@".contains(c))
+}
+
+/// GitHub's own message from an error body, falling back to gh's stderr.
+fn api_error(stdout: &str, stderr: &str) -> String {
+    let detail = serde_json::from_str::<serde_json::Value>(stdout).ok().and_then(|v| {
+        let message = v.get("message")?.as_str()?.to_string();
+        let first = v.get("errors").and_then(|e| e.get(0)).and_then(|e| e.get("message").or(Some(e))).and_then(|m| m.as_str());
+        Some(match first {
+            Some(extra) => format!("{message}: {extra}"),
+            None => message,
+        })
+    });
+    detail.unwrap_or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("GitHub 요청에 실패했습니다").trim().to_string())
+}
+
+/// Calls the GitHub API as `account` and returns the response body. `accept` picks a media type
+/// (for example a diff); `body` is sent as the JSON payload.
+pub fn api(account: Option<&str>, method: &str, path: &str, body: Option<&str>, accept: Option<&str>) -> GitResult<String> {
+    let account = valid_account(account)?;
+    if !valid_request(method, path) {
+        return Err(GitError(format!("허용되지 않는 GitHub 요청입니다: {method} {path}")));
+    }
+    if accept.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || "/.+-".contains(c))) {
+        return Err(GitError("허용되지 않는 Accept 값입니다".into()));
+    }
+    let mut cmd = Command::new(gh_path()?);
+    cmd.args(["api", "-X", method, path]).env("GH_TOKEN", token(account)?).env("GH_PROMPT_DISABLED", "1").env("NO_COLOR", "1");
+    if let Some(a) = accept {
+        cmd.args(["-H", &format!("Accept: {a}")]);
+    }
+    cmd.stdin(if body.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if body.is_some() {
+        cmd.args(["--input", "-"]);
+    }
+    let mut child = cmd.spawn().map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    if let (Some(b), Some(mut stdin)) = (body, child.stdin.take()) {
+        use std::io::Write;
+        let _ = stdin.write_all(b.as_bytes());
+    }
+    let out = child.wait_with_output().map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() {
+        return Ok(stdout);
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if stderr.contains("HTTP 401") {
+        // The cached token was revoked or replaced: read it again next time.
+        if let Some(m) = TOKENS.lock().unwrap().as_mut() {
+            m.remove(account.unwrap_or(""));
+        }
+    }
+    Err(GitError(api_error(&stdout, &stderr)))
+}
+
+/// `owner/name` of a github.com remote URL (ssh or https).
+pub fn parse_slug(url: &str) -> Option<(String, String)> {
+    let rest = url.trim().strip_prefix("git@github.com:").or_else(|| url.trim().strip_prefix("ssh://git@github.com/")).or_else(|| url.trim().strip_prefix("https://github.com/"))?;
+    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
+    let (owner, name) = rest.split_once('/')?;
+    (!owner.is_empty() && !name.is_empty() && !name.contains('/')).then(|| (owner.to_string(), name.to_string()))
+}
+
+/// The GitHub repository behind `origin` (or the first remote), if it is hosted on github.com.
+pub fn repo_slug(repo: &std::path::Path) -> Option<(String, String)> {
+    let remotes = crate::git::run(repo, &["remote"]).ok()?;
+    let names: Vec<&str> = remotes.lines().collect();
+    let pick = if names.contains(&"origin") { "origin" } else { names.first()? };
+    parse_slug(&crate::git::run(repo, &["remote", "get-url", pick]).ok()?)
+}
+
 /// The one-time code from gh's "First copy your one-time code: XXXX-XXXX" line.
 fn one_time_code(line: &str) -> Option<&str> {
     let code = line.split_once("one-time code:")?.1.trim();
@@ -177,6 +297,16 @@ pub fn cancel() {
     }
 }
 
+/// Opens a github.com page in the default browser. Anything else is refused: the URL comes from
+/// API responses and is handed to the system opener.
+pub fn open_url(url: &str) -> GitResult<()> {
+    if !url.starts_with("https://github.com/") || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(GitError("github.com 주소만 열 수 있습니다".into()));
+    }
+    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    Command::new(opener).arg(url).spawn().map(|_| ()).map_err(|e| GitError(format!("브라우저를 열 수 없습니다: {e}")))
+}
+
 /// Opens the code entry page in the default browser.
 pub fn open_device_page() -> GitResult<()> {
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
@@ -186,6 +316,40 @@ pub fn open_device_page() -> GitResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_plain_repository_api_requests_pass() {
+        assert!(valid_request("GET", "repos/o/r/pulls?state=open&per_page=50"));
+        assert!(valid_request("POST", "graphql"));
+        assert!(!valid_request("GET", "-X"));
+        assert!(!valid_request("GET", "repos/o/r/../../user/keys"));
+        assert!(!valid_request("GET", "orgs/o/members"));
+        assert!(!valid_request("GET", "repos/o/r/pulls; rm -rf ~"));
+        assert!(!valid_request("TRACE", "repos/o/r"));
+    }
+
+    #[test]
+    fn reads_owner_and_name_from_github_remotes() {
+        let slug = |u| parse_slug(u).map(|(o, n)| format!("{o}/{n}"));
+        assert_eq!(slug("git@github.com:maeng/GitCrab.git").as_deref(), Some("maeng/GitCrab"));
+        assert_eq!(slug("https://github.com/maeng/GitCrab").as_deref(), Some("maeng/GitCrab"));
+        assert_eq!(slug("ssh://git@github.com/maeng/GitCrab.git").as_deref(), Some("maeng/GitCrab"));
+        assert_eq!(slug("git@gitlab.com:maeng/x.git"), None);
+        assert_eq!(slug("https://github.com/maeng"), None);
+    }
+
+    #[test]
+    fn prefers_githubs_error_message() {
+        assert_eq!(api_error(r#"{"message":"Validation Failed","errors":[{"message":"No commits between main and x"}]}"#, "gh: Validation Failed (HTTP 422)"), "Validation Failed: No commits between main and x");
+        assert_eq!(api_error("", "gh: Not Found (HTTP 404)\n"), "gh: Not Found (HTTP 404)");
+    }
+
+    #[test]
+    fn opens_only_github_pages() {
+        assert!(open_url("https://evil.example/github.com/").is_err());
+        assert!(open_url("file:///etc/passwd").is_err());
+        assert!(open_url("https://github.com/o/r --args x").is_err());
+    }
 
     #[test]
     fn reads_the_one_time_code_line() {

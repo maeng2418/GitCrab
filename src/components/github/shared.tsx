@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { authorColor, initials } from "../../authors";
+import { relativeTime } from "../../format";
+import type { GhLabel } from "../../github";
+import { useEvent } from "../../useEvent";
+
+export const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error: /, "");
+
+/** Loads `fn` on mount and whenever `deps` change; `reload` runs it again and keeps the old data meanwhile. */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
+  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: true });
+  const [tick, setTick] = useState(0);
+  const run = useEvent(fn);
+  useEffect(() => {
+    let stale = false;
+    setState((s) => ({ ...s, loading: true }));
+    run()
+      .then((data) => !stale && setState({ data, error: null, loading: false }))
+      .catch((e) => !stale && setState((s) => ({ data: s.data, error: errorText(e), loading: false })));
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, tick]);
+  return { ...state, reload: useCallback(() => setTick((t) => t + 1), []) };
+}
+
+export const ago = (iso: string) => relativeTime(Math.floor(Date.parse(iso) / 1000));
+
+export function Avatar({ login, size = 22 }: { login: string; size?: number }) {
+  return (
+    <span className="gh-avatar" style={{ width: size, height: size, background: authorColor(login, login), fontSize: Math.round(size * 0.45) }} aria-hidden>
+      {initials(login)}
+    </span>
+  );
+}
+
+export function LabelChip({ label }: { label: GhLabel }) {
+  return (
+    <span className="gh-label" style={{ background: `#${label.color}33`, borderColor: `#${label.color}99` }}>
+      {label.name}
+    </span>
+  );
+}
+
+export function StatePill({ kind, children }: { kind: "open" | "closed" | "merged" | "draft" | "running" | "failure" | "success" | "neutral"; children: ReactNode }) {
+  return <span className={`gh-pill ${kind}`}>{children}</span>;
+}
+
+/** Comment text: line breaks kept, task-list lines shown as checkboxes. No HTML or Markdown is interpreted. */
+export function Body({ text }: { text: string | null }) {
+  // Template hints in HTML comments are invisible on GitHub; hide them here too.
+  const shown = (text ?? "").replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  if (!shown) return <div className="gh-body dim">내용 없음</div>;
+  return (
+    <div className="gh-body">
+      {shown.split("\n").map((line, i) => {
+        const task = /^\s*[-*] \[( |x|X)\] (.*)$/.exec(line);
+        if (!task) return <div key={i}>{line || " "}</div>;
+        return (
+          <div key={i} className="gh-task">
+            <span className={`gh-check${task[1] === " " ? "" : " on"}`} aria-hidden>
+              {task[1] === " " ? "" : "✓"}
+            </span>
+            <span>{task[2]}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Text box with a submit button; clears itself after a successful submit. */
+export function Composer(p: { placeholder: string; submitLabel: string; onSubmit: (body: string) => Promise<unknown>; rows?: number; extra?: ReactNode; autoFocus?: boolean; onCancel?: () => void; initial?: string; /** Lets an empty text through (a description is optional). */ allowEmpty?: boolean }) {
+  const [body, setBody] = useState(p.initial ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    if ((!body.trim() && !p.allowEmpty) || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await p.onSubmit(body.trim());
+      setBody("");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="gh-composer">
+      <textarea
+        className="input"
+        rows={p.rows ?? 3}
+        value={body}
+        placeholder={p.placeholder}
+        aria-label={p.placeholder}
+        autoFocus={p.autoFocus}
+        onChange={(e) => setBody(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void submit();
+          if (e.key === "Escape" && p.onCancel) p.onCancel();
+        }}
+      />
+      {error && (
+        <div className="gh-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="gh-composer-actions">
+        <span className="dim small">⌘Enter로 보내기</span>
+        <span className="spacer" />
+        {p.extra}
+        {p.onCancel && (
+          <button className="btn" onClick={p.onCancel}>
+            취소
+          </button>
+        )}
+        <button className="btn primary" disabled={busy || (!body.trim() && !p.allowEmpty)} onClick={() => void submit()}>
+          {busy ? "보내는 중…" : p.submitLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One comment with edit and delete for its author. */
+export function CommentCard(p: { login: string; time: string; body: string | null; note?: ReactNode; canEdit: boolean; onEdit?: (body: string) => Promise<unknown>; onDelete?: () => Promise<unknown>; bare?: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const guard = (work: Promise<unknown>) => void work.catch((e) => setError(errorText(e)));
+  return (
+    <div className={`gh-comment${p.bare ? " bare" : ""}`}>
+      <div className="gh-comment-head">
+        <Avatar login={p.login} />
+        <strong>{p.login}</strong>
+        <span className="dim">{ago(p.time)}</span>
+        {p.note}
+        <span className="spacer" />
+        {p.canEdit && !editing && p.onEdit && (
+          <button className="gh-link" onClick={() => setEditing(true)}>
+            편집
+          </button>
+        )}
+        {p.canEdit && p.onDelete &&
+          (confirming ? (
+            <>
+              <button className="gh-link danger" onClick={() => guard(p.onDelete!())}>
+                삭제 확인
+              </button>
+              <button className="gh-link" onClick={() => setConfirming(false)}>
+                취소
+              </button>
+            </>
+          ) : (
+            <button className="gh-link danger" onClick={() => setConfirming(true)}>
+              삭제
+            </button>
+          ))}
+      </div>
+      {editing && p.onEdit ? (
+        <Composer placeholder="댓글 수정" submitLabel="저장" initial={p.body ?? ""} autoFocus onCancel={() => setEditing(false)} onSubmit={(body) => p.onEdit!(body).then(() => setEditing(false))} />
+      ) : (
+        <Body text={p.body} />
+      )}
+      {error && (
+        <div className="gh-error" role="alert">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SideSection({ title, action, onAction, children }: { title: string; action?: string; onAction?: (e: React.MouseEvent<HTMLButtonElement>) => void; children: ReactNode }) {
+  return (
+    <section className="gh-side-section">
+      <div className="gh-side-title">
+        <span>{title}</span>
+        {action && (
+          <button className="gh-link" onClick={onAction}>
+            {action}
+          </button>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Loading({ error, what }: { error: string | null; what: string }) {
+  return error ? (
+    <div className="gh-empty gh-error" role="alert">
+      {what} 불러오지 못했습니다: {error}
+    </div>
+  ) : (
+    <div className="gh-empty dim">{what} 불러오는 중…</div>
+  );
+}

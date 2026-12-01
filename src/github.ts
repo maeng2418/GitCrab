@@ -1,0 +1,328 @@
+import { invoke } from "@tauri-apps/api/core";
+
+/** A GitHub repository plus the profile account its requests are made as (null = gh's active account). */
+export interface Gh {
+  owner: string;
+  name: string;
+  account: string | null;
+}
+
+export interface GhUser {
+  login: string;
+}
+export interface GhLabel {
+  name: string;
+  color: string;
+}
+/** Issue and pull request share this shape in the issues API. */
+export interface GhIssue {
+  number: number;
+  title: string;
+  body: string | null;
+  state: "open" | "closed";
+  user: GhUser;
+  labels: GhLabel[];
+  assignees: GhUser[];
+  milestone: { number: number; title: string } | null;
+  comments: number;
+  created_at: string;
+  updated_at: string;
+  html_url: string;
+  locked?: boolean;
+  /** Present when the issue is a pull request. */
+  pull_request?: unknown;
+  draft?: boolean;
+}
+export interface GhPull extends GhIssue {
+  merged: boolean;
+  mergeable: boolean | null;
+  mergeable_state: string;
+  head: { ref: string; sha: string };
+  base: { ref: string };
+  commits: number;
+  additions: number;
+  deletions: number;
+  changed_files: number;
+  requested_reviewers: GhUser[];
+}
+export interface GhComment {
+  id: number;
+  body: string;
+  user: GhUser;
+  created_at: string;
+}
+/** A comment attached to a line of the diff. */
+export interface GhReviewComment extends GhComment {
+  path: string;
+  line: number | null;
+  diff_hunk: string;
+  in_reply_to_id?: number;
+}
+export interface GhReview {
+  id: number;
+  user: GhUser;
+  state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING";
+  body: string;
+  submitted_at: string;
+}
+export interface GhFile {
+  filename: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  patch?: string;
+}
+export interface GhCommit {
+  sha: string;
+  commit: { message: string; author: { name: string; date: string } };
+}
+export interface GhCheck {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+}
+export interface GhRun {
+  id: number;
+  name: string;
+  display_title: string;
+  run_number: number;
+  event: string;
+  status: string;
+  conclusion: string | null;
+  head_branch: string | null;
+  head_sha: string;
+  created_at: string;
+  run_started_at: string;
+  updated_at: string;
+  actor: GhUser;
+  html_url: string;
+}
+export interface GhJob {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  steps?: { name: string; status: string; conclusion: string | null; number: number; started_at: string | null; completed_at: string | null }[];
+}
+export interface GhWorkflow {
+  id: number;
+  name: string;
+  path: string;
+  state: string;
+}
+export interface GhThread {
+  id: string;
+  isResolved: boolean;
+  /** Database id of the thread's first comment. */
+  rootId: number;
+}
+
+export type MergeMethod = "merge" | "squash" | "rebase";
+export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
+
+async function call<T>(gh: Gh, method: string, path: string, body?: unknown, accept?: string): Promise<T> {
+  const text = await invoke<string>("github_api", {
+    account: gh.account,
+    method,
+    path,
+    body: body === undefined ? null : JSON.stringify(body),
+    accept: accept ?? null,
+  });
+  if (accept && !accept.includes("json")) return text as T;
+  return (text.trim() ? JSON.parse(text) : null) as T;
+}
+
+/** Every GitHub request the app makes, bound to one repository. */
+export function github(gh: Gh) {
+  const r = `repos/${gh.owner}/${gh.name}`;
+  const get = <T,>(path: string) => call<T>(gh, "GET", path);
+  return {
+    viewer: () => get<GhUser>("user"),
+    repo: () => get<{ default_branch: string; allow_squash_merge: boolean; allow_merge_commit: boolean; allow_rebase_merge: boolean }>(r),
+
+    /** Counts and the latest open pull requests for the left panel, in two small requests. */
+    summary: async () => {
+      const query = `query($o:String!,$r:String!){repository(owner:$o,name:$r){issues(states:OPEN){totalCount} pullRequests(states:OPEN,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title isDraft author{login}}}}}`;
+      const [res, running] = await Promise.all([
+        call<{ data: { repository: { issues: { totalCount: number }; pullRequests: { totalCount: number; nodes: { number: number; title: string; isDraft: boolean; author: { login: string } | null }[] } } } }>(gh, "POST", "graphql", {
+          query,
+          variables: { o: gh.owner, r: gh.name },
+        }),
+        get<{ total_count: number }>(`${r}/actions/runs?status=in_progress&per_page=1`).catch(() => ({ total_count: 0 })),
+      ]);
+      const repo = res.data.repository;
+      return { pulls: repo.pullRequests.nodes, pullCount: repo.pullRequests.totalCount, issues: repo.issues.totalCount, running: running.total_count };
+    },
+
+    // Pull requests
+    pulls: (state: "open" | "closed") => get<GhPull[]>(`${r}/pulls?state=${state}&per_page=50&sort=updated&direction=desc`),
+    pull: (n: number) => get<GhPull>(`${r}/pulls/${n}`),
+    createPull: (p: { title: string; body: string; head: string; base: string; draft: boolean }) => call<GhPull>(gh, "POST", `${r}/pulls`, p),
+    updatePull: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; base?: string }) => call<GhPull>(gh, "PATCH", `${r}/pulls/${n}`, patch),
+    mergePull: (n: number, method: MergeMethod) => call<{ merged: boolean; message: string }>(gh, "PUT", `${r}/pulls/${n}/merge`, { merge_method: method }),
+    pullFiles: (n: number) => get<GhFile[]>(`${r}/pulls/${n}/files?per_page=100`),
+    pullCommits: (n: number) => get<GhCommit[]>(`${r}/pulls/${n}/commits?per_page=100`),
+    reviews: (n: number) => get<GhReview[]>(`${r}/pulls/${n}/reviews?per_page=100`),
+    submitReview: (n: number, event: ReviewEvent, body: string) => call<GhReview>(gh, "POST", `${r}/pulls/${n}/reviews`, { event, body }),
+    reviewComments: (n: number) => get<GhReviewComment[]>(`${r}/pulls/${n}/comments?per_page=100`),
+    addReviewComment: (n: number, c: { body: string; commit_id: string; path: string; line: number; side: "LEFT" | "RIGHT" }) => call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments`, c),
+    replyReviewComment: (n: number, to: number, body: string) => call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments/${to}/replies`, { body }),
+    editReviewComment: (id: number, body: string) => call<GhReviewComment>(gh, "PATCH", `${r}/pulls/comments/${id}`, { body }),
+    deleteReviewComment: (id: number) => call<null>(gh, "DELETE", `${r}/pulls/comments/${id}`),
+    requestReviewers: (n: number, reviewers: string[]) => call<GhPull>(gh, "POST", `${r}/pulls/${n}/requested_reviewers`, { reviewers }),
+    removeReviewers: (n: number, reviewers: string[]) => call<GhPull>(gh, "DELETE", `${r}/pulls/${n}/requested_reviewers`, { reviewers }),
+    checks: (sha: string) => get<{ check_runs: GhCheck[] }>(`${r}/commits/${sha}/check-runs?per_page=100`),
+    /** Review threads with their resolved state (only GraphQL exposes it). */
+    threads: async (n: number): Promise<GhThread[]> => {
+      const query = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`;
+      const res = await call<{ data: { repository: { pullRequest: { reviewThreads: { nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[] } } } } }>(
+        gh,
+        "POST",
+        "graphql",
+        { query, variables: { o: gh.owner, r: gh.name, n } },
+      );
+      return res.data.repository.pullRequest.reviewThreads.nodes.map((t) => ({ id: t.id, isResolved: t.isResolved, rootId: t.comments.nodes[0]?.databaseId ?? 0 }));
+    },
+    setThreadResolved: (id: string, resolved: boolean) =>
+      call<unknown>(gh, "POST", "graphql", {
+        query: `mutation($id:ID!){${resolved ? "resolveReviewThread" : "unresolveReviewThread"}(input:{threadId:$id}){thread{id}}}`,
+        variables: { id },
+      }),
+
+    // Issues (comments, labels and assignees work on pull requests too)
+    issues: (state: "open" | "closed") => get<GhIssue[]>(`${r}/issues?state=${state}&per_page=50&sort=updated&direction=desc`),
+    issue: (n: number) => get<GhIssue>(`${r}/issues/${n}`),
+    createIssue: (p: { title: string; body: string }) => call<GhIssue>(gh, "POST", `${r}/issues`, p),
+    updateIssue: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; state_reason?: "completed" | "not_planned"; milestone?: number | null }) =>
+      call<GhIssue>(gh, "PATCH", `${r}/issues/${n}`, patch),
+    comments: (n: number) => get<GhComment[]>(`${r}/issues/${n}/comments?per_page=100`),
+    addComment: (n: number, body: string) => call<GhComment>(gh, "POST", `${r}/issues/${n}/comments`, { body }),
+    editComment: (id: number, body: string) => call<GhComment>(gh, "PATCH", `${r}/issues/comments/${id}`, { body }),
+    deleteComment: (id: number) => call<null>(gh, "DELETE", `${r}/issues/comments/${id}`),
+    setLabels: (n: number, labels: string[]) => call<GhLabel[]>(gh, "PUT", `${r}/issues/${n}/labels`, { labels }),
+    setAssignees: (n: number, assignees: string[]) => call<GhIssue>(gh, "PATCH", `${r}/issues/${n}`, { assignees }),
+    lock: (n: number, locked: boolean) => call<null>(gh, locked ? "PUT" : "DELETE", `${r}/issues/${n}/lock`),
+    repoLabels: () => get<GhLabel[]>(`${r}/labels?per_page=100`),
+    assignable: () => get<GhUser[]>(`${r}/assignees?per_page=100`),
+    milestones: () => get<{ number: number; title: string }[]>(`${r}/milestones?state=open&per_page=100`),
+
+    // Actions
+    runs: () => get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=30`),
+    run: (id: number) => get<GhRun>(`${r}/actions/runs/${id}`),
+    jobs: (id: number) => get<{ jobs: GhJob[] }>(`${r}/actions/runs/${id}/jobs?per_page=100`),
+    jobLog: (id: number) => call<string>(gh, "GET", `${r}/actions/jobs/${id}/logs`, undefined, "text/plain"),
+    workflows: () => get<{ workflows: GhWorkflow[] }>(`${r}/actions/workflows?per_page=100`),
+    dispatch: (workflowId: number, ref: string, inputs: Record<string, string>) => call<null>(gh, "POST", `${r}/actions/workflows/${workflowId}/dispatches`, { ref, inputs }),
+    cancelRun: (id: number) => call<null>(gh, "POST", `${r}/actions/runs/${id}/cancel`),
+    rerun: (id: number, failedOnly: boolean) => call<null>(gh, "POST", `${r}/actions/runs/${id}/${failedOnly ? "rerun-failed-jobs" : "rerun"}`),
+    /** Raw text of a file on a ref, used to read a workflow's declared inputs. */
+    fileText: (path: string, ref: string) => call<string>(gh, "GET", `${r}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, undefined, "application/vnd.github.raw"),
+  };
+}
+
+export type GithubApi = ReturnType<typeof github>;
+
+/** `[owner, name]` of the repository's github.com remote, or null. */
+export const githubRepo = (repo: string) => invoke<[string, string] | null>("github_repo", { repo });
+
+export interface PatchLine {
+  kind: "hunk" | "add" | "del" | "ctx";
+  text: string;
+  /** Line numbers in the old and new file; null where the line does not exist on that side. */
+  oldLine: number | null;
+  newLine: number | null;
+}
+
+/** Splits a unified diff patch (as the pull request files API returns it) into numbered lines. */
+export function parsePatch(patch: string): PatchLine[] {
+  const out: PatchLine[] = [];
+  let oldLine = 0;
+  let newLine = 0;
+  for (const raw of patch.split("\n")) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (hunk) {
+      oldLine = Number(hunk[1]);
+      newLine = Number(hunk[2]);
+      out.push({ kind: "hunk", text: raw, oldLine: null, newLine: null });
+    } else if (raw.startsWith("+")) {
+      out.push({ kind: "add", text: raw.slice(1), oldLine: null, newLine: newLine++ });
+    } else if (raw.startsWith("-")) {
+      out.push({ kind: "del", text: raw.slice(1), oldLine: oldLine++, newLine: null });
+    } else if (raw.startsWith("\\")) {
+      // "\ No newline at end of file" belongs to the previous line.
+    } else {
+      out.push({ kind: "ctx", text: raw.slice(1), oldLine: oldLine++, newLine: newLine++ });
+    }
+  }
+  return out;
+}
+
+/** Inputs a workflow declares under `on.workflow_dispatch.inputs`, or null when it cannot be run by hand. */
+export function dispatchInputs(yaml: string): { name: string; default: string; description: string }[] | null {
+  const lines = yaml.split("\n");
+  const at = lines.findIndex((l) => /^\s*workflow_dispatch\s*:/.test(l) || /^on\s*:\s*\[?.*\bworkflow_dispatch\b/.test(l) || /^\s*-\s*workflow_dispatch\s*$/.test(l));
+  if (at < 0) return null;
+  const indent = (l: string) => l.length - l.trimStart().length;
+  const base = indent(lines[at]);
+  const inputs: { name: string; default: string; description: string }[] = [];
+  let inputsIndent = -1;
+  let nameIndent = -1;
+  for (let i = at + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim() || l.trim().startsWith("#")) continue;
+    const ind = indent(l);
+    if (ind <= base) break;
+    const m = /^\s*([\w-]+)\s*:\s*(.*)$/.exec(l);
+    if (!m) continue;
+    const value = m[2].trim().replace(/^['"]|['"]$/g, "");
+    if (inputsIndent < 0) {
+      if (m[1] === "inputs") inputsIndent = ind;
+    } else if (ind <= inputsIndent) {
+      break;
+    } else if (nameIndent < 0 || ind === nameIndent) {
+      nameIndent = ind;
+      inputs.push({ name: m[1], default: "", description: "" });
+    } else if (inputs.length && (m[1] === "default" || m[1] === "description")) {
+      inputs[inputs.length - 1][m[1]] = value;
+    }
+  }
+  return inputs;
+}
+
+/** Review comments grouped into threads: each root comment followed by its replies, oldest first. */
+export function threadComments(comments: GhReviewComment[]): GhReviewComment[][] {
+  const byRoot = new Map<number, GhReviewComment[]>();
+  for (const c of [...comments].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const root = c.in_reply_to_id ?? c.id;
+    byRoot.set(root, [...(byRoot.get(root) ?? []), c]);
+  }
+  return [...byRoot.values()];
+}
+
+/** One word for a run, job or check: its conclusion once finished, otherwise where it is. */
+export function runState(status: string, conclusion: string | null): "success" | "failure" | "running" | "waiting" | "cancelled" | "skipped" {
+  if (status !== "completed") return status === "in_progress" ? "running" : "waiting";
+  if (conclusion === "success") return "success";
+  if (conclusion === "cancelled") return "cancelled";
+  if (conclusion === "skipped" || conclusion === "neutral") return "skipped";
+  return "failure";
+}
+
+export const RUN_LABEL: Record<ReturnType<typeof runState>, string> = {
+  success: "성공",
+  failure: "실패",
+  running: "실행 중",
+  waiting: "대기",
+  cancelled: "취소됨",
+  skipped: "건너뜀",
+};
+
+/** "2분 14초" between two ISO times (end defaults to now). */
+export function duration(start: string | null, end: string | null, now = Date.now()): string {
+  if (!start) return "";
+  const s = Math.max(0, Math.round(((end ? Date.parse(end) : now) - Date.parse(start)) / 1000));
+  return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`;
+}

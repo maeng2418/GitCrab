@@ -1,0 +1,511 @@
+import { useMemo, useState } from "react";
+import { parsePatch, runState, RUN_LABEL, threadComments, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
+import { useContextMenu, type MenuItem } from "../ContextMenu";
+import { useDialogs } from "../Dialogs";
+import { ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad } from "./shared";
+
+export interface DetailProps {
+  api: GithubApi;
+  /** Login of the signed-in account; decides which comments can be edited. */
+  me: string;
+  number: number;
+  /** The list should be read again (state, title or counts changed). */
+  onChanged: () => void;
+  onOpenUrl: (url: string) => void;
+  onError: (message: string) => void;
+}
+
+const MERGE_LABEL: Record<MergeMethod, string> = { squash: "Squash and merge", merge: "Merge commit 만들기", rebase: "Rebase and merge" };
+const REVIEW_LABEL: Record<string, string> = { APPROVED: "승인", CHANGES_REQUESTED: "변경 요청", COMMENTED: "코멘트", DISMISSED: "철회됨", PENDING: "작성 중" };
+
+/** Opens a checklist menu at the clicked button. */
+export function usePicker() {
+  const openMenu = useContextMenu();
+  return (anchor: HTMLElement, options: string[], selected: string[], onToggle: (name: string, on: boolean) => void, empty: string) => {
+    const r = anchor.getBoundingClientRect();
+    const items: MenuItem[] = options.length
+      ? options.map((name) => ({ label: name, checked: selected.includes(name), onClick: () => onToggle(name, !selected.includes(name)) }))
+      : [{ label: empty, disabled: true }];
+    openMenu({ clientX: r.left, clientY: r.bottom + 2 }, items);
+  };
+}
+
+function Thread(p: { root: GhReviewComment; comments: GhReviewComment[]; me: string; resolved: boolean | null; onReply: (body: string) => Promise<unknown>; onEdit: (id: number, body: string) => Promise<unknown>; onDelete: (id: number) => Promise<unknown>; onResolve?: () => void }) {
+  const hunk = p.root.diff_hunk.split("\n").slice(-4);
+  return (
+    <div className={`gh-thread${p.resolved ? " resolved" : ""}`}>
+      <div className="gh-thread-path mono">
+        {p.root.path}
+        {p.root.line ? ` · ${p.root.line}행` : ""}
+        {p.resolved && <span className="gh-thread-flag">해결됨</span>}
+      </div>
+      <div className="gh-hunk mono" aria-label="코멘트가 달린 코드">
+        {hunk.map((l, i) => (
+          <div key={i} className={l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : l.startsWith("@@") ? "hunk" : ""}>
+            {l || " "}
+          </div>
+        ))}
+      </div>
+      {p.comments.map((c) => (
+        <CommentCard key={c.id} bare login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === p.me} onEdit={(body) => p.onEdit(c.id, body)} onDelete={() => p.onDelete(c.id)} />
+      ))}
+      <div className="gh-thread-reply">
+        <Composer placeholder="답글 작성…" submitLabel="답글" rows={1} onSubmit={p.onReply} extra={p.onResolve && <button className="btn" onClick={p.onResolve}>{p.resolved ? "해결 취소" : "대화 해결"}</button>} />
+      </div>
+    </div>
+  );
+}
+
+function FileDiff(p: { file: GhFile; onComment: (line: number, side: "LEFT" | "RIGHT", body: string) => Promise<unknown> }) {
+  const lines = useMemo(() => (p.file.patch ? parsePatch(p.file.patch) : []), [p.file.patch]);
+  const [at, setAt] = useState<number | null>(null);
+  return (
+    <div className="gh-file">
+      <div className="gh-file-head">
+        <span className="mono">{p.file.filename}</span>
+        <span className="gh-add">+{p.file.additions}</span>
+        <span className="gh-del">−{p.file.deletions}</span>
+      </div>
+      {!p.file.patch && <div className="gh-empty dim">diff를 표시할 수 없는 파일입니다 (바이너리이거나 너무 큼).</div>}
+      <div className="gh-patch mono">
+        {lines.map((l, i) => (
+          <div key={i}>
+            <div className={`gh-patch-line ${l.kind}`}>
+              {l.kind === "hunk" ? (
+                <span className="gh-patch-gutter" />
+              ) : (
+                <button className="gh-patch-gutter" title="이 줄에 코멘트" aria-label={`${l.newLine ?? l.oldLine}행에 코멘트`} onClick={() => setAt(at === i ? null : i)}>
+                  <span>{l.oldLine ?? ""}</span>
+                  <span>{l.newLine ?? ""}</span>
+                </button>
+              )}
+              <span className="gh-patch-text">
+                {l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}
+                {l.text}
+              </span>
+            </div>
+            {at === i && (
+              <div className="gh-patch-compose">
+                <Composer
+                  placeholder="이 줄에 대한 리뷰 코멘트"
+                  submitLabel="코멘트 달기"
+                  rows={2}
+                  autoFocus
+                  onCancel={() => setAt(null)}
+                  onSubmit={(body) => p.onComment((l.kind === "del" ? l.oldLine : l.newLine)!, l.kind === "del" ? "LEFT" : "RIGHT", body).then(() => setAt(null))}
+                />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onCheckout }: DetailProps & { onCheckout: (branch: string) => void }) {
+  const [tab, setTab] = useState<"talk" | "commits" | "files" | "checks">("talk");
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const dialogs = useDialogs();
+  const openMenu = useContextMenu();
+  const pick = usePicker();
+
+  const pull = useLoad(() => api.pull(number));
+  const talk = useLoad(async () => {
+    const [comments, reviews, reviewComments, threads] = await Promise.all([api.comments(number), api.reviews(number), api.reviewComments(number), api.threads(number).catch(() => [])]);
+    return { comments, reviews, reviewComments, threads };
+  });
+  const sha = pull.data?.head.sha;
+  const checks = useLoad(() => (sha ? api.checks(sha).then((c) => c.check_runs) : Promise.resolve([])), [sha]);
+  const files = useLoad(() => (tab === "files" ? api.pullFiles(number) : Promise.resolve(null)), [tab === "files"]);
+  const commits = useLoad(() => (tab === "commits" ? api.pullCommits(number) : Promise.resolve(null)), [tab === "commits"]);
+  const repoInfo = useLoad(() => api.repo());
+
+  if (!pull.data) return <Loading error={pull.error} what="Pull Request를" />;
+  const pr: GhPull = pull.data;
+  const state = pr.merged ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "open";
+  const reloadAll = () => {
+    pull.reload();
+    talk.reload();
+    onChanged();
+  };
+  /** Runs a change, then re-reads the pull request; errors go to the toast. */
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await work();
+      reloadAll();
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reviews = talk.data?.reviews.filter((r) => r.state !== "PENDING") ?? [];
+  // Latest verdict per reviewer; plain comments do not replace an approval or a change request.
+  const verdicts = new Map<string, string>();
+  for (const r of reviews) if (r.state !== "COMMENTED" || !verdicts.has(r.user.login)) verdicts.set(r.user.login, r.state);
+  const approvals = [...verdicts.values()].filter((s) => s === "APPROVED").length;
+  const changes = [...verdicts.values()].filter((s) => s === "CHANGES_REQUESTED").length;
+  const checkStates = (checks.data ?? []).map((c) => runState(c.status, c.conclusion));
+  const failing = checkStates.filter((s) => s === "failure").length;
+  const pending = checkStates.filter((s) => s === "running" || s === "waiting").length;
+  const threads = threadComments(talk.data?.reviewComments ?? []);
+  const threadOf = (rootId: number) => talk.data?.threads.find((t) => t.rootId === rootId) ?? null;
+
+  const methods = (["squash", "merge", "rebase"] as MergeMethod[]).filter((m) => !repoInfo.data || (m === "squash" ? repoInfo.data.allow_squash_merge : m === "merge" ? repoInfo.data.allow_merge_commit : repoInfo.data.allow_rebase_merge));
+  const merge = async (method: MergeMethod) => {
+    const ok = await dialogs.confirm({ title: MERGE_LABEL[method], message: `#${pr.number} ${pr.title}\n${pr.head.ref} → ${pr.base.ref} 로 병합합니다. 되돌리려면 revert PR이 필요합니다.`, confirmLabel: "병합" });
+    if (ok) void act(() => api.mergePull(number, method));
+  };
+  const review = async (event: ReviewEvent) => {
+    const label = { APPROVE: "승인", REQUEST_CHANGES: "변경 요청", COMMENT: "코멘트" }[event];
+    const body = await dialogs.prompt({ title: `리뷰 제출: ${label}`, label: event === "APPROVE" ? "코멘트 (선택)" : "코멘트", multiline: true, confirmLabel: "제출", validate: (v) => (event !== "APPROVE" && !v.trim() ? "코멘트를 입력하세요" : null) });
+    if (body !== null) void act(() => api.submitReview(number, event, body));
+  };
+  const menuAt = (e: React.MouseEvent<HTMLElement>, items: MenuItem[]) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    openMenu({ clientX: r.left, clientY: r.bottom + 2 }, items);
+  };
+
+  const timeline = [
+    ...(talk.data?.comments ?? []).map((c) => ({ at: c.created_at, node: <CommentCard key={`c${c.id}`} login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === me} onEdit={(body) => api.editComment(c.id, body).then(talk.reload)} onDelete={() => api.deleteComment(c.id).then(talk.reload)} /> })),
+    ...reviews.map((r) => ({
+      at: r.submitted_at,
+      node: (
+        <div key={`r${r.id}`} className="gh-event">
+          <span className={`gh-event-dot ${r.state.toLowerCase()}`} aria-hidden />
+          <div>
+            <strong>{r.user.login}</strong> 님이 리뷰를 남겼습니다: <span className={`gh-verdict ${r.state.toLowerCase()}`}>{REVIEW_LABEL[r.state]}</span> <span className="dim">· {ago(r.submitted_at)}</span>
+            {r.body && <Body text={r.body} />}
+          </div>
+        </div>
+      ),
+    })),
+    ...threads.map((t) => {
+      const info = threadOf(t[0].id);
+      return {
+        at: t[0].created_at,
+        node: (
+          <Thread
+            key={`t${t[0].id}`}
+            root={t[0]}
+            comments={t}
+            me={me}
+            resolved={info?.isResolved ?? null}
+            onReply={(body) => api.replyReviewComment(number, t[0].id, body).then(talk.reload)}
+            onEdit={(id, body) => api.editReviewComment(id, body).then(talk.reload)}
+            onDelete={(id) => api.deleteReviewComment(id).then(talk.reload)}
+            onResolve={info ? () => void act(() => api.setThreadResolved(info.id, !info.isResolved)) : undefined}
+          />
+        ),
+      };
+    }),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+  const mergeBlocked = pr.mergeable === false || pr.draft || pr.state !== "open";
+  return (
+    <div className="gh-detail">
+      <header className="gh-detail-head">
+        <div className="gh-title-row">
+          <StatePill kind={state}>{{ open: "Open", closed: "Closed", merged: "Merged", draft: "Draft" }[state]}</StatePill>
+          <h2>
+            {pr.title} <span className="dim">#{pr.number}</span>
+          </h2>
+          {pr.user.login === me && pr.state === "open" && (
+            <button className="btn" onClick={() => setEditing((v) => !v)}>
+              {editing ? "편집 취소" : "편집"}
+            </button>
+          )}
+          <button className="btn" onClick={() => onOpenUrl(pr.html_url)}>
+            브라우저에서 열기
+          </button>
+        </div>
+        <div className="dim small">
+          <strong className="gh-strong">{pr.user.login}</strong> 님이 <span className="mono gh-ref">{pr.head.ref}</span> → <span className="mono gh-ref">{pr.base.ref}</span> 으로 병합 요청 · 커밋 {pr.commits}개 · 파일 {pr.changed_files}개 <span className="gh-add">+{pr.additions}</span> <span className="gh-del">−{pr.deletions}</span>
+        </div>
+        <div className="gh-tabs" role="tablist">
+          {(
+            [
+              ["talk", `대화 ${pr.comments + (talk.data?.reviewComments.length ?? 0)}`],
+              ["commits", `커밋 ${pr.commits}`],
+              ["files", `변경된 파일 ${pr.changed_files}`],
+              ["checks", `체크 ${checks.data?.length ?? 0}`],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`gh-tab${tab === id ? " on" : ""}`} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="gh-detail-body">
+        <div className="gh-main">
+          {tab === "talk" && (
+            <>
+              {editing ? (
+                <EditTitleBody title={pr.title} body={pr.body ?? ""} onCancel={() => setEditing(false)} onSave={(title, body) => api.updatePull(number, { title, body }).then(() => (setEditing(false), reloadAll()))} />
+              ) : (
+                <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} />
+              )}
+              {!talk.data && <Loading error={talk.error} what="대화를" />}
+              {timeline.map((t) => t.node)}
+              {pr.state === "open" && <Composer placeholder="댓글 작성…" submitLabel="댓글 달기" onSubmit={(body) => api.addComment(number, body).then(reloadAll)} />}
+
+              <div className={`gh-merge${mergeBlocked ? "" : " ready"}`}>
+                <ul className="gh-merge-facts">
+                  <li className={failing ? "bad" : pending ? "wait" : "ok"}>{!checks.data?.length ? "실행된 체크 없음" : failing ? `체크 ${failing}개 실패` : pending ? `체크 ${pending}개 진행 중` : `체크 ${checks.data.length}개 통과`}</li>
+                  <li className={changes ? "wait" : approvals ? "ok" : "none"}>
+                    승인 {approvals}
+                    {changes > 0 && ` · 변경 요청 ${changes}`}
+                  </li>
+                  <li className={pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none"}>{pr.merged ? "병합됨" : pr.mergeable === false ? `${pr.base.ref} 와 충돌이 있습니다` : pr.mergeable ? `${pr.base.ref} 와 충돌 없음` : "병합 가능 여부 확인 중"}</li>
+                </ul>
+                <div className="gh-merge-actions">
+                  {pr.state === "open" && (
+                    <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: MERGE_LABEL[m], onClick: () => void merge(m) }))) : void merge(methods[0]))}>
+                      {pr.draft ? "Draft 상태" : methods.length > 1 ? "병합 ▾" : MERGE_LABEL[methods[0] ?? "merge"]}
+                    </button>
+                  )}
+                  {pr.state === "open" && (
+                    <button
+                      className="btn"
+                      disabled={busy}
+                      onClick={(e) =>
+                        menuAt(e, [
+                          { label: "승인 (Approve)", disabled: pr.user.login === me, hint: pr.user.login === me ? "내 PR" : undefined, onClick: () => void review("APPROVE") },
+                          { label: "변경 요청", disabled: pr.user.login === me, onClick: () => void review("REQUEST_CHANGES") },
+                          { label: "코멘트만", onClick: () => void review("COMMENT") },
+                        ])
+                      }
+                    >
+                      리뷰 제출 ▾
+                    </button>
+                  )}
+                  <span className="spacer" />
+                  {!pr.merged && (
+                    <button className={`btn${pr.state === "open" ? " danger" : ""}`} disabled={busy} onClick={() => void act(() => api.updatePull(number, { state: pr.state === "open" ? "closed" : "open" }))}>
+                      {pr.state === "open" ? "PR 닫기" : "PR 다시 열기"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === "commits" &&
+            (commits.data ? (
+              <ul className="gh-rows">
+                {commits.data.map((c) => (
+                  <li key={c.sha} className="gh-row static">
+                    <span className="mono dim">{c.sha.slice(0, 7)}</span>
+                    <span className="gh-row-title">{c.commit.message.split("\n")[0]}</span>
+                    <span className="dim small">
+                      {c.commit.author.name} · {ago(c.commit.author.date)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Loading error={commits.error} what="커밋을" />
+            ))}
+
+          {tab === "files" &&
+            (files.data ? (
+              files.data.map((f) => <FileDiff key={f.filename} file={f} onComment={(line, side, body) => api.addReviewComment(number, { body, commit_id: pr.head.sha, path: f.filename, line, side }).then(talk.reload)} />)
+            ) : (
+              <Loading error={files.error} what="변경된 파일을" />
+            ))}
+
+          {tab === "checks" &&
+            (checks.data ? (
+              checks.data.length ? (
+                <ul className="gh-rows">
+                  {checks.data.map((c) => {
+                    const s = runState(c.status, c.conclusion);
+                    return (
+                      <li key={c.id} className="gh-row static">
+                        <span className={`gh-run-dot ${s}`} aria-hidden />
+                        <span className="gh-row-title">{c.name}</span>
+                        <span className={`gh-run-text ${s}`}>{RUN_LABEL[s]}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="gh-empty dim">이 커밋에서 실행된 체크가 없습니다.</div>
+              )
+            ) : (
+              <Loading error={checks.error} what="체크를" />
+            ))}
+        </div>
+
+        <aside className="gh-side">
+          <SideSection
+            title="리뷰어"
+            action="요청"
+            onAction={(e) => {
+              const target = e.currentTarget;
+              void api
+                .assignable()
+                .then((users) =>
+                  pick(
+                    target,
+                    users.map((u) => u.login).filter((l) => l !== pr.user.login),
+                    pr.requested_reviewers.map((u) => u.login),
+                    (name, on) => void act(() => (on ? api.requestReviewers(number, [name]) : api.removeReviewers(number, [name]))),
+                    "요청할 수 있는 사람이 없습니다",
+                  ),
+                )
+                .catch((err) => onError(errorText(err)));
+            }}
+          >
+            {[...verdicts.entries()].map(([login, s]) => (
+              <div key={login} className="gh-side-row">
+                <span>{login}</span>
+                <span className={`gh-verdict ${s.toLowerCase()}`}>{REVIEW_LABEL[s]}</span>
+              </div>
+            ))}
+            {pr.requested_reviewers
+              .filter((u) => !verdicts.has(u.login))
+              .map((u) => (
+                <div key={u.login} className="gh-side-row">
+                  <span>{u.login}</span>
+                  <span className="dim">대기 중</span>
+                </div>
+              ))}
+            {verdicts.size === 0 && pr.requested_reviewers.length === 0 && <div className="dim">없음</div>}
+          </SideSection>
+          <IssueSidebar api={api} issue={pr} act={act} onError={onError} />
+          <SideSection title="브랜치">
+            <button className="btn" onClick={() => onCheckout(pr.head.ref)}>
+              이 PR 브랜치 체크아웃
+            </button>
+          </SideSection>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Assignees and labels: shared by pull requests and issues. */
+export function IssueSidebar({ api, issue, act, onError }: { api: GithubApi; issue: { number: number; assignees: { login: string }[]; labels: { name: string; color: string }[] }; act: (work: () => Promise<unknown>) => Promise<void>; onError: (m: string) => void }) {
+  const pick = usePicker();
+  const assignees = issue.assignees.map((a) => a.login);
+  const labels = issue.labels.map((l) => l.name);
+  const toggle = (list: string[], name: string, on: boolean) => (on ? [...list, name] : list.filter((x) => x !== name));
+  const open = (e: React.MouseEvent<HTMLButtonElement>, load: () => Promise<string[]>, selected: string[], onToggle: (name: string, on: boolean) => void, empty: string) => {
+    const target = e.currentTarget;
+    void load()
+      .then((options) => pick(target, options, selected, onToggle, empty))
+      .catch((err) => onError(errorText(err)));
+  };
+  return (
+    <>
+      <SideSection title="담당자" action="변경" onAction={(e) => open(e, () => api.assignable().then((u) => u.map((x) => x.login)), assignees, (name, on) => void act(() => api.setAssignees(issue.number, toggle(assignees, name, on))), "지정할 수 있는 사람이 없습니다")}>
+        {assignees.length ? (
+          assignees.map((a) => (
+            <div key={a} className="gh-side-row">
+              <span className="gh-user">
+                <Avatar login={a} size={18} />
+                {a}
+              </span>
+            </div>
+          ))
+        ) : (
+          <div className="dim">없음</div>
+        )}
+      </SideSection>
+      <SideSection title="라벨" action="추가" onAction={(e) => open(e, () => api.repoLabels().then((l) => l.map((x) => x.name)), labels, (name, on) => void act(() => api.setLabels(issue.number, toggle(labels, name, on))), "저장소에 라벨이 없습니다")}>
+        {issue.labels.length ? (
+          <div className="gh-chips">
+            {issue.labels.map((l) => (
+              <LabelChip key={l.name} label={l} />
+            ))}
+          </div>
+        ) : (
+          <div className="dim">없음</div>
+        )}
+      </SideSection>
+    </>
+  );
+}
+
+export function EditTitleBody(p: { title: string; body: string; onSave: (title: string, body: string) => Promise<unknown>; onCancel: () => void }) {
+  const [title, setTitle] = useState(p.title);
+  return (
+    <div className="gh-form">
+      <label className="gh-field">
+        <span>제목</span>
+        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <Composer placeholder="설명" submitLabel="저장" rows={6} initial={p.body} allowEmpty onCancel={p.onCancel} onSubmit={(body) => (title.trim() ? p.onSave(title.trim(), body) : Promise.reject(new Error("제목을 입력하세요")))} />
+    </div>
+  );
+}
+
+/** Form for opening a pull request from a pushed branch. */
+export function NewPull(p: { api: GithubApi; head: string | null; branches: string[]; onCreated: (number: number) => void; onCancel: () => void }) {
+  const repo = useLoad(() => p.api.repo());
+  const [title, setTitle] = useState("");
+  const [head, setHead] = useState(p.head ?? "");
+  const [base, setBase] = useState("");
+  const [draft, setDraft] = useState(false);
+  const target = base || repo.data?.default_branch || "";
+  return (
+    <div className="gh-detail">
+      <header className="gh-detail-head">
+        <div className="gh-title-row">
+          <h2>새 Pull Request</h2>
+        </div>
+        <div className="dim small">GitHub에 push된 브랜치만 PR로 만들 수 있습니다.</div>
+      </header>
+      <div className="gh-detail-body">
+        <div className="gh-main">
+          <div className="gh-form">
+            <div className="gh-form-row">
+              <label className="gh-field">
+                <span>가져올 브랜치 (head)</span>
+                <select className="input" value={head} onChange={(e) => setHead(e.target.value)}>
+                  {!p.branches.includes(head) && <option value={head}>{head || "선택"}</option>}
+                  {p.branches.map((b) => (
+                    <option key={b}>{b}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="gh-field">
+                <span>병합할 브랜치 (base)</span>
+                <input className="input mono" value={target} onChange={(e) => setBase(e.target.value)} />
+              </label>
+            </div>
+            <label className="gh-field">
+              <span>제목</span>
+              <input className="input" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <Composer
+              placeholder="설명 (무엇을, 왜 바꿨는지)"
+              submitLabel={draft ? "Draft PR 만들기" : "PR 만들기"}
+              rows={8}
+              allowEmpty
+              onCancel={p.onCancel}
+              extra={
+                <label className="check">
+                  <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Draft
+                </label>
+              }
+              onSubmit={(body) => {
+                if (!title.trim()) return Promise.reject(new Error("제목을 입력하세요"));
+                if (!head || !target) return Promise.reject(new Error("브랜치를 선택하세요"));
+                if (head === target) return Promise.reject(new Error("head와 base가 같습니다"));
+                return p.api.createPull({ title: title.trim(), body, head, base: target, draft }).then((pr) => p.onCreated(pr.number));
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
