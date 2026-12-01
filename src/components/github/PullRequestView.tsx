@@ -54,24 +54,32 @@ function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: Rev
         <strong>내 리뷰</strong>
         <span className={`gh-verdict ${p.mine?.toLowerCase() ?? ""}`}>{p.mine ? REVIEW_LABEL[p.mine] : "아직 제출 안 함"}</span>
       </div>
-      <textarea className="input" rows={3} value={body} placeholder="리뷰 코멘트 (승인은 선택)" aria-label="리뷰 코멘트" onChange={(e) => (setBody(e.target.value), setError(null))} />
+      <textarea className="input" rows={3} value={body} placeholder={p.own ? "리뷰 코멘트" : "리뷰 코멘트 (승인은 선택)"} aria-label="리뷰 코멘트" onChange={(e) => (setBody(e.target.value), setError(null))} />
       {error && (
         <div className="gh-error" role="alert">
           {error}
         </div>
       )}
-      <button className="btn gh-approve" disabled={!!busy || p.own} onClick={() => void submit("APPROVE")}>
-        {busy === "APPROVE" ? "제출 중…" : "승인"}
-      </button>
-      <div className="gh-review-row">
-        <button className="btn gh-request" disabled={!!busy || p.own} onClick={() => void submit("REQUEST_CHANGES")}>
-          {busy === "REQUEST_CHANGES" ? "제출 중…" : "변경 요청"}
-        </button>
+      {/* GitHub does not let authors approve or request changes on their own pull request. */}
+      {p.own ? (
         <button className="btn" disabled={!!busy} onClick={() => void submit("COMMENT")}>
-          {busy === "COMMENT" ? "제출 중…" : "코멘트만"}
+          {busy === "COMMENT" ? "제출 중…" : "코멘트 남기기"}
         </button>
-      </div>
-      {p.own && <div className="dim small">내가 만든 PR은 승인하거나 변경 요청할 수 없습니다.</div>}
+      ) : (
+        <>
+          <button className="btn gh-approve" disabled={!!busy} onClick={() => void submit("APPROVE")}>
+            {busy === "APPROVE" ? "제출 중…" : "승인"}
+          </button>
+          <div className="gh-review-row">
+            <button className="btn gh-request" disabled={!!busy} onClick={() => void submit("REQUEST_CHANGES")}>
+              {busy === "REQUEST_CHANGES" ? "제출 중…" : "변경 요청"}
+            </button>
+            <button className="btn" disabled={!!busy} onClick={() => void submit("COMMENT")}>
+              {busy === "COMMENT" ? "제출 중…" : "코멘트만"}
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }
