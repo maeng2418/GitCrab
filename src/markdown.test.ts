@@ -25,6 +25,14 @@ describe("markdown", () => {
       { t: "p", children: ["xok & done"] },
     ]);
   });
+  it("drops tags whose attributes contain URLs, but keeps code as written", () => {
+    const md = '<picture><source media="(prefers-color-scheme: dark)" srcset="https://x.example/a.svg"><img src="https://x.example/b.svg"></picture> Title\n\n`<b>` stays\n\n```html\n<i>raw</i>\n```';
+    expect(parseMarkdown(md)).toEqual([
+      { t: "p", children: [{ t: "link", href: "https://x.example/b.svg", children: ["이미지: 이미지"] }, " Title"] },
+      { t: "p", children: [{ t: "code", text: "<b>" }, " stays"] },
+      { t: "code", lang: "html", text: "<i>raw</i>" },
+    ]);
+  });
   it("parses headings, alerts, nested and task lists, code and tables", () => {
     const blocks = parseMarkdown(
       ["> [!NOTE]", "> - one", "> - two", "", "### Title", "- [x] done", "- [ ] todo", "  - child", "1. first", "2. second", "", "```ts", "const a = `<b>`;", "```", "", "| a | b |", "|---|---|", "| 1 | `2` |", "", "---"].join("\n"),

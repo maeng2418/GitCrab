@@ -3923,3 +3923,199 @@ button.gh-patch-gutter:hover {
 span.gh-nav-fold {
   cursor: inherit;
 }
+
+/* ---------- Pull request conversation: readable column, reviews as cards ---------- */
+.gh-talk {
+  width: 100%;
+  max-width: 860px;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.gh-talk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gh-thread-state {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gh-thread-state.open {
+  background: rgba(222, 155, 67, 0.22);
+  color: var(--gh-wait);
+}
+.gh-thread-state.resolved {
+  background: rgba(92, 184, 92, 0.18);
+  color: var(--gh-ok);
+}
+.gh-review-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.gh-review-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.gh-review-card.approved .gh-review-card-head {
+  background: rgba(92, 184, 92, 0.1);
+}
+.gh-review-card.changes_requested .gh-review-card-head {
+  background: rgba(222, 155, 67, 0.1);
+}
+.gh-review-card > .gh-body {
+  padding: 12px 16px;
+}
+.gh-review-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #4a4d55;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.gh-review-badge.approved {
+  background: var(--gh-open);
+}
+.gh-review-badge.changes_requested {
+  background: #8a5a12;
+}
+.gh-review-threads {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+}
+.gh-review-card > .gh-body + .gh-review-threads {
+  padding-top: 0;
+}
+.gh-talk .gh-event {
+  align-items: center;
+  padding-left: 4px;
+}
+.gh-talk .gh-event-dot {
+  width: 20px;
+  height: 20px;
+  margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 11px;
+}
+.gh-talk .gh-event-dot.approved {
+  background: var(--gh-open);
+}
+
+/* Threads */
+.gh-thread {
+  opacity: 1;
+  background: var(--bg);
+}
+.gh-thread.open {
+  border-color: rgba(222, 155, 67, 0.45);
+}
+.gh-thread-path {
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-2);
+  font-size: 12px;
+}
+.gh-thread-file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.gh-hunk > div {
+  display: flex;
+  padding: 0;
+  overflow: visible;
+}
+.gh-hunk {
+  overflow-x: auto;
+  background: var(--bg);
+}
+.gh-hunk-no {
+  flex: none;
+  width: 46px;
+  padding-right: 10px;
+  text-align: right;
+  color: var(--dim);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gh-hunk-text {
+  white-space: pre;
+  padding-right: 12px;
+}
+.gh-thread-reply {
+  background: var(--bg-2);
+}
+.gh-thread-actions {
+  display: flex;
+  gap: 8px;
+}
+.gh-reply-open {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--dim);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+.gh-reply-open:hover {
+  border-color: var(--accent-2);
+}
+.gh-thread-folded {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.gh-thread-folded:hover {
+  background: var(--hover);
+}
+.gh-thread-folded .dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-reply-open:focus-visible,
+.gh-thread-folded:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* The line "파일에서 보기" jumped to */
+.gh-patch-line.focused {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background-image: linear-gradient(rgba(255, 122, 89, 0.14), rgba(255, 122, 89, 0.14));
+}

@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { mergeBlocker, parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { hunkTail, mergeBlocker, parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
 import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
@@ -84,19 +84,65 @@ function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: Rev
   );
 }
 
-function Thread(p: { root: GhReviewComment; comments: GhReviewComment[]; me: string; resolved: boolean | null; onReply: (body: string) => Promise<unknown>; onEdit: (id: number, body: string) => Promise<unknown>; onDelete: (id: number) => Promise<unknown>; onResolve?: () => void }) {
-  const hunk = p.root.diff_hunk.split("\n").slice(-4);
+function Thread(p: {
+  root: GhReviewComment;
+  comments: GhReviewComment[];
+  me: string;
+  /** null when GitHub did not report the thread's state. */
+  resolved: boolean | null;
+  onReply: (body: string) => Promise<unknown>;
+  onEdit: (id: number, body: string) => Promise<unknown>;
+  onDelete: (id: number) => Promise<unknown>;
+  onResolve?: () => void;
+  onShowInFile: () => void;
+}) {
+  // A settled conversation folds to one row; an open one shows in full.
+  const [open, setOpen] = useState(!p.resolved);
+  const [replying, setReplying] = useState(false);
+  useEffect(() => setOpen(!p.resolved), [p.resolved]);
+  const lines = useMemo(() => hunkTail(p.root.diff_hunk), [p.root.diff_hunk]);
+  const file = p.root.path.split("/").pop();
+  const badge = p.resolved === null ? null : <span className={`gh-thread-state ${p.resolved ? "resolved" : "open"}`}>{p.resolved ? "해결됨" : "미해결"}</span>;
+  if (!open) {
+    return (
+      <button className="gh-thread-folded" aria-expanded={false} onClick={() => setOpen(true)}>
+        <span aria-hidden>▸</span>
+        {badge}
+        <span className="mono gh-thread-file" title={p.root.path}>
+          {file}
+        </span>
+        <span className="dim">
+          {p.root.line ? `${p.root.line}행 · ` : ""}코멘트 {p.comments.length}개 · {p.root.user.login}
+        </span>
+      </button>
+    );
+  }
   return (
-    <div className={`gh-thread${p.resolved ? " resolved" : ""}`}>
-      <div className="gh-thread-path mono">
-        {p.root.path}
-        {p.root.line ? ` · ${p.root.line}행` : ""}
-        {p.resolved && <span className="gh-thread-flag">해결됨</span>}
+    <div className={`gh-thread${p.resolved === false ? " open" : ""}`}>
+      <div className="gh-thread-path">
+        {p.resolved && (
+          <button className="gh-link" aria-expanded onClick={() => setOpen(false)} aria-label="대화 접기">
+            ▾
+          </button>
+        )}
+        {badge}
+        <span className="mono gh-thread-file" title={p.root.path}>
+          {p.root.path}
+        </span>
+        {p.root.line && <span className="dim">{p.root.line}행</span>}
+        <span className="spacer" />
+        <button className="gh-link" onClick={p.onShowInFile}>
+          파일에서 보기
+        </button>
       </div>
       <div className="gh-hunk mono" aria-label="코멘트가 달린 코드">
-        {hunk.map((l, i) => (
-          <div key={i} className={l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : l.startsWith("@@") ? "hunk" : ""}>
-            {l || " "}
+        {lines.map((l, i) => (
+          <div key={i} className={l.kind}>
+            <span className="gh-hunk-no">{l.newLine ?? l.oldLine}</span>
+            <span className="gh-patch-mark" aria-hidden>
+              {l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}
+            </span>
+            <span className="gh-hunk-text">{l.text || " "}</span>
           </div>
         ))}
       </div>
@@ -104,17 +150,40 @@ function Thread(p: { root: GhReviewComment; comments: GhReviewComment[]; me: str
         <CommentCard key={c.id} bare login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === p.me} onEdit={(body) => p.onEdit(c.id, body)} onDelete={() => p.onDelete(c.id)} />
       ))}
       <div className="gh-thread-reply">
-        <Composer placeholder="답글 작성…" submitLabel="답글" rows={1} onSubmit={p.onReply} extra={p.onResolve && <button className="btn" onClick={p.onResolve}>{p.resolved ? "해결 취소" : "대화 해결"}</button>} />
+        {replying ? (
+          <Composer placeholder="답글 작성…" submitLabel="답글" rows={2} autoFocus onCancel={() => setReplying(false)} onSubmit={(body) => p.onReply(body).then(() => setReplying(false))} />
+        ) : (
+          <div className="gh-thread-actions">
+            <button className="gh-reply-open" onClick={() => setReplying(true)}>
+              답글 달기…
+            </button>
+            {p.onResolve && (
+              <button className="btn" onClick={p.onResolve}>
+                {p.resolved ? "해결 취소" : "대화 해결"}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single commit). */ onComment?: (line: number, side: "LEFT" | "RIGHT", body: string) => Promise<unknown> }) {
+function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single commit). */ onComment?: (line: number, side: "LEFT" | "RIGHT", body: string) => Promise<unknown>; /** Line to bring into view (from "파일에서 보기"); 0 means the file itself. */ focusLine?: number | null; focusSide?: "LEFT" | "RIGHT"; focusKey?: number }) {
   const lines = useMemo(() => (p.file.patch ? parsePatch(p.file.patch) : []), [p.file.patch]);
   const [at, setAt] = useState<number | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // A comment on a removed line counts in the old file; otherwise the new file's numbering applies.
+  const byNew = lines.findIndex((l) => l.newLine === p.focusLine);
+  const byOld = lines.findIndex((l) => l.kind === "del" && l.oldLine === p.focusLine);
+  const focused = !p.focusLine ? -1 : p.focusSide === "LEFT" ? (byOld >= 0 ? byOld : byNew) : byNew >= 0 ? byNew : byOld;
+  useEffect(() => {
+    if (p.focusLine === null || p.focusLine === undefined) return;
+    const row = rootRef.current?.querySelector<HTMLElement>(".gh-patch-line.focused");
+    (row ?? rootRef.current)?.scrollIntoView({ block: row ? "center" : "start" });
+  }, [p.focusLine, p.focusKey]);
   return (
-    <div className="gh-file">
+    <div className="gh-file" ref={rootRef}>
       <div className="gh-file-head">
         <span className="mono">{p.file.filename}</span>
         <span className="gh-add">+{p.file.additions}</span>
@@ -124,7 +193,7 @@ function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single 
       <div className="gh-patch mono">
         {lines.map((l, i) => (
           <div key={i}>
-            <div className={`gh-patch-line ${l.kind}`}>
+            <div className={`gh-patch-line ${l.kind}${i === focused ? " focused" : ""}`}>
               {l.kind === "hunk" ? (
                 <span className="gh-patch-gutter" />
               ) : !p.onComment ? (
@@ -192,6 +261,8 @@ function CommitRow({ api, commit }: { api: GithubApi; commit: GhCommit }) {
 
 export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onCheckout }: DetailProps & { onCheckout: (branch: string) => void }) {
   const [tab, setTab] = useState<"talk" | "commits" | "files" | "checks">("talk");
+  const [filter, setFilter] = useState<"all" | "unresolved" | "code">("all");
+  const [focus, setFocus] = useState<{ path: string; line: number; side?: "LEFT" | "RIGHT"; key: number } | null>(null);
   const panels = useGhPanels();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -258,39 +329,85 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
     openMenu({ clientX: r.left, clientY: r.bottom + 2 }, items);
   };
 
+  const known = (talk.data?.threads.length ?? 0) > 0;
+  const isResolved = (t: GhReviewComment[]) => threadOf(t[0].id)?.isResolved ?? null;
+  const unresolvedCount = known ? threads.filter((t) => isResolved(t) === false).length : 0;
+  const resolvedCount = known ? threads.filter((t) => isResolved(t) === true).length : 0;
+  const showInFile = (c: GhReviewComment) => {
+    setFocus({ path: c.path, line: c.line ?? 0, side: c.side, key: Date.now() });
+    setTab("files");
+  };
+  const threadNode = (t: GhReviewComment[]) => {
+    const info = threadOf(t[0].id);
+    return (
+      <Thread
+        key={`t${t[0].id}`}
+        root={t[0]}
+        comments={t}
+        me={me}
+        resolved={info?.isResolved ?? null}
+        onReply={(body) => api.replyReviewComment(number, t[0].id, body).then(talk.reload)}
+        onEdit={(id, body) => api.editReviewComment(id, body).then(talk.reload)}
+        onDelete={(id) => api.deleteReviewComment(id).then(talk.reload)}
+        onResolve={info ? () => void act(() => api.setThreadResolved(info.id, !info.isResolved)) : undefined}
+        onShowInFile={() => showInFile(t[0])}
+      />
+    );
+  };
+  // Under a filter only code conversations show, and "unresolved" narrows them further.
+  const wanted = (t: GhReviewComment[]) => filter !== "unresolved" || isResolved(t) === false;
+  const reviewIds = new Set(reviews.map((r) => r.id));
   const timeline = [
-    ...(talk.data?.comments ?? []).map((c) => ({ at: c.created_at, node: <CommentCard key={`c${c.id}`} login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === me} onEdit={(body) => api.editComment(c.id, body).then(talk.reload)} onDelete={() => api.deleteComment(c.id).then(talk.reload)} /> })),
-    ...reviews.map((r) => ({
-      at: r.submitted_at,
-      node: (
-        <div key={`r${r.id}`} className="gh-event">
-          <span className={`gh-event-dot ${r.state.toLowerCase()}`} aria-hidden />
-          <div>
-            <strong>{r.user.login}</strong> 님이 리뷰를 남겼습니다: <span className={`gh-verdict ${r.state.toLowerCase()}`}>{REVIEW_LABEL[r.state]}</span> <span className="dim">· {ago(r.submitted_at)}</span>
-            {r.body && <Body text={r.body} />}
-          </div>
-        </div>
-      ),
-    })),
-    ...threads.map((t) => {
-      const info = threadOf(t[0].id);
-      return {
-        at: t[0].created_at,
-        node: (
-          <Thread
-            key={`t${t[0].id}`}
-            root={t[0]}
-            comments={t}
-            me={me}
-            resolved={info?.isResolved ?? null}
-            onReply={(body) => api.replyReviewComment(number, t[0].id, body).then(talk.reload)}
-            onEdit={(id, body) => api.editReviewComment(id, body).then(talk.reload)}
-            onDelete={(id) => api.deleteReviewComment(id).then(talk.reload)}
-            onResolve={info ? () => void act(() => api.setThreadResolved(info.id, !info.isResolved)) : undefined}
-          />
-        ),
-      };
+    ...(filter === "all" ? (talk.data?.comments ?? []) : []).map((c) => ({ at: c.created_at, node: <CommentCard key={`c${c.id}`} login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === me} onEdit={(body) => api.editComment(c.id, body).then(talk.reload)} onDelete={() => api.deleteComment(c.id).then(talk.reload)} /> })),
+    ...reviews.flatMap((r) => {
+      const own = threads.filter((t) => t[0].pull_request_review_id === r.id).filter(wanted);
+      const body = filter === "all" ? r.body.trim() : "";
+      const state = r.state.toLowerCase();
+      if (!body && own.length === 0) {
+        // A reply is stored as an empty "commented" review: nothing to show for it.
+        if (filter !== "all" || r.state === "COMMENTED") return [];
+        return [
+          {
+            at: r.submitted_at,
+            node: (
+              <div key={`r${r.id}`} className="gh-event">
+                <span className={`gh-event-dot ${state}`} aria-hidden>
+                  {r.state === "APPROVED" ? "✓" : ""}
+                </span>
+                <span>
+                  <strong>{r.user.login}</strong> 님의 리뷰: <span className={`gh-verdict ${state}`}>{REVIEW_LABEL[r.state]}</span> <span className="dim">· {ago(r.submitted_at)}</span>
+                </span>
+              </div>
+            ),
+          },
+        ];
+      }
+      return [
+        {
+          at: r.submitted_at,
+          node: (
+            <section key={`r${r.id}`} className={`gh-review-card ${state}`}>
+              <header className="gh-review-card-head">
+                <Avatar login={r.user.login} size={28} />
+                <strong>{r.user.login}</strong>
+                <span className={`gh-review-badge ${state}`}>{REVIEW_LABEL[r.state]}</span>
+                <span className="dim small">
+                  {ago(r.submitted_at)}
+                  {own.length > 0 && ` · 코드 코멘트 ${own.length}개`}
+                </span>
+              </header>
+              {body && <Body text={body} />}
+              {own.length > 0 && <div className="gh-review-threads">{own.map(threadNode)}</div>}
+            </section>
+          ),
+        },
+      ];
     }),
+    // Conversations whose review is not in the list (for example one still being written).
+    ...threads
+      .filter((t) => !reviewIds.has(t[0].pull_request_review_id ?? -1))
+      .filter(wanted)
+      .map((t) => ({ at: t[0].created_at, node: threadNode(t) })),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   const blocker = mergeBlocker(pr, talk.data?.decision ?? null);
@@ -338,7 +455,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
       <div className="gh-detail-body">
         <div className="gh-main">
           {tab === "talk" && (
-            <>
+            <div className="gh-talk">
               <div className={`gh-merge${mergeBlocked ? "" : " ready"}`}>
                 <ul className="gh-merge-facts">
                   <li className={failing ? "bad" : pending ? "wait" : "ok"}>{!checks.data?.length ? "실행된 체크 없음" : failing ? `체크 ${failing}개 실패` : pending ? `체크 ${pending}개 진행 중` : `체크 ${checks.data.length}개 통과`}</li>
@@ -370,10 +487,30 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                 <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} onTasks={(body) => api.updatePull(number, { body }).then(pull.reload)} />
               )}
               {!talk.data && <Loading error={talk.error} what="대화를" />}
+              {threads.length > 0 && (
+                <div className="gh-talk-bar">
+                  <strong>리뷰 대화</strong>
+                  {known && <span className="gh-thread-state open">미해결 {unresolvedCount}</span>}
+                  {known && <span className="gh-thread-state resolved">해결됨 {resolvedCount}</span>}
+                  <span className="spacer" />
+                  {(
+                    [
+                      ["all", "전체"],
+                      ["unresolved", "미해결만"],
+                      ["code", "코드 코멘트만"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button key={id} className={`gh-chip${filter === id ? " on" : ""}`} aria-pressed={filter === id} disabled={id === "unresolved" && !known} onClick={() => setFilter(id)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {timeline.map((t) => t.node)}
+              {filter !== "all" && timeline.length === 0 && <div className="gh-empty dim">{filter === "unresolved" ? "미해결 대화가 없습니다." : "코드 코멘트가 없습니다."}</div>}
               {pr.state === "open" && <Composer placeholder="댓글 작성…" submitLabel="댓글 달기" onSubmit={(body) => api.addComment(number, body).then(reloadAll)} />}
 
-            </>
+            </div>
           )}
 
           {tab === "commits" &&
@@ -389,7 +526,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
 
           {tab === "files" &&
             (files.data ? (
-              files.data.map((f) => <FileDiff key={f.filename} file={f} onComment={(line, side, body) => api.addReviewComment(number, { body, commit_id: pr.head.sha, path: f.filename, line, side }).then(talk.reload)} />)
+              files.data.map((f) => <FileDiff key={f.filename} file={f} focusLine={focus?.path === f.filename ? focus.line : null} focusSide={focus?.side} focusKey={focus?.key} onComment={(line, side, body) => api.addReviewComment(number, { body, commit_id: pr.head.sha, path: f.filename, line, side }).then(talk.reload)} />)
             ) : (
               <Loading error={files.error} what="변경된 파일을" />
             ))}

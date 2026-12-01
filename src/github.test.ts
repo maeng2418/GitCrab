@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dispatchInputs, duration, mergeBlocker, parsePatch, runState, threadComments, type GhReviewComment } from "./github";
+import { dispatchInputs, duration, hunkTail, mergeBlocker, parsePatch, runState, threadComments, type GhReviewComment } from "./github";
 
 describe("github helpers", () => {
   it("numbers the lines of a patch on both sides", () => {
@@ -52,6 +52,14 @@ jobs:
     expect(mergeBlocker(pr({ mergeable_state: "behind" }), null)).toContain("최신 커밋");
     expect(mergeBlocker(pr({ mergeable: null, mergeable_state: "unknown" }), null)).toContain("계산하는 중");
     expect(mergeBlocker(pr({ draft: true }), null)).toContain("Draft");
+  });
+  it("numbers the code lines a review comment points at", () => {
+    const tail = hunkTail("@@ -10,4 +10,5 @@ export const a\n one\n two\n-old\n+new\n+added", 3);
+    expect(tail.map((l) => [l.kind, l.oldLine, l.newLine, l.text])).toEqual([
+      ["del", 12, null, "old"],
+      ["add", null, 12, "new"],
+      ["add", null, 13, "added"],
+    ]);
   });
   it("summarises run state and duration", () => {
     expect(runState("in_progress", null)).toBe("running");

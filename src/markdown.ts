@@ -104,7 +104,25 @@ export function parseMarkdown(source: string): Block[] {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi, (_, src: string) => `![이미지](${src})`);
-  return parseBlocks(text.split("\n"));
+  return parseBlocks(stripTags(text).split("\n"));
+}
+
+/**
+ * Drops HTML tags before parsing, so a tag whose attributes hold URLs (`<source srcset="https://…">`)
+ * cannot leak through as text and links. Code fences and inline code keep their angle brackets.
+ */
+function stripTags(text: string): string {
+  return text
+    .split(/(^\s{0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^\s{0,3}(?:`{3,}|~{3,})\s*$)/m)
+    .map((block, i) =>
+      i % 2
+        ? block
+        : block
+            .split(/(`+[^`\n]*`+)/)
+            .map((part, j) => (j % 2 ? part : part.replace(/<\/?[a-zA-Z][^>]*>/g, "")))
+            .join(""),
+    )
+    .join("");
 }
 
 function parseBlocks(lines: string[]): Block[] {

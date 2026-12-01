@@ -57,6 +57,10 @@ export interface GhReviewComment extends GhComment {
   line: number | null;
   diff_hunk: string;
   in_reply_to_id?: number;
+  /** LEFT when the comment is on a removed line. */
+  side?: "LEFT" | "RIGHT";
+  /** The review this comment was submitted with. */
+  pull_request_review_id?: number | null;
 }
 export interface GhReview {
   id: number;
@@ -367,4 +371,11 @@ export function mergeBlocker(pr: { state: string; merged: boolean; draft?: boole
   if (pr.mergeable_state === "behind") return `${pr.base.ref} 의 최신 커밋을 먼저 반영해야 합니다`;
   if (pr.mergeable === null || pr.mergeable_state === "unknown") return "병합 가능 여부를 GitHub가 계산하는 중입니다";
   return null;
+}
+
+/** The last `count` code lines of a review comment's diff hunk, numbered: the lines the comment is about. */
+export function hunkTail(diffHunk: string, count = 4): PatchLine[] {
+  return parsePatch(diffHunk)
+    .filter((l) => l.kind !== "hunk")
+    .slice(-count);
 }
