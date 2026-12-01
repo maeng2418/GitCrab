@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dispatchInputs, duration, parsePatch, runState, threadComments, type GhReviewComment } from "./github";
+import { dispatchInputs, duration, mergeBlocker, parsePatch, runState, threadComments, type GhReviewComment } from "./github";
 
 describe("github helpers", () => {
   it("numbers the lines of a patch on both sides", () => {
@@ -41,6 +41,17 @@ jobs:
     const c = (id: number, at: string, reply?: number) => ({ id, created_at: at, in_reply_to_id: reply }) as GhReviewComment;
     const threads = threadComments([c(3, "2026-01-03", 1), c(1, "2026-01-01"), c(2, "2026-01-02")]);
     expect(threads.map((t) => t.map((x) => x.id))).toEqual([[1, 3], [2]]);
+  });
+  it("explains why a pull request cannot be merged", () => {
+    const pr = (over: object) => ({ state: "open", merged: false, draft: false, mergeable: true, mergeable_state: "clean", base: { ref: "main" }, ...over });
+    expect(mergeBlocker(pr({}), null)).toBeNull();
+    expect(mergeBlocker(pr({ mergeable_state: "unstable" }), null)).toBeNull();
+    expect(mergeBlocker(pr({ mergeable_state: "blocked" }), "REVIEW_REQUIRED")).toContain("필수 리뷰");
+    expect(mergeBlocker(pr({ mergeable_state: "blocked" }), "APPROVED")).toContain("저장소 규칙");
+    expect(mergeBlocker(pr({ mergeable: false, mergeable_state: "dirty" }), null)).toContain("충돌");
+    expect(mergeBlocker(pr({ mergeable_state: "behind" }), null)).toContain("최신 커밋");
+    expect(mergeBlocker(pr({ mergeable: null, mergeable_state: "unknown" }), null)).toContain("계산하는 중");
+    expect(mergeBlocker(pr({ draft: true }), null)).toContain("Draft");
   });
   it("summarises run state and duration", () => {
     expect(runState("in_progress", null)).toBe("running");

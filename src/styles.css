@@ -3817,3 +3817,8 @@ button.gh-patch-gutter:hover {
   justify-content: flex-start;
   padding-left: 46px;
 }
+
+.gh-merge-blocker {
+  color: var(--gh-bad);
+  font-weight: 600;
+}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
+import { mergeBlocker, parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
 import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh } from "./shared";
@@ -200,8 +200,8 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
 
   const pull = useLoad(() => api.pull(number));
   const talk = useLoad(async () => {
-    const [comments, reviews, reviewComments, threads] = await Promise.all([api.comments(number), api.reviews(number), api.reviewComments(number), api.threads(number).catch(() => [])]);
-    return { comments, reviews, reviewComments, threads };
+    const [comments, reviews, reviewComments, threads, decision] = await Promise.all([api.comments(number), api.reviews(number), api.reviewComments(number), api.threads(number).catch(() => []), api.reviewDecision(number).catch(() => null)]);
+    return { comments, reviews, reviewComments, threads, decision };
   });
   const sha = pull.data?.head.sha;
   const checks = useLoad(() => (sha ? api.checks(sha).then((c) => c.check_runs) : Promise.resolve([])), [sha]);
@@ -292,7 +292,8 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
     }),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
-  const mergeBlocked = pr.mergeable === false || pr.draft || pr.state !== "open";
+  const blocker = mergeBlocker(pr, talk.data?.decision ?? null);
+  const mergeBlocked = blocker !== null;
   return (
     <div className="gh-detail">
       <header className="gh-detail-head">
@@ -341,6 +342,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                     {changes > 0 && ` · 변경 요청 ${changes}`}
                   </li>
                   <li className={pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none"}>{pr.merged ? "병합됨" : pr.mergeable === false ? `${pr.base.ref} 와 충돌이 있습니다` : pr.mergeable ? `${pr.base.ref} 와 충돌 없음` : "병합 가능 여부 확인 중"}</li>
+                  {blocker && pr.state === "open" && <li className="bad gh-merge-blocker">병합할 수 없음: {blocker}</li>}
                 </ul>
                 <div className="gh-merge-actions">
                   <span className="gh-merge-label">병합</span>
@@ -351,7 +353,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                     </button>
                   )}
                   {pr.state === "open" && (
-                    <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: MERGE_LABEL[m], onClick: () => void merge(m) }))) : void merge(methods[0]))}>
+                    <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} title={blocker ?? undefined} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: MERGE_LABEL[m], onClick: () => void merge(m) }))) : void merge(methods[0]))}>
                       {pr.draft ? "Draft 상태" : methods.length > 1 ? "병합 ▾" : MERGE_LABEL[methods[0] ?? "merge"]}
                     </button>
                   )}

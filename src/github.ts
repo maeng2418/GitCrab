@@ -178,6 +178,14 @@ export function github(gh: Gh) {
     requestReviewers: (n: number, reviewers: string[]) => call<GhPull>(gh, "POST", `${r}/pulls/${n}/requested_reviewers`, { reviewers }),
     removeReviewers: (n: number, reviewers: string[]) => call<GhPull>(gh, "DELETE", `${r}/pulls/${n}/requested_reviewers`, { reviewers }),
     checks: (sha: string) => get<{ check_runs: GhCheck[] }>(`${r}/commits/${sha}/check-runs?per_page=100`),
+    /** Whether the required reviews are in: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or null when none are required. */
+    reviewDecision: async (n: number): Promise<string | null> => {
+      const res = await call<{ data: { repository: { pullRequest: { reviewDecision: string | null } } } }>(gh, "POST", "graphql", {
+        query: `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewDecision}}}`,
+        variables: { o: gh.owner, r: gh.name, n },
+      });
+      return res.data.repository.pullRequest.reviewDecision;
+    },
     /** Review threads with their resolved state (only GraphQL exposes it). */
     threads: async (n: number): Promise<GhThread[]> => {
       const query = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`;
@@ -339,4 +347,23 @@ export function duration(start: string | null, end: string | null, now = Date.no
   if (!start) return "";
   const s = Math.max(0, Math.round(((end ? Date.parse(end) : now) - Date.parse(start)) / 1000));
   return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`;
+}
+
+/**
+ * Why a pull request cannot be merged right now, in the user's terms, or null when it can.
+ * `state` is the API's `mergeable_state`; `decision` is the review decision that explains "blocked".
+ */
+export function mergeBlocker(pr: { state: string; merged: boolean; draft?: boolean; mergeable: boolean | null; mergeable_state: string; base: { ref: string } }, decision: string | null): string | null {
+  if (pr.merged) return "이미 병합되었습니다";
+  if (pr.state !== "open") return "닫힌 Pull Request입니다";
+  if (pr.draft || pr.mergeable_state === "draft") return "Draft 상태입니다. Ready for review로 바꿔야 병합할 수 있습니다";
+  if (pr.mergeable === false || pr.mergeable_state === "dirty") return `${pr.base.ref} 와 충돌이 있습니다`;
+  if (pr.mergeable_state === "blocked") {
+    if (decision === "REVIEW_REQUIRED") return "필수 리뷰 승인이 아직 없습니다 (코드 오너 등)";
+    if (decision === "CHANGES_REQUESTED") return "변경 요청이 해결되지 않았습니다";
+    return "저장소 규칙(필수 체크·리뷰)을 아직 충족하지 못했습니다";
+  }
+  if (pr.mergeable_state === "behind") return `${pr.base.ref} 의 최신 커밋을 먼저 반영해야 합니다`;
+  if (pr.mergeable === null || pr.mergeable_state === "unknown") return "병합 가능 여부를 GitHub가 계산하는 중입니다";
+  return null;
 }
