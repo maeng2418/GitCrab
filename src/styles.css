@@ -4179,3 +4179,105 @@ span.gh-nav-fold {
 .gh-picker-foot {
   font-size: 11px;
 }
+
+/* ---------- Left panel: branch zone and GitHub zone read as two areas ---------- */
+.lp-row.section,
+.gh-nav-head {
+  background: var(--bg-3);
+}
+.lp-row.section:hover {
+  background: var(--bg-3);
+}
+.lp-row.section {
+  color: var(--text);
+}
+.lp-count,
+.gh-nav-count:not(:empty) {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+/* A status ("실행 중 3") is text, not a count pill. */
+.gh-nav-count:has(.gh-run-text) {
+  padding: 0;
+  background: none;
+}
+.gh-nav-resizer {
+  height: 9px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  border-block: 1px solid var(--line);
+  cursor: row-resize;
+}
+.gh-nav-resizer::after {
+  content: "";
+  width: 36px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--dim);
+  opacity: 0.6;
+}
+.gh-nav {
+  max-height: none;
+  border-top: none;
+  background: var(--bg);
+}
+.gh-nav-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.gh-nav-title .dim {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+/* The zone scrolls as one; each section header stays at the top while its list passes. */
+.gh-nav-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.gh-nav-head .gh-nav-open {
+  color: var(--text);
+}
+.gh-nav-pulls {
+  max-height: none;
+  overflow: visible;
+}
+.gh-nav-pull {
+  padding-left: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.gh-nav-empty {
+  padding-left: 24px;
+  padding-top: 6px;
+}
+
+/* ---------- "내 리뷰": an ordinary card; blue only marks real focus ---------- */
+.gh-review {
+  padding: 0 12px 12px;
+  border-color: var(--line);
+  overflow: hidden;
+}
+.gh-review-head {
+  margin: 0 -12px;
+  padding: 8px 12px;
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--line);
+}
+.gh-review textarea {
+  margin-top: 4px;
+}

@@ -3,7 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { github, runState, RUN_LABEL, type Gh, type GhIssue } from "../../github";
 import { ChevronDown, ChevronRight, CloseIcon, PlusIcon } from "../icons";
 import { ago, ColumnResizer, GhClose, PanelToggle, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
-import { usePrefs } from "../../prefs";
+import { DEFAULT_PREFS, usePrefs } from "../../prefs";
+import { Resizer } from "../Resizer";
 import { useEvent } from "../../useEvent";
 import { NewPull, PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
@@ -199,6 +200,8 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
 
   const { prefs, update } = usePrefs();
   const folded = prefs.ghNavCollapsed;
+  // With every section folded the zone is just its headers; a set height would leave it half empty.
+  const allFolded = folded.pulls && folded.issues && folded.actions;
   const section = (kind: GhKind, label: string, count: React.ReactNode, rows: React.ReactNode, extra?: React.ReactNode) => (
     <section className="gh-nav-section">
       <div className="gh-nav-head">
@@ -229,7 +232,26 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
   const list = (rows: React.ReactNode[], empty: string) => (data ? rows.length ? <ul className="gh-nav-pulls">{rows}</ul> : <div className="gh-nav-empty dim">{empty}</div> : null);
   const data = summary.data;
   return (
-    <div className="gh-nav" aria-label="GitHub">
+    <>
+      {/* The bar between the branch list and the GitHub zone; drag it to share the height. */}
+      <Resizer
+        axis="y"
+        invert
+        className="gh-nav-resizer"
+        label="GitHub 영역 높이"
+        value={prefs.layout.ghNav}
+        min={120}
+        max={720}
+        onChange={(ghNav) => update({ layout: { ...prefs.layout, ghNav } })}
+        onReset={() => update({ layout: { ...prefs.layout, ghNav: DEFAULT_PREFS.layout.ghNav } })}
+      />
+    <div className="gh-nav" aria-label="GitHub" style={allFolded ? undefined : { height: prefs.layout.ghNav }}>
+      <div className="gh-nav-title">
+        <strong>GitHub</strong>
+        <span className="dim" title={`${gh.owner}/${gh.name}`}>
+          {gh.owner}/{gh.name}
+        </span>
+      </div>
       {section(
         "pulls",
         "PULL REQUESTS",
@@ -272,5 +294,6 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
         </div>
       )}
     </div>
+    </>
   );
 }

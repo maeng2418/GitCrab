@@ -38,7 +38,7 @@ export interface Prefs {
   /** Commit panel lists every file in the commit's tree, not only changes. */
   viewAllFiles: boolean;
   /** Pixel widths of resizable panels and graph columns. graph 0 = fit the lanes. */
-  layout: { left: number; side: number; refs: number; graph: number; author: number; date: number; sha: number; messageBox: number; /** GitHub screens: list column and detail sidebar. */ ghList: number; ghSide: number };
+  layout: { left: number; side: number; refs: number; graph: number; author: number; date: number; sha: number; messageBox: number; /** GitHub screens: list column and detail sidebar. */ ghList: number; ghSide: number; /** Height of the left panel's GitHub zone. */ ghNav: number };
   /** GitHub screens: whether the list column and the detail sidebar are shown. */
   ghPanels: { list: boolean; side: boolean };
   /** Left-panel GitHub sections the user folded away. */
@@ -83,7 +83,7 @@ export const DEFAULT_PREFS: Prefs = {
   fileListMode: "path",
   fileSort: "asc",
   viewAllFiles: false,
-  layout: { left: 250, side: 380, refs: 170, graph: 0, author: 150, date: 110, sha: 72, messageBox: 220, ghList: 400, ghSide: 236 },
+  layout: { left: 250, side: 380, refs: 170, graph: 0, author: 150, date: 110, sha: 72, messageBox: 220, ghList: 400, ghSide: 236, ghNav: 320 },
   ghPanels: { list: true, side: true },
   ghNavCollapsed: { pulls: false, issues: true, actions: true },
   commitTemplate: "",
