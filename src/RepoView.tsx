@@ -30,6 +30,12 @@ const WIP = "WIP";
 // Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
 const EMPTY_ROWS: GraphRow[] = [];
 
+/** The line of git's output that says what went wrong. */
+export function fetchFailureReason(output: string): string {
+  const lines = output.split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines[lines.length - 1] ?? "원인을 알 수 없습니다";
+}
+
 const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
 const OPERATION_LABEL: Record<Operation, string> = {
@@ -318,6 +324,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener("focus", onFocus);
   }, [active]);
 
+  const autoFetchFailures = useRef(0);
+  useEffect(() => {
+    autoFetchFailures.current = 0;
+  }, [repo]);
   // Auto-fetch (Preferences > General). Silent unless it fails.
   useEffect(() => {
     if (!active || prefs.autoFetchMinutes <= 0) return;
@@ -325,8 +335,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       if (busyRef.current || !refs?.remoteNames.length) return;
       try {
         await api.action(repo, { type: "fetch", prune: prefs.autoPrune });
-      } catch {
-        notify("warn", "자동 fetch에 실패했습니다. 직접 fetch해서 자세한 내용을 확인하세요.");
+        autoFetchFailures.current = 0;
+      } catch (e) {
+        // One miss is usually another git client fetching at the same moment or a network blip;
+        // the next round retries. Speak up only when it keeps failing, and say why.
+        if (++autoFetchFailures.current === 2) notify("warn", `자동 fetch가 계속 실패합니다: ${fetchFailureReason(errorText(e))}`);
         return;
       }
       // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
