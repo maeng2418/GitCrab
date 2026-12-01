@@ -57,7 +57,7 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 **작업 트리와 커밋**
 
 - 파일·hunk 단위 스테이징, 변경 전체 버리기
-- Path / Tree 파일 목록, hunk / split diff 보기
+- Path / Tree 파일 목록, hunk / split diff 보기. 드래그하면 코드만 선택되고, split에서는 한쪽만 선택됩니다
 - 커밋 메시지 수정(reword), 인터랙티브 리베이스
 - 대부분의 작업을 Undo / Redo (⌘Z / ⌘⇧Z)
 
@@ -78,7 +78,18 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 - 프로필마다 환경설정, 열어 둔 탭, 최근 저장소, SSH 키, GitHub 계정이 따로 저장됨
 - 전환하면 그 프로필의 작성자가 `~/.gitconfig`의 `user.name` / `user.email`에 기록됨
 
-**SSH와 GitHub**
+**GitHub: Pull Request · Issue · Actions**
+
+GitHub 저장소를 열면 좌측 패널에 GitHub 영역이 생기고, 항목을 누르면 그래프 자리에 목록과 상세 화면이 열립니다. 요청은 현재 프로필의 GitHub 계정으로 나갑니다.
+
+- **Pull Request**: 생성, 편집, 닫기, 병합(squash · merge · rebase). 병합할 수 없으면 버튼이 꺼지고 이유가 표시됩니다.
+- **리뷰**: 승인 / 변경 요청 / 코멘트 제출, 리뷰별로 묶인 코드 대화, 답글·편집·삭제·대화 해결, diff 줄에 코멘트 달기, 미해결 대화만 보기
+- **PR 정보**: 리뷰어 요청, 담당자, 라벨을 검색해서 고르기, 커밋별 diff, 체크 결과, PR 브랜치 체크아웃
+- **Issue**: 생성, 편집, 댓글, 닫기(완료 / 하지 않음), 라벨, 담당자, 마일스톤, 대화 잠금
+- **Actions**: `workflow_dispatch` 워크플로를 입력값과 함께 실행, Job·Step 진행 상황, 로그, 취소, 다시 실행
+- 본문과 댓글은 Markdown으로 표시하고, 체크리스트는 눌러서 체크할 수 있습니다
+
+**SSH와 GitHub 계정**
 
 - SSH 키 생성(Ed25519, RSA 4096), 프로필별 키 목록, 공개키 복사
 - 앱 안에서 GitHub 로그인, 만든 키를 GitHub 계정에 바로 등록
@@ -109,7 +120,7 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 - [Rust](https://rustup.rs) 1.95 이상
 - Node.js와 pnpm 10
 - `git`
-- [GitHub CLI](https://cli.github.com) `gh` — 선택 사항입니다. GitHub 저장소 목록, 앱 내 로그인, SSH 키 등록에만 씁니다.
+- [GitHub CLI](https://cli.github.com) `gh` — GitHub 기능(Pull Request · Issue · Actions, 저장소 목록, 앱 내 로그인, SSH 키 등록)에 필요합니다. 없어도 Git 기능은 모두 동작합니다.
 
 ## 개발
 
@@ -154,6 +165,7 @@ cp -R src-tauri/target/release/bundle/macos/GitCrab.app /Applications/
 | ⌘⇧S / ⌘⇧U | 모두 스테이징 / 모두 언스테이징 |
 | ⌘Enter / ⌘⇧Enter | 커밋 / 전체 스테이징 후 커밋 |
 | ⌘Z / ⌘⇧Z | 실행 취소 / 다시 실행 |
+| Esc | GitHub 화면을 닫고 그래프로 돌아가기 |
 | ⌘+ / ⌘- / ⌘0 | 확대 / 축소 / 실제 크기 |
 
 ## 프로젝트 구조
@@ -165,7 +177,10 @@ src/                    React 프런트엔드
   api.ts                Rust 명령 호출을 모은 곳
   prefs.tsx             프로필별 환경설정
   profiles.ts           프로필 목록과 전환
+  github.ts             GitHub API 호출과 응답 타입
+  markdown.ts           GitHub Markdown 파서 (HTML을 실행하지 않음)
   components/           GraphView, StagingPanel, CommitPanel, Preferences …
+  components/github/    Pull Request · Issue · Actions 화면
   *.test.ts             순수 로직 단위 테스트
 src-tauri/
   src/lib.rs            Tauri 명령 등록, 통합 테스트
@@ -173,7 +188,7 @@ src-tauri/
   src/graph.rs          커밋 그래프 레인 계산
   src/actions.rs        checkout, merge, rebase 등 변경 작업
   src/undo.rs           Undo / Redo 기록
-  src/github.rs         gh CLI를 통한 로그인과 SSH 키 등록
+  src/github.rs         gh CLI를 통한 로그인, SSH 키 등록, GitHub API 요청
   src/ssh.rs            SSH 키 생성과 목록
   icons/                앱 아이콘 (source/app-icon.png가 원본)
 ```
@@ -183,4 +198,5 @@ src-tauri/
 - **프로필, 환경설정, 탭 목록**: 앱 웹뷰의 localStorage. 저장소 안에는 아무것도 쓰지 않습니다.
 - **Git 설정**: 작성자, 서명, 기본 브랜치 등은 `git config`로 `~/.gitconfig` 또는 저장소의 `.git/config`에 기록합니다.
 - **SSH 키**: `~/.ssh` 아래에 `ssh-keygen`으로 만듭니다. 이미 있는 파일은 덮어쓰지 않습니다.
-- **GitHub 토큰**: 앱이 보관하지 않습니다. `gh` CLI가 macOS 키체인에 저장한 토큰을 그때그때 읽어 씁니다.
+- **GitHub 토큰**: 앱이 파일로 보관하지 않습니다. `gh` CLI가 macOS 키체인에 저장한 토큰을 읽어 실행 중에만 메모리에 둡니다.
+- **GitHub 데이터**: Pull Request, Issue, Actions 내용은 저장하지 않고 열 때마다 GitHub에서 읽습니다.
