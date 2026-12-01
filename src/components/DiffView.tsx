@@ -30,27 +30,29 @@ const UnifiedLines = memo(function UnifiedLines({ hunk }: { hunk: Hunk }) {
 
 /** One side of a split row; an empty cell keeps the two columns aligned. */
 function SplitHalf({ line, side }: { line: DiffLine | null; side: "old" | "new" }) {
+  // `side-*` lets a drag select text on one side only (see the mousedown handler on the body).
+  const at = `side-${side}`;
   if (!line) {
     return (
       <>
-        <td className="ln filler" />
-        <td className="code filler" />
+        <td className={`ln filler ${at}`} />
+        <td className={`code filler ${at}`} />
       </>
     );
   }
   if (line.kind === "meta") {
     return (
       <>
-        <td className="ln" />
-        <td className="code eof-marker">{line.text}</td>
+        <td className={`ln ${at}`} />
+        <td className={`code eof-marker ${at}`}>{line.text}</td>
       </>
     );
   }
   const changed = line.kind === "add" || line.kind === "del";
   return (
     <>
-      <td className={`ln ${changed ? line.kind : ""}`}>{side === "old" ? line.oldNo : line.newNo}</td>
-      <td className={`code ${changed ? line.kind : ""}`}>
+      <td className={`ln ${at} ${changed ? line.kind : ""}`}>{side === "old" ? line.oldNo : line.newNo}</td>
+      <td className={`code ${at} ${changed ? line.kind : ""}`}>
         <span className="sign">{sign(line)}</span>
         {line.text}
       </td>
@@ -154,6 +156,13 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
       </div>
       <div
         className={`diff-body${prefs.wordWrap ? "" : " nowrap"}${prefs.showLineNumbers ? "" : " no-ln"}`}
+        // Split view: a drag selects only the side it started on. Set on the element directly so the
+        // memoised rows do not re-render.
+        onMouseDown={(e) => {
+          const cell = (e.target as HTMLElement).closest?.("td.side-old, td.side-new");
+          if (cell) e.currentTarget.dataset.selectSide = cell.classList.contains("side-old") ? "old" : "new";
+          else delete e.currentTarget.dataset.selectSide;
+        }}
         style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}
       >
         {loading && !diff && <div className="empty">불러오는 중…</div>}

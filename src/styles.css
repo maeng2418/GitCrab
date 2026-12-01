@@ -4119,3 +4119,15 @@ span.gh-nav-fold {
   box-shadow: inset 3px 0 0 var(--accent);
   background-image: linear-gradient(rgba(255, 122, 89, 0.14), rgba(255, 122, 89, 0.14));
 }
+
+/* Diff selection: in split view a drag stays on the side it started on, and line numbers, +/-
+   signs and hunk headers never join the selection, so what is copied is the code. */
+.diff-body[data-select-side="old"] td.side-new,
+.diff-body[data-select-side="new"] td.side-old,
+.hunk-lines td.ln,
+.hunk-lines td.sign,
+.hunk-lines .code .sign,
+.hunk-header {
+  user-select: none;
+  -webkit-user-select: none;
+}
