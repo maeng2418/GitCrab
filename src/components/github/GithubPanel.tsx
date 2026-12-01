@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { github, runState, RUN_LABEL, type Gh, type GhIssue } from "../../github";
 import { ChevronDown, ChevronRight, CloseIcon, PlusIcon } from "../icons";
-import { ago, ColumnResizer, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
+import { ago, ColumnResizer, PanelToggle, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
 import { usePrefs } from "../../prefs";
 import { NewPull, PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
@@ -114,6 +114,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
             <button className="btn primary small" onClick={() => (kind === "actions" ? setDispatching(true) : onRoute({ kind, id: "new" }))}>
               <PlusIcon size={13} /> {kind === "pulls" ? "새 PR" : kind === "issues" ? "새 이슈" : "워크플로 실행"}
             </button>
+            {route.id !== undefined && <PanelToggle which="list" only="open" />}
             <button className="icon-btn" aria-label="그래프로 돌아가기" title="그래프로 돌아가기 (Esc)" onClick={() => onRoute(null)}>
               <CloseIcon size={14} />
             </button>

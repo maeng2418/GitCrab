@@ -75,7 +75,7 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
     <div className="gh-detail">
       <header className="gh-detail-head">
         <div className="gh-title-row">
-          <PanelToggle which="list" />
+          <PanelToggle which="list" only="closed" />
           <StatePill kind={s === "running" || s === "waiting" ? "running" : s === "success" ? "success" : s === "failure" ? "failure" : "neutral"}>{RUN_LABEL[s]}</StatePill>
           <h2>
             {r.display_title} <span className="dim">#{r.run_number}</span>

@@ -296,10 +296,11 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const blocker = mergeBlocker(pr, talk.data?.decision ?? null);
   const mergeBlocked = blocker !== null;
   return (
-    <div className="gh-detail">
+    <div className="gh-detail split">
+      <div className="gh-detail-col">
       <header className="gh-detail-head">
         <div className="gh-title-row">
-          <PanelToggle which="list" />
+          <PanelToggle which="list" only="closed" />
           <StatePill kind={state}>{{ open: "Open", closed: "Closed", merged: "Merged", draft: "Draft" }[state]}</StatePill>
           <h2>
             {pr.title} <span className="dim">#{pr.number}</span>
@@ -312,7 +313,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           <button className="btn" onClick={() => onOpenUrl(pr.html_url)}>
             브라우저에서 열기
           </button>
-          <PanelToggle which="side" />
+          <PanelToggle which="side" only="closed" />
         </div>
         <div className="dim small">
           <strong className="gh-strong">{pr.user.login}</strong> 님이 <span className="mono gh-ref">{pr.head.ref}</span> → <span className="mono gh-ref">{pr.base.ref}</span> 으로 병합 요청 · 커밋 {pr.commits}개 · 파일 {pr.changed_files}개 <span className="gh-add">+{pr.additions}</span> <span className="gh-del">−{pr.deletions}</span>
@@ -415,8 +416,14 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             ))}
         </div>
 
+      </div>
+      </div>
         {panels.side && <ColumnResizer which="ghSide" />}
         <aside className="gh-side" hidden={!panels.side}>
+          <div className="gh-side-top">
+            <PanelToggle which="side" only="open" />
+            <span>상세 정보</span>
+          </div>
           {pr.state === "open" && <ReviewBox own={pr.user.login === me} mine={verdicts.get(me) ?? null} onSubmit={(event, body) => api.submitReview(number, event, body).then(reloadAll)} />}
           <SideSection
             title="리뷰어"
@@ -460,7 +467,6 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             </button>
           </SideSection>
         </aside>
-      </div>
     </div>
   );
 }
@@ -533,7 +539,7 @@ export function NewPull(p: { api: GithubApi; head: string | null; branches: stri
     <div className="gh-detail">
       <header className="gh-detail-head">
         <div className="gh-title-row">
-          <PanelToggle which="list" />
+          <PanelToggle which="list" only="closed" />
           <h2>새 Pull Request</h2>
         </div>
         <div className="dim small">GitHub에 push된 브랜치만 PR로 만들 수 있습니다.</div>

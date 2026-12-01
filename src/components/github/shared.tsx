@@ -361,9 +361,10 @@ export function ColumnResizer({ which }: { which: "ghList" | "ghSide" }) {
 }
 
 /** Header button that hides or shows the list column or the detail sidebar; remembered per profile. */
-export function PanelToggle({ which }: { which: "list" | "side" }) {
+export function PanelToggle({ which, only }: { which: "list" | "side"; /** Render only in this state: the fold button lives on its panel, the unfold button where the panel was. */ only: "open" | "closed" }) {
   const { prefs, update } = usePrefs();
   const open = prefs.ghPanels[which];
+  if (open !== (only === "open")) return null;
   const name = which === "list" ? "목록" : "사이드바";
   return (
     <button className={`icon-btn gh-panel-toggle ${which}${open ? " on" : ""}`} aria-pressed={open} aria-label={`${name} ${open ? "접기" : "펼치기"}`} title={`${name} ${open ? "접기" : "펼치기"}`} onClick={() => update({ ghPanels: { ...prefs.ghPanels, [which]: !open } })}>

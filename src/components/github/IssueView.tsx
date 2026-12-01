@@ -52,10 +52,11 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
   };
 
   return (
-    <div className="gh-detail">
+    <div className="gh-detail split">
+      <div className="gh-detail-col">
       <header className="gh-detail-head">
         <div className="gh-title-row">
-          <PanelToggle which="list" />
+          <PanelToggle which="list" only="closed" />
           <StatePill kind={it.state}>{it.state === "open" ? "Open" : "Closed"}</StatePill>
           <h2>
             {it.title} <span className="dim">#{it.number}</span>
@@ -68,7 +69,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
           <button className="btn" onClick={() => onOpenUrl(it.html_url)}>
             브라우저에서 열기
           </button>
-          <PanelToggle which="side" />
+          <PanelToggle which="side" only="closed" />
         </div>
         <div className="dim small">
           <strong className="gh-strong">{it.user.login}</strong> 님이 열었습니다 · 댓글 {it.comments}개{it.locked ? " · 대화 잠김" : ""}
@@ -102,8 +103,14 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
             }
           />
         </div>
+      </div>
+      </div>
         {panels.side && <ColumnResizer which="ghSide" />}
         <aside className="gh-side" hidden={!panels.side}>
+          <div className="gh-side-top">
+            <PanelToggle which="side" only="open" />
+            <span>상세 정보</span>
+          </div>
           <IssueSidebar api={api} issue={it} act={act} onError={onError} />
           <SideSection title="마일스톤" action="설정" onAction={pickMilestone}>
             {it.milestone ? <div>{it.milestone.title}</div> : <div className="dim">없음</div>}
@@ -114,7 +121,6 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
             </button>
           </SideSection>
         </aside>
-      </div>
     </div>
   );
 }
@@ -126,7 +132,7 @@ export function NewIssue(p: { api: GithubApi; onCreated: (number: number) => voi
     <div className="gh-detail">
       <header className="gh-detail-head">
         <div className="gh-title-row">
-          <PanelToggle which="list" />
+          <PanelToggle which="list" only="closed" />
           <h2>새 이슈</h2>
         </div>
       </header>

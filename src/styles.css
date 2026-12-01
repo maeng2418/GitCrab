@@ -3860,3 +3860,30 @@ button.gh-patch-gutter:hover {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
+
+/* Detail with a sidebar: the sidebar runs the full height beside the header and the content. */
+.gh-detail.split {
+  flex-direction: row;
+}
+.gh-detail-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.gh-side-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -4px;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.gh-list-title .gh-panel-toggle,
+.gh-side-top .gh-panel-toggle {
+  width: 26px;
+  height: 24px;
+}
