@@ -123,7 +123,7 @@ export interface GhThread {
 export type MergeMethod = "merge" | "squash" | "rebase";
 export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 
-async function call<T>(gh: Gh, method: string, path: string, body?: unknown, accept?: string): Promise<T> {
+async function call<T>(gh: Gh, method: string, path: string, body?: unknown, accept?: string, /** Return the body as text even without a text media type. */ raw = false): Promise<T> {
   const text = await invoke<string>("github_api", {
     account: gh.account,
     method,
@@ -131,7 +131,7 @@ async function call<T>(gh: Gh, method: string, path: string, body?: unknown, acc
     body: body === undefined ? null : JSON.stringify(body),
     accept: accept ?? null,
   });
-  if (accept && !accept.includes("json")) return text as T;
+  if (raw || (accept && !accept.includes("json"))) return text as T;
   return (text.trim() ? JSON.parse(text) : null) as T;
 }
 
@@ -224,7 +224,8 @@ export function github(gh: Gh) {
     runs: () => get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=30`),
     run: (id: number) => get<GhRun>(`${r}/actions/runs/${id}`),
     jobs: (id: number) => get<{ jobs: GhJob[] }>(`${r}/actions/runs/${id}/jobs?per_page=100`),
-    jobLog: (id: number) => call<string>(gh, "GET", `${r}/actions/jobs/${id}/logs`, undefined, "text/plain"),
+    // The endpoint rejects any Accept other than JSON, then redirects to the plain-text log.
+    jobLog: (id: number) => call<string>(gh, "GET", `${r}/actions/jobs/${id}/logs`, undefined, undefined, true),
     workflows: () => get<{ workflows: GhWorkflow[] }>(`${r}/actions/workflows?per_page=100`),
     dispatch: (workflowId: number, ref: string, inputs: Record<string, string>) => call<null>(gh, "POST", `${r}/actions/workflows/${workflowId}/dispatches`, { ref, inputs }),
     cancelRun: (id: number) => call<null>(gh, "POST", `${r}/actions/runs/${id}/cancel`),
