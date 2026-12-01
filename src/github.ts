@@ -143,16 +143,16 @@ export function github(gh: Gh) {
     viewer: () => get<GhUser>("user"),
     repo: () => get<{ default_branch: string; allow_squash_merge: boolean; allow_merge_commit: boolean; allow_rebase_merge: boolean }>(r),
 
-    /** Counts and the latest few open pull requests, issues and workflow runs for the left panel. */
+    /** Counts plus the latest open pull requests and issues (up to 50 each) and 20 workflow runs for the left panel. */
     summary: async () => {
       const item = "number title author{login}";
-      const query = `query($o:String!,$r:String!){repository(owner:$o,name:$r){issues(states:OPEN,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{${item}}} pullRequests(states:OPEN,first:5,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{${item} isDraft}}}}`;
+      const query = `query($o:String!,$r:String!){repository(owner:$o,name:$r){issues(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{${item}}} pullRequests(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{${item} isDraft}}}}`;
       type Node = { number: number; title: string; author: { login: string } | null; isDraft?: boolean };
       const none = { total_count: 0, workflow_runs: [] as GhRun[] };
       const [res, running, recent] = await Promise.all([
         call<{ data: { repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } } }>(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name } }),
         get<{ total_count: number }>(`${r}/actions/runs?status=in_progress&per_page=1`).catch(() => none),
-        get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=5`).catch(() => none),
+        get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=20`).catch(() => none),
       ]);
       const repo = res.data.repository;
       return { pulls: repo.pullRequests.nodes, pullCount: repo.pullRequests.totalCount, issues: repo.issues.nodes, issueCount: repo.issues.totalCount, runs: recent.workflow_runs, running: running.total_count };

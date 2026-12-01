@@ -3822,3 +3822,13 @@ button.gh-patch-gutter:hover {
   color: var(--gh-bad);
   font-weight: 600;
 }
+
+/* Each left-panel GitHub list scrolls on its own, about five rows tall, so all three headers stay in view. */
+.gh-nav {
+  max-height: 62%;
+}
+.gh-nav-pulls {
+  max-height: 204px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
