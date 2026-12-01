@@ -184,6 +184,8 @@ function ExistingKeys(p: {
   owned: string[];
   profileName: string;
   account: string;
+  /** Changes when keys were created or registered: the files and GitHub are read again. */
+  version: number;
   onUse: (privatePath: string) => void;
   onAdd: (privatePath: string) => void;
   onRemove: (privatePath: string) => void;
@@ -203,12 +205,12 @@ function ExistingKeys(p: {
     return () => {
       stale = true;
     };
-  }, [p.account]);
+  }, [p.account, p.version]);
   const isRegistered = (k: SshKey) => onGithub.includes(k.publicKey.split(/\s+/).slice(0, 2).join(" "));
   const ownedKey = p.owned.join("\n");
   useEffect(() => {
     api.listSshKeys().then(setKeys).catch(() => setKeys([]));
-  }, [ownedKey]);
+  }, [ownedKey, p.version]);
   const mine = keys?.filter((k) => p.owned.includes(k.privatePath)) ?? [];
   const others = keys?.filter((k) => !p.owned.includes(k.privatePath)) ?? [];
   const paths = (k: SshKey) => (
@@ -284,6 +286,8 @@ function GenerateKey(p: {
   /** GitHub login of the active profile; empty when none is set. */
   account: string;
   onGenerated: (path: string) => void;
+  /** The new key was added to the GitHub account. */
+  onRegistered: () => void;
   onUse: () => void;
   onError: (msg: string) => void;
 }) {
@@ -310,6 +314,7 @@ function GenerateKey(p: {
       if (register && p.account) {
         await api.githubAddSshKey(p.account, `${path}.pub`, KEY_TITLE);
         setRegistered(true);
+        p.onRegistered();
       }
     } catch (e) {
       p.onError(String(e).replace(/^Error: /, ""));
@@ -391,6 +396,10 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   // Keys of this profile; the selected key always counts as one of them.
   const ownedKeys = [...new Set([...prefs.sshKeys, prefs.sshPrivateKey].filter(Boolean))];
   const withKey = (path: string) => [...new Set([...ownedKeys, path])];
+  // A key made again under a path the profile already lists leaves ownedKeys as it was, so the
+  // list is told to read the files again.
+  const [keysVersion, setKeysVersion] = useState(0);
+  const keysChanged = () => setKeysVersion((v) => v + 1);
   const [section, setSection] = useState<SectionId>(initialSection ?? "general");
   const [config, setConfig] = useState<GitConfig | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -583,6 +592,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           owned={ownedKeys}
           profileName={active?.label || active?.email || ""}
           account={active?.github ?? ""}
+          version={keysVersion}
           onError={onError}
           onUse={(path) => update({ sshPrivateKey: path, useSshAgent: false })}
           onAdd={(path) => update({ sshKeys: withKey(path) })}
@@ -592,7 +602,11 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           defaultComment={g("user.email")}
           account={active?.github ?? ""}
           defaultName={`id_ed25519_${keySlug(active?.github || active?.email.split("@")[0] || "")}`}
-          onGenerated={(path) => update({ sshPrivateKey: path, sshKeys: withKey(path), useSshAgent: false })}
+          onGenerated={(path) => {
+            update({ sshPrivateKey: path, sshKeys: withKey(path), useSshAgent: false });
+            keysChanged();
+          }}
+          onRegistered={keysChanged}
           onUse={() => update({ useSshAgent: false })}
           agentOn={prefs.useSshAgent}
           onError={onError}
