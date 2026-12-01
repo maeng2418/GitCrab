@@ -106,6 +106,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
       <div className="gh-list">
         <div className="gh-list-head">
           <div className="gh-list-title">
+            {route.id !== undefined && <PanelToggle which="list" only="open" />}
             <h1>{TITLE[kind]}</h1>
             <span className="dim small">
               {gh.owner}/{gh.name}
@@ -114,7 +115,6 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
             <button className="btn primary small" onClick={() => (kind === "actions" ? setDispatching(true) : onRoute({ kind, id: "new" }))}>
               <PlusIcon size={13} /> {kind === "pulls" ? "새 PR" : kind === "issues" ? "새 이슈" : "워크플로 실행"}
             </button>
-            {route.id !== undefined && <PanelToggle which="list" only="open" />}
             <button className="icon-btn" aria-label="그래프로 돌아가기" title="그래프로 돌아가기 (Esc)" onClick={() => onRoute(null)}>
               <CloseIcon size={14} />
             </button>
