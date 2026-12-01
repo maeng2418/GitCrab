@@ -29,14 +29,16 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 
 **[최신 버전 받기 (Releases)](../../releases/latest)** — `GitCrab_0.1.0_aarch64.dmg`, Apple Silicon Mac용
 
-1. `.dmg`를 열고 GitCrab을 Applications 폴더로 끌어다 놓습니다.
-2. 앱이 서명·공증되어 있지 않아 처음 실행할 때 macOS가 막습니다. 터미널에서 아래 명령을 한 번 실행합니다.
+1. `.dmg`를 열고 GitCrab을 Applications 폴더로 끌어다 놓습니다. `.dmg` 창 안에서 바로 실행하지 마세요.
+2. 앱이 Apple 공증을 받지 않아 처음 실행할 때 macOS가 막습니다. 터미널에서 아래 명령을 한 번 실행합니다.
 
    ```sh
    xattr -cr /Applications/GitCrab.app
    ```
 
-3. GitCrab을 엽니다.
+3. Applications 폴더에서 GitCrab을 엽니다.
+
+이 명령을 실행하기 전에 열면 "'GitCrab'은(는) 손상되었기 때문에 열 수 없습니다"라는 경고가 나올 수 있습니다. 파일이 손상된 것이 아니므로 **취소**를 누르고 2단계를 실행하면 됩니다. "휴지통으로 이동"은 누르지 마세요.
 
 `git`이 설치되어 있어야 합니다. Intel Mac용 빌드는 없으며, 아래 [빌드와 설치](#빌드와-설치)대로 직접 빌드하면 됩니다.
 
