@@ -21,7 +21,7 @@ import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
 import type { Identity } from "./authors";
 import { effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
-import { githubRepo, type Gh } from "./github";
+import { canonicalRepo, githubRepo, type Gh } from "./github";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
 import { GH_REFRESH } from "./components/github/shared";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
@@ -92,7 +92,23 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     };
   }, [repo]);
   const githubAccount = profile?.github?.trim() || null;
-  const gh = useMemo<Gh | null>(() => (slug ? { owner: slug[0], name: slug[1], account: githubAccount } : null), [slug, githubAccount]);
+  // The remote URL may predate a rename; ask GitHub for the current name before using it.
+  const [canonical, setCanonical] = useState<{ from: string; slug: [string, string] } | null>(null);
+  const slugKey = slug ? `${slug[0]}/${slug[1]}@${githubAccount ?? ""}` : "";
+  useEffect(() => {
+    if (!slug) return;
+    let stale = false;
+    canonicalRepo({ owner: slug[0], name: slug[1], account: githubAccount })
+      .then((current) => !stale && setCanonical({ from: slugKey, slug: current }))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slugKey]);
+  const resolved = canonical?.from === slugKey ? canonical.slug : slug;
+  const [ghOwner, ghName] = resolved ?? ["", ""];
+  const gh = useMemo<Gh | null>(() => (ghOwner ? { owner: ghOwner, name: ghName, account: githubAccount } : null), [ghOwner, ghName, githubAccount]);
   // Stable element: the left panel is memoised and must not re-render on every graph update.
   const githubNav = useMemo(() => (gh ? <GithubNav gh={gh} route={ghRoute} onRoute={setGhRoute} /> : undefined), [gh, ghRoute]);
   useEffect(() => {

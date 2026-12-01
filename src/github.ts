@@ -228,6 +228,17 @@ export function github(gh: Gh) {
 
 export type GithubApi = ReturnType<typeof github>;
 
+/**
+ * The repository's current owner and name. A remote URL can still carry a name from before a
+ * rename or transfer; GitHub redirects reads from the old name but answers writes (merge, comment,
+ * dispatch) with "Moved Permanently", so every request must use the current one.
+ */
+export async function canonicalRepo(gh: Gh): Promise<[string, string]> {
+  const info = await call<{ full_name: string }>(gh, "GET", `repos/${gh.owner}/${gh.name}`);
+  const [owner, name] = info.full_name.split("/");
+  return owner && name ? [owner, name] : [gh.owner, gh.name];
+}
+
 /** `[owner, name]` of the repository's github.com remote, or null. */
 export const githubRepo = (repo: string) => invoke<[string, string] | null>("github_repo", { repo });
 
