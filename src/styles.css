@@ -3506,3 +3506,48 @@ button.gh-patch-gutter:hover {
     transition: none;
   }
 }
+
+/* Pull request: the reviewer's own box, apart from merging */
+.gh-review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--accent-2);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.gh-review-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+.gh-review textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.gh-review-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.gh-approve:not(:disabled) {
+  background: var(--gh-open);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.gh-request:not(:disabled) {
+  border-color: var(--gh-wait);
+  color: var(--gh-wait);
+}
+.gh-merge-actions {
+  align-items: center;
+}
+.gh-merge-label {
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}

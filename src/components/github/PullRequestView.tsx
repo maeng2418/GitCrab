@@ -30,6 +30,52 @@ export function usePicker() {
   };
 }
 
+/** The signed-in user's review: a comment and one of three verdicts, kept apart from merging. */
+function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: ReviewEvent, body: string) => Promise<unknown> }) {
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState<ReviewEvent | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (event: ReviewEvent) => {
+    if (event !== "APPROVE" && !body.trim()) return setError("코멘트를 입력하세요");
+    setBusy(event);
+    setError(null);
+    try {
+      await p.onSubmit(event, body.trim());
+      setBody("");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="gh-review" aria-label="내 리뷰">
+      <div className="gh-review-head">
+        <strong>내 리뷰</strong>
+        <span className={`gh-verdict ${p.mine?.toLowerCase() ?? ""}`}>{p.mine ? REVIEW_LABEL[p.mine] : "아직 제출 안 함"}</span>
+      </div>
+      <textarea className="input" rows={3} value={body} placeholder="리뷰 코멘트 (승인은 선택)" aria-label="리뷰 코멘트" onChange={(e) => (setBody(e.target.value), setError(null))} />
+      {error && (
+        <div className="gh-error" role="alert">
+          {error}
+        </div>
+      )}
+      <button className="btn gh-approve" disabled={!!busy || p.own} onClick={() => void submit("APPROVE")}>
+        {busy === "APPROVE" ? "제출 중…" : "승인"}
+      </button>
+      <div className="gh-review-row">
+        <button className="btn gh-request" disabled={!!busy || p.own} onClick={() => void submit("REQUEST_CHANGES")}>
+          {busy === "REQUEST_CHANGES" ? "제출 중…" : "변경 요청"}
+        </button>
+        <button className="btn" disabled={!!busy} onClick={() => void submit("COMMENT")}>
+          {busy === "COMMENT" ? "제출 중…" : "코멘트만"}
+        </button>
+      </div>
+      {p.own && <div className="dim small">내가 만든 PR은 승인하거나 변경 요청할 수 없습니다.</div>}
+    </section>
+  );
+}
+
 function Thread(p: { root: GhReviewComment; comments: GhReviewComment[]; me: string; resolved: boolean | null; onReply: (body: string) => Promise<unknown>; onEdit: (id: number, body: string) => Promise<unknown>; onDelete: (id: number) => Promise<unknown>; onResolve?: () => void }) {
   const hunk = p.root.diff_hunk.split("\n").slice(-4);
   return (
@@ -161,10 +207,9 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
     const ok = await dialogs.confirm({ title: MERGE_LABEL[method], message: `#${pr.number} ${pr.title}\n${pr.head.ref} → ${pr.base.ref} 로 병합합니다. 되돌리려면 revert PR이 필요합니다.`, confirmLabel: "병합" });
     if (ok) void act(() => api.mergePull(number, method));
   };
-  const review = async (event: ReviewEvent) => {
-    const label = { APPROVE: "승인", REQUEST_CHANGES: "변경 요청", COMMENT: "코멘트" }[event];
-    const body = await dialogs.prompt({ title: `리뷰 제출: ${label}`, label: event === "APPROVE" ? "코멘트 (선택)" : "코멘트", multiline: true, confirmLabel: "제출", validate: (v) => (event !== "APPROVE" && !v.trim() ? "코멘트를 입력하세요" : null) });
-    if (body !== null) void act(() => api.submitReview(number, event, body));
+  const closePull = async () => {
+    const ok = await dialogs.confirm({ title: "Pull Request 닫기", message: `#${pr.number} ${pr.title}\n병합하지 않고 닫습니다. 닫은 뒤에도 "PR 다시 열기"로 되돌릴 수 있습니다.`, confirmLabel: "PR 닫기" });
+    if (ok) void act(() => api.updatePull(number, { state: "closed" }));
   };
   const menuAt = (e: React.MouseEvent<HTMLElement>, items: MenuItem[]) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -266,30 +311,16 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                   <li className={pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none"}>{pr.merged ? "병합됨" : pr.mergeable === false ? `${pr.base.ref} 와 충돌이 있습니다` : pr.mergeable ? `${pr.base.ref} 와 충돌 없음` : "병합 가능 여부 확인 중"}</li>
                 </ul>
                 <div className="gh-merge-actions">
+                  <span className="gh-merge-label">병합</span>
+                  <span className="spacer" />
+                  {!pr.merged && (
+                    <button className={`btn${pr.state === "open" ? " danger" : ""}`} disabled={busy} onClick={() => void (pr.state === "open" ? closePull() : act(() => api.updatePull(number, { state: "open" })))}>
+                      {pr.state === "open" ? "PR 닫기" : "PR 다시 열기"}
+                    </button>
+                  )}
                   {pr.state === "open" && (
                     <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: MERGE_LABEL[m], onClick: () => void merge(m) }))) : void merge(methods[0]))}>
                       {pr.draft ? "Draft 상태" : methods.length > 1 ? "병합 ▾" : MERGE_LABEL[methods[0] ?? "merge"]}
-                    </button>
-                  )}
-                  {pr.state === "open" && (
-                    <button
-                      className="btn"
-                      disabled={busy}
-                      onClick={(e) =>
-                        menuAt(e, [
-                          { label: "승인 (Approve)", disabled: pr.user.login === me, hint: pr.user.login === me ? "내 PR" : undefined, onClick: () => void review("APPROVE") },
-                          { label: "변경 요청", disabled: pr.user.login === me, onClick: () => void review("REQUEST_CHANGES") },
-                          { label: "코멘트만", onClick: () => void review("COMMENT") },
-                        ])
-                      }
-                    >
-                      리뷰 제출 ▾
-                    </button>
-                  )}
-                  <span className="spacer" />
-                  {!pr.merged && (
-                    <button className={`btn${pr.state === "open" ? " danger" : ""}`} disabled={busy} onClick={() => void act(() => api.updatePull(number, { state: pr.state === "open" ? "closed" : "open" }))}>
-                      {pr.state === "open" ? "PR 닫기" : "PR 다시 열기"}
                     </button>
                   )}
                 </div>
@@ -345,6 +376,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
         </div>
 
         <aside className="gh-side">
+          {pr.state === "open" && <ReviewBox own={pr.user.login === me} mine={verdicts.get(me) ?? null} onSubmit={(event, body) => api.submitReview(number, event, body).then(reloadAll)} />}
           <SideSection
             title="리뷰어"
             action="요청"
