@@ -21,7 +21,7 @@ import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
 import type { Identity } from "./authors";
-import { effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
+import { appAuthor, effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
 import { canonicalRepo, githubRepo, type Gh } from "./github";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
 import { GH_REFRESH } from "./components/github/shared";
@@ -108,7 +108,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const openMenu = useContextMenu();
   const dialogs = useDialogs();
   // GitHub screens (pull requests, issues, Actions) replace the graph while a route is set.
-  const { active: profile } = useProfiles();
+  const { active: profile, syncGitConfig } = useProfiles();
+  const { authorName, authorEmail } = appAuthor(profile, syncGitConfig);
   const [slug, setSlug] = useState<[string, string] | null>(null);
   const [ghRoute, setGhRoute] = useState<GhRoute | null>(null);
   useEffect(() => {
@@ -262,13 +263,13 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     const read = () =>
       api
         .gitConfig(repo)
-        .then((c) => setMe(effectiveIdentity(c)))
+        .then((c) => setMe(effectiveIdentity(c, { authorName, authorEmail })))
         .catch(() => setMe(null));
     void read();
     // A profile switch changes who "me" is.
     window.addEventListener(IDENTITY_EVENT, read);
     return () => window.removeEventListener(IDENTITY_EVENT, read);
-  }, [repo, active]);
+  }, [repo, active, authorName, authorEmail]);
 
   // Compare the cheap fingerprint with the last loaded state and reload only what changed.
   // Returns the wall-clock cost of the fingerprint call (one poll's git cost). Throws if the fingerprint fails.

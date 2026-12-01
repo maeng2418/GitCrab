@@ -33,7 +33,7 @@ pub struct GitConfig {
 
 fn read_scope(repo: &Path, scope: &str) -> BTreeMap<String, String> {
     // `git config --list` fails when the scope file does not exist yet; treat as empty.
-    let raw = git::run(repo, &["config", scope, "--list", "-z"]).unwrap_or_default();
+    let raw = git::run_user_config(repo, &["config", scope, "--list", "-z"]).unwrap_or_default();
     raw.split('\0')
         .filter_map(|entry| entry.split_once('\n'))
         .filter(|(k, _)| KEYS.iter().any(|allowed| allowed.eq_ignore_ascii_case(k)))
@@ -81,11 +81,11 @@ pub fn set(repo: Option<&Path>, scope: &str, key: &str, value: Option<&str>) -> 
         (_, None) => home.into(),
     };
     match value.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(v) => git::run(&cwd, &["config", flag, key, v]).map(|_| ()),
+        Some(v) => git::run_user_config(&cwd, &["config", flag, key, v]).map(|_| ()),
         // Exit code 5 means the key was not set: already the desired state.
-        None => match git::run(&cwd, &["config", flag, "--unset-all", key]) {
+        None => match git::run_user_config(&cwd, &["config", flag, "--unset-all", key]) {
             Ok(_) => Ok(()),
-            Err(_) if git::run(&cwd, &["config", flag, "--get", key]).is_err() => Ok(()),
+            Err(_) if git::run_user_config(&cwd, &["config", flag, "--get", key]).is_err() => Ok(()),
             Err(e) => Err(e),
         },
     }

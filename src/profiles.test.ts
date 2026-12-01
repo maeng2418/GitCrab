@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFirst, effectiveIdentity, identityChanges, initProfiles, type Profile } from "./profiles";
+import { activeFirst, appAuthor, effectiveIdentity, identityChanges, initProfiles, type Profile } from "./profiles";
 
 const fakeStore = (data: Record<string, string> = {}) => ({
   data,
@@ -57,5 +57,16 @@ describe("profiles", () => {
   it("prefers local config over global", () => {
     const id = effectiveIdentity({ global: { "user.name": "G", "user.email": "g@x" }, local: { "user.email": "l@x" } });
     expect(id).toEqual({ name: "G", email: "l@x", local: true });
+  });
+  it("puts the author the app applies between local and global config", () => {
+    const config = { global: { "user.name": "G", "user.email": "g@x" }, local: {} };
+    expect(effectiveIdentity(config, { authorName: null, authorEmail: "p@x" })).toEqual({ name: "G", email: "p@x", local: false });
+    expect(effectiveIdentity({ ...config, local: { "user.email": "l@x" } }, { authorName: "P", authorEmail: "p@x" })).toEqual({ name: "P", email: "l@x", local: true });
+  });
+  it("gives the app an author only when ~/.gitconfig does not carry the profile", () => {
+    expect(appAuthor(home, true)).toEqual({ authorName: null, authorEmail: null });
+    expect(appAuthor(home, false)).toEqual({ authorName: "Kim", authorEmail: "kim@home.example" });
+    expect(appAuthor({ ...home, name: " " }, false)).toEqual({ authorName: null, authorEmail: "kim@home.example" });
+    expect(appAuthor(null, false)).toEqual({ authorName: null, authorEmail: null });
   });
 });

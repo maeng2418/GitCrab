@@ -21,6 +21,8 @@ type KeyValueStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const LIST_KEY = "gitcrab.profiles";
 const ACTIVE_KEY = "gitcrab.activeProfile";
+/** App-wide: whether the active profile's author is also written to ~/.gitconfig. */
+const SYNC_KEY = "gitcrab.syncGitConfig";
 /** Storage keys kept separately per profile, as `<key>:<profile id>`. */
 const SCOPED_KEYS = ["gitcrab.prefs", "gitcrab.tabs", "gitcrab.recent", "gitcrab.githubRepos"];
 
@@ -93,12 +95,34 @@ const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.del
 /** `profiles` with the active one moved to the front. */
 export const activeFirst = (profiles: Profile[], activeId: string) => [...profiles.filter((p) => p.id === activeId), ...profiles.filter((p) => p.id !== activeId)];
 
-export function useProfiles(): { profiles: Profile[]; active: Profile | null } {
+// On unless turned off: it is what the app always did before the choice existed.
+let syncGitConfig = storage?.getItem(SYNC_KEY) !== "false";
+
+export function useProfiles(): { profiles: Profile[]; active: Profile | null; syncGitConfig: boolean } {
   const saved = useSyncExternalStore(subscribe, () => list);
+  const sync = useSyncExternalStore(subscribe, () => syncGitConfig);
   // The profile in use is listed first; the others keep their saved order.
   const profiles = useMemo(() => activeFirst(saved, ACTIVE_PROFILE_ID), [saved]);
-  return { profiles, active: profiles.find((p) => p.id === ACTIVE_PROFILE_ID) ?? null };
+  return { profiles, active: profiles.find((p) => p.id === ACTIVE_PROFILE_ID) ?? null, syncGitConfig: sync };
 }
+
+/**
+ * Chooses where the active profile's author applies. On: it is written to ~/.gitconfig, so every
+ * tool commits as it. Off: ~/.gitconfig is left alone and only git run by the app uses it.
+ */
+export async function setSyncGitConfig(on: boolean): Promise<void> {
+  syncGitConfig = on;
+  storage?.setItem(SYNC_KEY, String(on));
+  listeners.forEach((l) => l());
+  const active = list.find((p) => p.id === ACTIVE_PROFILE_ID);
+  if (on && active) await writeGlobalIdentity(active);
+}
+
+/** The author git run by the app is given directly; null fields when ~/.gitconfig carries it instead. */
+export const appAuthor = (profile: Profile | null, sync: boolean): { authorName: string | null; authorEmail: string | null } => ({
+  authorName: (!sync && profile?.name.trim()) || null,
+  authorEmail: (!sync && profile?.email.trim()) || null,
+});
 
 /** Asks stores with pending debounced writes (preferences) to save now. */
 export const FLUSH_EVENT = "gitcrab:flush";
@@ -135,7 +159,7 @@ export async function switchProfile(id: string): Promise<void> {
   const target = list.find((p) => p.id === id);
   if (!target || id === ACTIVE_PROFILE_ID) return;
   window.dispatchEvent(new Event(FLUSH_EVENT));
-  await writeGlobalIdentity(target);
+  if (syncGitConfig) await writeGlobalIdentity(target);
   storage?.setItem(ACTIVE_KEY, id);
   window.location.reload();
 }
@@ -161,9 +185,13 @@ export function removeProfile(id: string) {
   setList(list.filter((p) => p.id !== id));
 }
 
-/** Effective identity of a repository: local config wins over global. */
-export function effectiveIdentity(config: GitConfig): { name: string; email: string; local: boolean } {
-  const pick = (k: string) => config.local[k] ?? config.global[k] ?? "";
+/**
+ * Effective identity of a repository: local config wins over global. `appAuthor` is the profile
+ * author the app applies itself (see `appAuthor`); it stands in for the global one.
+ */
+export function effectiveIdentity(config: GitConfig, author?: { authorName: string | null; authorEmail: string | null }): { name: string; email: string; local: boolean } {
+  const applied: Record<string, string | null | undefined> = { "user.name": author?.authorName, "user.email": author?.authorEmail };
+  const pick = (k: string) => config.local[k] ?? applied[k] ?? config.global[k] ?? "";
   return { name: pick("user.name"), email: pick("user.email"), local: "user.email" in config.local || "user.name" in config.local };
 }
 

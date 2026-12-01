@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { FLUSH_EVENT, profileKey } from "./profiles";
+import { appAuthor, FLUSH_EVENT, IDENTITY_EVENT, profileKey, useProfiles } from "./profiles";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "./api";
 import { debounced } from "./debounce";
@@ -231,12 +231,17 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       });
   }, [prefs.zoom]);
 
-  // Settings the Rust side needs when spawning git (SSH key selection).
+  // Settings the Rust side needs when spawning git: the SSH key, and the profile's author when
+  // ~/.gitconfig does not carry it.
+  const { active, syncGitConfig } = useProfiles();
+  const { authorName, authorEmail } = appAuthor(active, syncGitConfig);
   useEffect(() => {
     api
-      .setRuntimeSettings({ useSshAgent: prefs.useSshAgent, sshPrivateKey: prefs.sshPrivateKey.trim() || null })
+      .setRuntimeSettings({ useSshAgent: prefs.useSshAgent, sshPrivateKey: prefs.sshPrivateKey.trim() || null, authorName, authorEmail })
+      // Views read the author again once git uses the new one.
+      .then(() => window.dispatchEvent(new Event(IDENTITY_EVENT)))
       .catch(() => {});
-  }, [prefs.useSshAgent, prefs.sshPrivateKey]);
+  }, [prefs.useSshAgent, prefs.sshPrivateKey, authorName, authorEmail]);
 
   const value = useMemo(() => ({ prefs, update }), [prefs, update]);
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;

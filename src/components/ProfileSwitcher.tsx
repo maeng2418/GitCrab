@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { GitConfig } from "../types";
-import { clearLocalIdentity, effectiveIdentity, IDENTITY_EVENT, identityApplied, switchProfile, updateProfile, useProfiles, writeGlobalIdentity } from "../profiles";
+import { appAuthor, clearLocalIdentity, effectiveIdentity, IDENTITY_EVENT, identityApplied, switchProfile, updateProfile, useProfiles, writeGlobalIdentity } from "../profiles";
 import { authorColor, initials } from "../authors";
 import { useContextMenu, type MenuItem } from "./ContextMenu";
 import { ChevronDown } from "./icons";
@@ -16,7 +16,7 @@ interface Props {
 
 /** Tab-bar button naming the active profile, with a menu to switch to another one. */
 export function ProfileSwitcher({ repo, onManage, onError }: Props) {
-  const { profiles, active } = useProfiles();
+  const { profiles, active, syncGitConfig } = useProfiles();
   const openMenu = useContextMenu();
   const [config, setConfig] = useState<GitConfig | null>(null);
 
@@ -44,8 +44,9 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
   }, [config, active]);
 
   const run = (work: Promise<void>) => void work.catch((e) => onError(String(e).replace(/^Error: /, "")));
-  const identity = config ? effectiveIdentity(config) : null;
-  const outOfSync = !!active && !!config && !identityApplied(active, config);
+  const identity = config ? effectiveIdentity(config, appAuthor(active, syncGitConfig)) : null;
+  // Only a profile that is meant to be in ~/.gitconfig can be out of step with it.
+  const outOfSync = syncGitConfig && !!active && !!config && !identityApplied(active, config);
   // The repository's own author setting beats the profile: commits here would carry someone else.
   const overridden = !!identity?.local;
 

@@ -65,7 +65,7 @@ export const api = {
     invoke<FileDiff>("get_commit_diff", { repo, sha, path, origPath }),
   commitTree: (repo: string, sha: string) => invoke<string[]>("get_commit_tree", { repo, sha }),
   fileAt: (repo: string, sha: string, path: string) => invoke<FileDiff>("get_file_at", { repo, sha, path }),
-  setRuntimeSettings: (settings: { useSshAgent: boolean; sshPrivateKey: string | null }) =>
+  setRuntimeSettings: (settings: { useSshAgent: boolean; sshPrivateKey: string | null; authorName: string | null; authorEmail: string | null }) =>
     invoke<void>("set_runtime_settings", { settings }),
   setLanguage: (lang: string) => invoke<void>("set_language", { lang }),
   gitConfig: (repo: string | null) => invoke<GitConfig>("get_git_config", { repo }),

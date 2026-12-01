@@ -242,8 +242,9 @@ async fn commit(repo: String, message: String, options: Option<status::CommitOpt
 }
 
 #[tauri::command]
-fn set_runtime_settings(settings: git::RuntimeSettings) {
-    git::set_settings(settings);
+fn set_runtime_settings(app: tauri::AppHandle, settings: git::RuntimeSettings) {
+    use tauri::Manager;
+    git::set_settings(settings, app.path().app_config_dir().ok().as_deref());
 }
 
 /// Switches the language of backend messages and rebuilds the native menu in it.

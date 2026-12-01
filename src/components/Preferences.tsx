@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { addProfile, clearLocalIdentity, IDENTITY_EVENT, removeProfile, switchProfile, updateProfile, useProfiles, writeGlobalIdentity, type Profile } from "../profiles";
+import { addProfile, clearLocalIdentity, IDENTITY_EVENT, removeProfile, setSyncGitConfig, switchProfile, updateProfile, useProfiles, writeGlobalIdentity, type Profile } from "../profiles";
 import { useDialogs } from "./Dialogs";
 import { GithubLogin } from "./GithubLogin";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -391,7 +391,7 @@ interface Props {
 
 export function Preferences({ activeRepo, initialSection, onClose, onError }: Props) {
   const { prefs, update } = usePrefs();
-  const { profiles, active } = useProfiles();
+  const { profiles, active, syncGitConfig } = useProfiles();
   const dialogs = useDialogs();
   // Keys of this profile; the selected key always counts as one of them.
   const ownedKeys = [...new Set([...prefs.sshKeys, prefs.sshPrivateKey].filter(Boolean))];
@@ -485,13 +485,17 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
         <p className="pref-help">
           {t("prefs.profiles.help.intro")}
         </p>
+        <Check checked={syncGitConfig} onChange={(on) => void setSyncGitConfig(on).then(reloadConfig).catch((e) => onError(String(e)))}>
+          {t("prefs.profiles.option.syncGitConfig")}
+        </Check>
+        <p className="pref-help">{t(syncGitConfig ? "prefs.profiles.help.syncOn" : "prefs.profiles.help.syncOff")}</p>
         <div className="profile-list">
           {profiles.map((p) => {
             const isActive = p.id === active?.id;
             const edit = (patch: Partial<Omit<Profile, "id">>) => {
               updateProfile(p.id, patch);
               // The active profile is what ~/.gitconfig mirrors.
-              if (isActive && ("name" in patch || "email" in patch)) void writeGlobalIdentity({ ...p, ...patch }).then(reloadConfig).catch((e) => onError(String(e)));
+              if (isActive && syncGitConfig && ("name" in patch || "email" in patch)) void writeGlobalIdentity({ ...p, ...patch }).then(reloadConfig).catch((e) => onError(String(e)));
             };
             return (
               <div key={p.id} className={`profile-card${isActive ? " active" : ""}`}>
@@ -555,7 +559,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
         {activeRepo && (l("user.name") || l("user.email")) && (
           <div className="profile-override" role="status">
             <p>
-              {tn("prefs.profiles.message.override", { repo: <strong>{repoName}</strong>, name: l("user.name") || g("user.name"), email: l("user.email") || g("user.email") })}
+              {tn("prefs.profiles.message.override", { repo: <strong>{repoName}</strong>, name: l("user.name") || (!syncGitConfig && active?.name.trim()) || g("user.name"), email: l("user.email") || (!syncGitConfig && active?.email.trim()) || g("user.email") })}
             </p>
             <button
               className="btn small"
