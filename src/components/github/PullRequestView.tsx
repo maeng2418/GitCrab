@@ -292,15 +292,6 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
         <div className="gh-main">
           {tab === "talk" && (
             <>
-              {editing ? (
-                <EditTitleBody title={pr.title} body={pr.body ?? ""} onCancel={() => setEditing(false)} onSave={(title, body) => api.updatePull(number, { title, body }).then(() => (setEditing(false), reloadAll()))} />
-              ) : (
-                <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} />
-              )}
-              {!talk.data && <Loading error={talk.error} what="대화를" />}
-              {timeline.map((t) => t.node)}
-              {pr.state === "open" && <Composer placeholder="댓글 작성…" submitLabel="댓글 달기" onSubmit={(body) => api.addComment(number, body).then(reloadAll)} />}
-
               <div className={`gh-merge${mergeBlocked ? "" : " ready"}`}>
                 <ul className="gh-merge-facts">
                   <li className={failing ? "bad" : pending ? "wait" : "ok"}>{!checks.data?.length ? "실행된 체크 없음" : failing ? `체크 ${failing}개 실패` : pending ? `체크 ${pending}개 진행 중` : `체크 ${checks.data.length}개 통과`}</li>
@@ -325,6 +316,15 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                   )}
                 </div>
               </div>
+              {editing ? (
+                <EditTitleBody title={pr.title} body={pr.body ?? ""} onCancel={() => setEditing(false)} onSave={(title, body) => api.updatePull(number, { title, body }).then(() => (setEditing(false), reloadAll()))} />
+              ) : (
+                <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} />
+              )}
+              {!talk.data && <Loading error={talk.error} what="대화를" />}
+              {timeline.map((t) => t.node)}
+              {pr.state === "open" && <Composer placeholder="댓글 작성…" submitLabel="댓글 달기" onSubmit={(body) => api.addComment(number, body).then(reloadAll)} />}
+
             </>
           )}
 
