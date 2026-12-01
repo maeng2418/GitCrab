@@ -3886,3 +3886,24 @@ button.gh-patch-gutter:hover {
   width: 26px;
   height: 24px;
 }
+
+/* Dragging over a diff selects the code only: line numbers, +/- marks and hunk headers stay out
+   of the selection and of what gets copied. */
+.gh-patch-gutter,
+.gh-patch-mark,
+.gh-patch-line.hunk {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gh-patch-mark {
+  flex: none;
+  width: 2ch;
+  white-space: pre;
+  color: var(--dim);
+}
+.gh-patch-line.add .gh-patch-mark {
+  color: var(--gh-ok);
+}
+.gh-patch-line.del .gh-patch-mark {
+  color: var(--gh-bad);
+}

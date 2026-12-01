@@ -138,10 +138,10 @@ function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single 
                   <span>{l.newLine ?? ""}</span>
                 </button>
               )}
-              <span className="gh-patch-text">
+              <span className="gh-patch-mark" aria-hidden>
                 {l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}
-                {l.text}
               </span>
+              <span className="gh-patch-text">{l.text}</span>
             </div>
             {at === i && p.onComment && (
               <div className="gh-patch-compose">
