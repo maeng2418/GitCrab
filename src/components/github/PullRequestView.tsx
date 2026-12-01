@@ -472,15 +472,15 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                           ? tn("pull.mergeBox.status.blocked", { reason: <span className="gh-merge-reason">{blocker}</span> })
                           : t("pull.mergeBox.status.ready")}
                   </span>
-                  {!prefs.ghMergeOpen && (
-                    <span className="gh-merge-summary">
-                      {mergeFacts.map((f) => (
+                  {/* Always present so the buttons stay at the right edge; empty while unfolded. */}
+                  <span className="gh-merge-summary">
+                    {!prefs.ghMergeOpen &&
+                      mergeFacts.map((f) => (
                         <span key={f.id} className={f.tone}>
                           {f.text}
                         </span>
                       ))}
-                    </span>
-                  )}
+                  </span>
                   <span className="gh-merge-actions" onClick={(e) => e.stopPropagation()}>
                     {!pr.merged && (
                       <button className={`btn${pr.state === "open" ? " danger" : ""}`} disabled={busy} onClick={() => void (pr.state === "open" ? closePull() : act(() => api.updatePull(number, { state: "open" })))}>

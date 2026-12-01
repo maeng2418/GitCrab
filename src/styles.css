@@ -3346,13 +3346,12 @@ button.gh-patch-gutter:hover {
   background: var(--hover);
   color: var(--text);
 }
+/* The state is never cut: it takes the room it needs and wraps when the column is narrow. */
 .gh-merge-lead {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-weight: 600;
+  line-height: 1.4;
 }
 .gh-merge.ready .gh-merge-lead {
   color: var(--gh-ok);
@@ -3364,16 +3363,22 @@ button.gh-patch-gutter:hover {
   color: var(--text);
   font-weight: 400;
 }
-/* The summary gives way first when the column is narrow. */
+/* The summary takes what is left. An item that does not fit whole wraps out of sight, so none is cut in half. */
 .gh-merge-summary {
-  flex: 0 100 auto;
+  flex: 1 1 0;
   min-width: 0;
+  height: 18px;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 12px;
   overflow: hidden;
-  white-space: nowrap;
   color: var(--dim);
   font-size: 12px;
+  line-height: 18px;
+}
+.gh-merge-summary span {
+  white-space: nowrap;
 }
 .gh-merge-summary span::before,
 .gh-merge-facts li::before {
@@ -4342,4 +4347,48 @@ span.gh-nav-fold {
 }
 .gh-review textarea {
   margin-top: 4px;
+}
+
+/* Text of any length. Translations are longer or shorter than the Korean these layouts were drawn for. */
+/* Detail tabs stay on one line each; the row scrolls when the column is too narrow for all of them. */
+.gh-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.gh-tabs::-webkit-scrollbar {
+  display: none;
+}
+.gh-tab {
+  flex: none;
+  white-space: nowrap;
+}
+/* Review box: the two secondary verdicts share a row while they fit, and stack when they do not. */
+.gh-review-head {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.gh-review-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+.gh-review-row .btn {
+  flex: 1 1 auto;
+}
+/* Left-panel GitHub items keep to two lines; the state is also in the dot beside them. */
+.gh-nav-pull-text .dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Folded conversation: the file path gives way first (it has a tooltip); line, count and author stay whole. */
+.gh-thread-folded .gh-thread-file {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-thread-folded .dim {
+  flex: 0 0 auto;
+  max-width: 75%;
 }
