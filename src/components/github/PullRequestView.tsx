@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { mergeBlocker, parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
-import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels } from "./shared";
+import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
 
 export interface DetailProps {
   api: GithubApi;
@@ -314,6 +314,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             브라우저에서 열기
           </button>
           <PanelToggle which="side" only="closed" />
+          <CloseToGraph />
         </div>
         <div className="dim small">
           <strong className="gh-strong">{pr.user.login}</strong> 님이 <span className="mono gh-ref">{pr.head.ref}</span> → <span className="mono gh-ref">{pr.base.ref}</span> 으로 병합 요청 · 커밋 {pr.commits}개 · 파일 {pr.changed_files}개 <span className="gh-add">+{pr.additions}</span> <span className="gh-del">−{pr.deletions}</span>
@@ -541,6 +542,7 @@ export function NewPull(p: { api: GithubApi; head: string | null; branches: stri
         <div className="gh-title-row">
           <PanelToggle which="list" only="closed" />
           <h2>새 Pull Request</h2>
+          <CloseToGraph />
         </div>
         <div className="dim small">GitHub에 push된 브랜치만 PR로 만들 수 있습니다.</div>
       </header>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { dispatchInputs, duration, runState, RUN_LABEL, type GhJob, type GhRun, type GithubApi, type GhWorkflow } from "../../github";
 import { useContextMenu } from "../ContextMenu";
-import { ago, errorText, Loading, StatePill, useLoad, useRefresh, PanelToggle } from "./shared";
+import { ago, errorText, Loading, StatePill, useLoad, useRefresh, PanelToggle, CloseToGraph } from "./shared";
 
 const EVENT_LABEL: Record<string, string> = { workflow_dispatch: "수동 실행", push: "push", pull_request: "pull_request", schedule: "예약 실행" };
 const MARK = { success: "✓", failure: "×", running: "●", waiting: "○", cancelled: "–", skipped: "–" } as const;
@@ -101,6 +101,7 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
           <button className="btn" onClick={() => onOpenUrl(r.html_url)}>
             브라우저에서 열기
           </button>
+          <CloseToGraph />
         </div>
         <div className="dim small">
           <strong className="gh-strong">{r.actor.login}</strong> · {r.name} · {EVENT_LABEL[r.event] ?? r.event} · <span className="mono gh-ref">{r.head_branch ?? ""}</span> · 커밋 <span className="mono">{r.head_sha.slice(0, 7)}</span> · {duration(r.run_started_at, active ? null : r.updated_at)}

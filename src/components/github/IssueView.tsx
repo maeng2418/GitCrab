@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { GithubApi } from "../../github";
 import { useContextMenu } from "../ContextMenu";
-import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels } from "./shared";
+import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
 import { EditTitleBody, IssueSidebar, type DetailProps } from "./PullRequestView";
 
 export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: DetailProps) {
@@ -70,6 +70,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
             브라우저에서 열기
           </button>
           <PanelToggle which="side" only="closed" />
+          <CloseToGraph />
         </div>
         <div className="dim small">
           <strong className="gh-strong">{it.user.login}</strong> 님이 열었습니다 · 댓글 {it.comments}개{it.locked ? " · 대화 잠김" : ""}
@@ -134,6 +135,7 @@ export function NewIssue(p: { api: GithubApi; onCreated: (number: number) => voi
         <div className="gh-title-row">
           <PanelToggle which="list" only="closed" />
           <h2>새 이슈</h2>
+          <CloseToGraph />
         </div>
       </header>
       <div className="gh-detail-body">

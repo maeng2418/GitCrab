@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { parseMarkdown, toggleTask, type Block, type Inline } from "../../markdown";
 import { authorColor, initials } from "../../authors";
@@ -7,7 +7,7 @@ import type { GhLabel } from "../../github";
 import { useEvent } from "../../useEvent";
 import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
-import { PanelIcon } from "../icons";
+import { CloseIcon, PanelIcon } from "../icons";
 
 export const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error: /, "");
 
@@ -374,3 +374,21 @@ export function PanelToggle({ which, only }: { which: "list" | "side"; /** Rende
 }
 
 export const useGhPanels = () => usePrefs().prefs.ghPanels;
+
+/** Leaves the GitHub screen and shows the commit graph again. */
+export const GhClose = createContext<() => void>(() => {});
+
+/**
+ * Close button for the detail header. The list header has its own; this one appears while the
+ * list is folded, so there is always a visible way back to the graph.
+ */
+export function CloseToGraph() {
+  const close = useContext(GhClose);
+  const { prefs } = usePrefs();
+  if (prefs.ghPanels.list) return null;
+  return (
+    <button className="icon-btn gh-panel-toggle" aria-label="그래프로 돌아가기" title="그래프로 돌아가기 (Esc)" onClick={close}>
+      <CloseIcon size={14} />
+    </button>
+  );
+}

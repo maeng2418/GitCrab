@@ -636,7 +636,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     selectRow(row.sha);
     openMenu(e, commitMenu(menuCtx, row, stageAll, unstageAll));
   });
-  const onSelectSha = useEvent((sha: string) => jumpTo(sha));
+  // Picking a branch, tag or stash in the left panel means "show me the graph", also from a GitHub screen.
+  const onSelectSha = useEvent((sha: string) => {
+    setGhRoute(null);
+    jumpTo(sha);
+  });
   const onCheckoutLocal = useEvent((b: LocalBranch) => void run({ type: "checkout", target: b.name }));
   const onCheckoutRemote = useEvent((r: RemoteBranch) => void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch }));
   const onLocalMenu = useEvent((e: React.MouseEvent, b: LocalBranch) => openMenu(e, localBranchMenu(menuCtx, b)));

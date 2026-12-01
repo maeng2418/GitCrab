@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { github, runState, RUN_LABEL, type Gh, type GhIssue } from "../../github";
 import { ChevronDown, ChevronRight, CloseIcon, PlusIcon } from "../icons";
-import { ago, ColumnResizer, PanelToggle, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
+import { ago, ColumnResizer, GhClose, PanelToggle, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
 import { usePrefs } from "../../prefs";
+import { useEvent } from "../../useEvent";
 import { NewPull, PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
 import { DispatchDialog, RunDetail, RunRow } from "./ActionsView";
@@ -78,6 +79,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
     return () => window.clearInterval(timer);
   }, [kind, anyActive, runs.reload]);
 
+  const close = useEvent(() => onRoute(null));
   const refresh = () => {
     list.reload();
     changed();
@@ -101,6 +103,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
   const detail = { api, me: login, onChanged: refresh, onOpenUrl: openUrl, onError };
 
   return (
+    <GhClose.Provider value={close}>
     <div className="gh-view" style={{ ["--gh-list-w" as string]: `${prefs.layout.ghList}px`, ["--gh-side-w" as string]: `${prefs.layout.ghSide}px` }}>
       {listOpen && (
       <div className="gh-list">
@@ -175,6 +178,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
         />
       )}
     </div>
+    </GhClose.Provider>
   );
 }
 
