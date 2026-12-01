@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { GithubApi } from "../../github";
 import { useContextMenu } from "../ContextMenu";
-import { CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad } from "./shared";
+import { CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh } from "./shared";
 import { EditTitleBody, IssueSidebar, type DetailProps } from "./PullRequestView";
 
 export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: DetailProps) {
@@ -10,6 +10,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
   const openMenu = useContextMenu();
   const issue = useLoad(() => api.issue(number));
   const comments = useLoad(() => api.comments(number));
+  useRefresh(issue.reload, comments.reload);
 
   if (!issue.data) return <Loading error={issue.error} what="이슈를" />;
   const it = issue.data;

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { parsePatch, runState, RUN_LABEL, threadComments, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
-import { ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad } from "./shared";
+import { ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh } from "./shared";
 
 export interface DetailProps {
   api: GithubApi;
@@ -121,6 +121,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const files = useLoad(() => (tab === "files" ? api.pullFiles(number) : Promise.resolve(null)), [tab === "files"]);
   const commits = useLoad(() => (tab === "commits" ? api.pullCommits(number) : Promise.resolve(null)), [tab === "commits"]);
   const repoInfo = useLoad(() => api.repo());
+  useRefresh(pull.reload, talk.reload, checks.reload, files.reload, commits.reload);
 
   if (!pull.data) return <Loading error={pull.error} what="Pull Request를" />;
   const pr: GhPull = pull.data;

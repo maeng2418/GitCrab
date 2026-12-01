@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { dispatchInputs, duration, runState, RUN_LABEL, type GhJob, type GhRun, type GithubApi, type GhWorkflow } from "../../github";
 import { useContextMenu } from "../ContextMenu";
-import { ago, errorText, Loading, StatePill, useLoad } from "./shared";
+import { ago, errorText, Loading, StatePill, useLoad, useRefresh } from "./shared";
 
 const EVENT_LABEL: Record<string, string> = { workflow_dispatch: "수동 실행", push: "push", pull_request: "pull_request", schedule: "예약 실행" };
 const MARK = { success: "✓", failure: "×", running: "●", waiting: "○", cancelled: "–", skipped: "–" } as const;
@@ -33,6 +33,7 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
   const run = useLoad(() => api.run(id));
   const jobs = useLoad(() => api.jobs(id).then((j) => j.jobs));
   const [jobId, setJobId] = useState<number | null>(null);
+  useRefresh(run.reload, jobs.reload);
   const openMenu = useContextMenu();
   const active = run.data ? run.data.status !== "completed" : false;
 

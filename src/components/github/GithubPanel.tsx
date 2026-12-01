@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { github, type Gh, type GhIssue } from "../../github";
 import { CloseIcon, PlusIcon } from "../icons";
-import { ago, LabelChip, Loading, useLoad } from "./shared";
+import { ago, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
 import { NewPull, PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
 import { DispatchDialog, RunDetail, RunRow } from "./ActionsView";
@@ -78,6 +78,18 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
     list.reload();
     changed();
   };
+  useRefresh(list.reload);
+  // Coming back from the browser: whatever was changed there should show without a click.
+  useEffect(() => {
+    let last = 0;
+    const onFocus = () => {
+      if (Date.now() - last < 5000) return;
+      last = Date.now();
+      window.dispatchEvent(new Event(GH_REFRESH));
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
   const openUrl = (url: string) => void invoke("open_url", { url }).catch((e) => onError(String(e)));
   const q = query.trim().toLowerCase();
   const match = (text: string, n: number) => !q || text.toLowerCase().includes(q) || `#${n}`.includes(q);
@@ -172,9 +184,11 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
   useEffect(() => {
     const timer = window.setInterval(() => document.hasFocus() && summary.reload(), 60000);
     window.addEventListener(GH_EVENT, summary.reload);
+    window.addEventListener(GH_REFRESH, summary.reload);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener(GH_EVENT, summary.reload);
+      window.removeEventListener(GH_REFRESH, summary.reload);
     };
   }, [summary.reload]);
 

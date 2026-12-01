@@ -25,6 +25,18 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   return { ...state, reload: useCallback(() => setTick((t) => t + 1), []) };
 }
 
+/** Fired to make every open GitHub list and detail read its data again (toolbar refresh, returning to the window). */
+export const GH_REFRESH = "gitcrab:github-refresh";
+
+/** Runs `reloads` whenever a refresh is asked for. Typed text and open editors are left alone. */
+export function useRefresh(...reloads: (() => void)[]) {
+  const run = useEvent(() => reloads.forEach((r) => r()));
+  useEffect(() => {
+    window.addEventListener(GH_REFRESH, run);
+    return () => window.removeEventListener(GH_REFRESH, run);
+  }, [run]);
+}
+
 export const ago = (iso: string) => relativeTime(Math.floor(Date.parse(iso) / 1000));
 
 export function Avatar({ login, size = 22 }: { login: string; size?: number }) {

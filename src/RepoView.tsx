@@ -23,6 +23,7 @@ import type { Identity } from "./authors";
 import { effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
 import { githubRepo, type Gh } from "./github";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
+import { GH_REFRESH } from "./components/github/shared";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
 const WIP = "WIP";
@@ -730,7 +731,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         onTerminal={() => external("terminal")}
         onEditor={() => external("editor")}
         onFolder={() => external("folder")}
-        onRefresh={() => void refresh()}
+        onRefresh={() => {
+          void refresh();
+          // The same button re-reads pull requests, issues and Actions.
+          window.dispatchEvent(new Event(GH_REFRESH));
+        }}
         onSearch={openSearch}
       />
       {op && (
