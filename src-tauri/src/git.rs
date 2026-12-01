@@ -59,7 +59,8 @@ pub type GitResult<T> = Result<T, GitError>;
 
 /// A git command with the app's standard environment (for long-running children).
 pub fn base_command(repo: &Path) -> Command {
-    let mut cmd = Command::new("git");
+    // The user's PATH, so this is the same git as in their terminal.
+    let mut cmd = crate::shell_env::command("git");
     cmd.arg("-C")
         .arg(repo)
         // Stable, machine-readable output regardless of user config.

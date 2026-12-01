@@ -10,6 +10,7 @@ mod locales;
 mod newrepo;
 mod rebase;
 mod refs;
+mod shell_env;
 mod snapshot;
 mod ssh;
 mod status;
@@ -346,6 +347,10 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Read the user's PATH while the window loads, so the first git call does not wait for it.
+    std::thread::spawn(|| {
+        shell_env::path();
+    });
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .menu(app_menu)

@@ -1,30 +1,34 @@
-//! GitHub sign-in through the `gh` CLI's browser (device code) flow.
+//! GitHub sign-in and API calls. The app runs GitHub's device flow itself and hands the token to
+//! the `gh` CLI, which keeps it in the keychain; everything else goes through `gh`.
 
 use crate::git::{GitError, GitResult};
+use crate::shell_env;
 use crate::t;
-use std::io::{BufRead, BufReader};
+use std::io::Write;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// Page where the one-time code is entered.
 pub const DEVICE_URL: &str = "https://github.com/login/device";
 
+/// GitCrab's OAuth App (Device Flow enabled). A client ID is public; the device flow needs no secret.
+const CLIENT_ID: &str = "Ov23liJkoQkUTggml8vI";
+
+/// What the token may do: what `gh` asks for itself (repo, read:org, gist, workflow; without
+/// workflow, pushing changes to workflow files over HTTPS is refused) and registering SSH keys.
+const SCOPES: &str = "repo read:org gist workflow write:public_key";
+
+const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
+const ACCESS_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
+
 /// What the scripts print when `gh` is missing; shown to the user as a translated message.
 const NO_GH: &str = "NOGH";
 
-/// Process group of the sign-in in progress, so it can be cancelled.
-static RUNNING: Mutex<Option<u32>> = Mutex::new(None);
-
-/// Signs in an additional account and leaves `gh`'s active account as it was. The shell's
-/// GITHUB_TOKEN is dropped for these calls: with it set, `gh` refuses to store a login.
-const LOGIN_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "NOGH"; exit 127; }
-unset GITHUB_TOKEN GH_TOKEN
-prev="$(gh api user --jq .login 2>/dev/null)"
-proto="$(gh config get git_protocol -h github.com 2>/dev/null)"
-BROWSER=true gh auth login -h github.com -p "${proto:-ssh}" --web --skip-ssh-key -s write:public_key </dev/null 2>&1 || exit 1
-new="$(gh api user --jq .login 2>/dev/null)"
-if [ -n "$prev" ] && [ "$prev" != "$new" ]; then gh auth switch -h github.com -u "$prev" >/dev/null 2>&1; fi
-echo "LOGGEDIN $new""#;
+/// A sign-in is running, and whether it was asked to stop.
+static LOGIN_RUNNING: AtomicBool = AtomicBool::new(false);
+static LOGIN_CANCELLED: AtomicBool = AtomicBool::new(false);
 
 /// Uploads one public key file to the account. `GITCRAB_GH_USER` (optional) picks the gh login.
 const ADD_KEY_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "NOGH" >&2; exit 127; }
@@ -61,9 +65,7 @@ fn valid_account(account: Option<&str>) -> GitResult<Option<&str>> {
 /// SSH keys registered with `account` (None = gh's active account), as `type body`.
 pub fn registered_keys(account: Option<&str>) -> GitResult<Vec<String>> {
     let account = valid_account(account)?;
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let out = Command::new(shell)
-        .args(["-lc", LIST_KEYS_SCRIPT])
+    let out = shell_env::sh(LIST_KEYS_SCRIPT)
         .env("GITCRAB_GH_USER", account.unwrap_or(""))
         .env("GH_PROMPT_DISABLED", "1")
         .env("NO_COLOR", "1")
@@ -103,9 +105,7 @@ pub fn add_ssh_key(account: Option<&str>, public_key: &std::path::Path, title: &
     if public_key.extension().is_none_or(|x| x != "pub") || !public_key.is_file() {
         return Err(GitError(t!("github.sshKey.error.notPublicKey", path = public_key.display())));
     }
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let out = Command::new(shell)
-        .args(["-lc", ADD_KEY_SCRIPT])
+    let out = shell_env::sh(ADD_KEY_SCRIPT)
         .env("GITCRAB_GH_USER", account.unwrap_or(""))
         .env("GITCRAB_KEY_FILE", public_key)
         .env("GITCRAB_KEY_TITLE", title)
@@ -134,17 +134,9 @@ pub fn add_ssh_key(account: Option<&str>, public_key: &std::path::Path, title: &
 
 // ---------- REST / GraphQL passthrough for pull requests, issues and Actions ----------
 
-/// Absolute path of `gh`, found once through a login shell (Finder-launched apps get a bare PATH).
-fn gh_path() -> GitResult<String> {
-    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    PATH.get_or_init(|| {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        let out = Command::new(shell).args(["-lc", "command -v gh"]).stdin(Stdio::null()).output().ok()?;
-        let path = String::from_utf8_lossy(&out.stdout).lines().last()?.trim().to_string();
-        std::path::Path::new(&path).is_file().then_some(path)
-    })
-    .clone()
-    .ok_or_else(|| GitError(t!("github.cli.error.notInstalled")))
+/// `gh` on the user's PATH (Finder-launched apps get a bare PATH).
+fn gh_path() -> GitResult<std::path::PathBuf> {
+    shell_env::find("gh").ok_or_else(|| GitError(t!("github.cli.error.notInstalled")))
 }
 
 /// Tokens by account ("" = gh's active account), kept in memory only.
@@ -155,7 +147,7 @@ fn token(account: Option<&str>) -> GitResult<String> {
     if let Some(t) = TOKENS.lock().unwrap().as_ref().and_then(|m| m.get(&key)) {
         return Ok(t.clone());
     }
-    let mut cmd = Command::new(gh_path()?);
+    let mut cmd = shell_env::command(gh_path()?);
     cmd.args(["auth", "token", "-h", "github.com"]);
     if let Some(a) = account {
         // A named account must use its own stored login, not the shell's GITHUB_TOKEN.
@@ -207,7 +199,7 @@ pub fn api(account: Option<&str>, method: &str, path: &str, body: Option<&str>, 
     if accept.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || "/.+-".contains(c))) {
         return Err(GitError(t!("github.request.error.invalidAccept")));
     }
-    let mut cmd = Command::new(gh_path()?);
+    let mut cmd = shell_env::command(gh_path()?);
     cmd.args(["api", "-X", method, path]).env("GH_TOKEN", token(account)?).env("GH_PROMPT_DISABLED", "1").env("NO_COLOR", "1");
     if let Some(a) = accept {
         cmd.args(["-H", &format!("Accept: {a}")]);
@@ -218,7 +210,6 @@ pub fn api(account: Option<&str>, method: &str, path: &str, body: Option<&str>, 
     }
     let mut child = cmd.spawn().map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
     if let (Some(b), Some(mut stdin)) = (body, child.stdin.take()) {
-        use std::io::Write;
         let _ = stdin.write_all(b.as_bytes());
     }
     let out = child.wait_with_output().map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
@@ -252,64 +243,193 @@ pub fn repo_slug(repo: &std::path::Path) -> Option<(String, String)> {
     parse_slug(&crate::git::run(repo, &["remote", "get-url", pick]).ok()?)
 }
 
-/// The one-time code from gh's "First copy your one-time code: XXXX-XXXX" line.
-fn one_time_code(line: &str) -> Option<&str> {
-    let code = line.split_once("one-time code:")?.1.trim();
-    (!code.is_empty() && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then_some(code)
+// ---------- Sign-in: GitHub's device flow, then the token is handed to gh ----------
+
+/// `application/x-www-form-urlencoded` body.
+fn form(fields: &[(&str, &str)]) -> String {
+    let enc = |s: &str| {
+        s.bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+                _ => format!("%{b:02X}"),
+            })
+            .collect::<String>()
+    };
+    fields.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect::<Vec<_>>().join("&")
+}
+
+/// POSTs a form to github.com and returns the JSON reply. The body goes through stdin, so the
+/// device code never shows in the process list.
+fn post_form(url: &str, body: &str) -> GitResult<serde_json::Value> {
+    let mut child = shell_env::command("curl")
+        .args(["-sS", "--max-time", "30", "-X", "POST", "-H", "Accept: application/json", "--data-binary", "@-", url])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| GitError(t!("github.login.error.network", error = e)))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(body.as_bytes());
+    }
+    let out = child.wait_with_output().map_err(|e| GitError(t!("github.login.error.network", error = e)))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(GitError(t!("github.login.error.network", error = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim())));
+    }
+    serde_json::from_slice(&out.stdout).map_err(|_| GitError(t!("github.login.error.failed")))
+}
+
+/// The first reply of the device flow.
+#[derive(Debug, PartialEq)]
+struct DeviceCode {
+    device_code: String,
+    user_code: String,
+    interval: Duration,
+    expires_in: Duration,
+}
+
+fn parse_device_code(v: &serde_json::Value) -> GitResult<DeviceCode> {
+    let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
+    match (text("device_code"), text("user_code")) {
+        (Some(device_code), Some(user_code)) => Ok(DeviceCode {
+            device_code,
+            user_code,
+            interval: Duration::from_secs(v.get("interval").and_then(|x| x.as_u64()).unwrap_or(5).max(1)),
+            expires_in: Duration::from_secs(v.get("expires_in").and_then(|x| x.as_u64()).unwrap_or(900)),
+        }),
+        _ => Err(oauth_error(v)),
+    }
+}
+
+/// One poll of the token endpoint.
+#[derive(Debug, PartialEq)]
+enum Poll {
+    Token(String),
+    Pending,
+    SlowDown(Option<Duration>),
+}
+
+fn parse_poll(v: &serde_json::Value) -> GitResult<Poll> {
+    if let Some(token) = v.get("access_token").and_then(|x| x.as_str()).filter(|t| !t.is_empty()) {
+        // gh cannot refresh a token, so one that expires would break gh itself hours later.
+        // It comes only when the OAuth App has opted in to token expiration.
+        if v.get("refresh_token").is_some() || v.get("expires_in").is_some() {
+            return Err(GitError(t!("github.login.error.expiringToken")));
+        }
+        return Ok(Poll::Token(token.to_string()));
+    }
+    match v.get("error").and_then(|x| x.as_str()) {
+        Some("authorization_pending") => Ok(Poll::Pending),
+        Some("slow_down") => Ok(Poll::SlowDown(v.get("interval").and_then(|x| x.as_u64()).map(Duration::from_secs))),
+        Some("expired_token") => Err(GitError(t!("github.login.error.expired"))),
+        Some("access_denied") => Err(GitError(t!("github.login.error.denied"))),
+        _ => Err(oauth_error(v)),
+    }
+}
+
+/// GitHub's description of a refused request.
+fn oauth_error(v: &serde_json::Value) -> GitError {
+    let detail = v.get("error_description").or_else(|| v.get("error")).and_then(|x| x.as_str());
+    GitError(detail.map(String::from).unwrap_or_else(|| t!("github.login.error.failed")))
+}
+
+/// Waits `d`, or stops early with an error when the sign-in is cancelled.
+fn wait_or_cancel(d: Duration) -> GitResult<()> {
+    let until = Instant::now() + d;
+    while Instant::now() < until {
+        if LOGIN_CANCELLED.load(Ordering::SeqCst) {
+            return Err(GitError(t!("github.login.error.cancelled")));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// `gh` without the shell's token, which would make it refuse to store a login.
+fn gh_command(gh: &std::path::Path, args: &[&str]) -> Command {
+    let mut cmd = shell_env::command(gh);
+    cmd.args(args).env_remove("GITHUB_TOKEN").env_remove("GH_TOKEN").env("GH_PROMPT_DISABLED", "1").env("NO_COLOR", "1").stdin(Stdio::null());
+    cmd
+}
+
+fn gh_text(cmd: &mut Command) -> String {
+    cmd.output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+}
+
+/// Stores the token as a gh login, and leaves gh's active account as it was.
+fn store_in_gh(gh: &std::path::Path, token: &str) -> GitResult<String> {
+    let previous = gh_text(&mut gh_command(gh, &["api", "user", "--jq", ".login"]));
+    let login = gh_text(gh_command(gh, &["api", "user", "--jq", ".login"]).env("GH_TOKEN", token));
+    if login.is_empty() {
+        return Err(GitError(t!("github.login.error.failed")));
+    }
+    let mut child = gh_command(gh, &["auth", "login", "-h", "github.com", "--with-token"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = writeln!(stdin, "{token}");
+    }
+    let out = child.wait_with_output().map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(GitError(err.lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.trim().to_string()).unwrap_or_else(|| t!("github.login.error.failed"))));
+    }
+    // Clone over SSH unless the user chose otherwise, as `gh auth login -p ssh` did.
+    if gh_text(&mut gh_command(gh, &["config", "get", "git_protocol", "-h", "github.com"])).is_empty() {
+        let _ = gh_command(gh, &["config", "set", "git_protocol", "ssh", "-h", "github.com"]).output();
+    }
+    if !previous.is_empty() && previous != login {
+        let _ = gh_command(gh, &["auth", "switch", "-h", "github.com", "-u", &previous]).output();
+    }
+    if let Some(m) = TOKENS.lock().unwrap().as_mut() {
+        m.remove(&login);
+        m.remove("");
+    }
+    Ok(login)
 }
 
 /// Runs the sign-in. `on_code` receives the one-time code to type on GitHub; the call then blocks
 /// until the browser step is approved, and returns the signed-in login.
 pub fn login(on_code: impl Fn(&str)) -> GitResult<String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let mut cmd = Command::new(shell);
-    cmd.args(["-lc", LOGIN_SCRIPT])
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("NO_COLOR", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
+    // gh keeps the login, so it must be there before the user is sent to the browser.
+    let gh = gh_path()?;
+    if LOGIN_RUNNING.swap(true, Ordering::SeqCst) {
+        return Err(GitError(t!("github.login.error.inProgress")));
     }
-    let mut child = cmd.spawn().map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
-    {
-        let mut running = RUNNING.lock().unwrap();
-        if running.is_some() {
-            let _ = child.kill();
-            return Err(GitError(t!("github.login.error.inProgress")));
-        }
-        *running = Some(child.id());
-    }
+    LOGIN_CANCELLED.store(false, Ordering::SeqCst);
+    let result = device_flow(&gh, on_code);
+    LOGIN_RUNNING.store(false, Ordering::SeqCst);
+    result
+}
 
-    let mut login = None;
-    let mut last = String::new();
-    for line in BufReader::new(child.stdout.take().expect("piped stdout")).lines().map_while(Result::ok) {
-        if let Some(code) = one_time_code(&line) {
-            on_code(code);
-        } else if let Some(name) = line.strip_prefix("LOGGEDIN ") {
-            login = Some(name.trim().to_string()).filter(|n| !n.is_empty());
-        } else if !line.trim().is_empty() {
-            last = line.trim().to_string();
+fn device_flow(gh: &std::path::Path, on_code: impl Fn(&str)) -> GitResult<String> {
+    let start = parse_device_code(&post_form(DEVICE_CODE_URL, &form(&[("client_id", CLIENT_ID), ("scope", SCOPES)]))?)?;
+    on_code(&start.user_code);
+    let deadline = Instant::now() + start.expires_in;
+    let mut interval = start.interval;
+    let poll = form(&[("client_id", CLIENT_ID), ("device_code", &start.device_code), ("grant_type", "urn:ietf:params:oauth:grant-type:device_code")]);
+    loop {
+        wait_or_cancel(interval)?;
+        if Instant::now() >= deadline {
+            return Err(GitError(t!("github.login.error.expired")));
         }
-    }
-    let _ = child.wait();
-    let cancelled = RUNNING.lock().unwrap().take().is_none();
-    match login {
-        Some(name) => Ok(name),
-        None if cancelled => Err(GitError(t!("github.login.error.cancelled"))),
-        None if last == NO_GH => Err(GitError(t!("github.cli.error.notInstalled"))),
-        None => Err(GitError(if last.is_empty() { t!("github.login.error.failed") } else { last })),
+        // A dropped connection is retried on the next tick; the code stays valid until it expires.
+        let Ok(reply) = post_form(ACCESS_TOKEN_URL, &poll) else { continue };
+        match parse_poll(&reply)? {
+            Poll::Token(token) => return store_in_gh(gh, &token),
+            Poll::Pending => {}
+            Poll::SlowDown(next) => interval = next.unwrap_or(interval + Duration::from_secs(5)),
+        }
     }
 }
 
 /// Stops the sign-in in progress, if any.
 pub fn cancel() {
-    if let Some(pid) = RUNNING.lock().unwrap().take() {
-        // Negative pid: the whole group (login shell and gh).
-        let _ = Command::new("kill").args(["-TERM", "--", &format!("-{pid}")]).status();
+    if LOGIN_RUNNING.load(Ordering::SeqCst) {
+        LOGIN_CANCELLED.store(true, Ordering::SeqCst);
     }
 }
 
@@ -370,13 +490,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_one_time_code_line() {
-        assert_eq!(one_time_code("! First copy your one-time code: AB12-CD34"), Some("AB12-CD34"));
-        assert_eq!(one_time_code("Open this URL to continue in your web browser: https://github.com/login/device"), None);
-        assert_eq!(one_time_code("one-time code: $(rm -rf)"), None);
-    }
-
-    #[test]
     fn refuses_to_upload_anything_but_a_public_key_file() {
         let dir = tempfile::tempdir().unwrap();
         let private = dir.path().join("id_test");
@@ -393,5 +506,36 @@ mod tests {
         assert_eq!(key_identity("garbage"), None);
         assert!(explain_add_key_failure("gh: Not Found (HTTP 404)").contains("다시"));
         assert_eq!(explain_add_key_failure("boom\n"), "boom");
+    }
+
+    #[test]
+    fn encodes_device_flow_forms() {
+        assert_eq!(form(&[("scope", "repo read:org"), ("grant_type", "urn:x:y")]), "scope=repo%20read%3Aorg&grant_type=urn%3Ax%3Ay");
+    }
+
+    #[test]
+    fn reads_the_device_code_reply() {
+        let v = serde_json::json!({"device_code": "dc", "user_code": "AB12-CD34", "verification_uri": DEVICE_URL, "expires_in": 899, "interval": 5});
+        assert_eq!(
+            parse_device_code(&v).unwrap(),
+            DeviceCode { device_code: "dc".into(), user_code: "AB12-CD34".into(), interval: Duration::from_secs(5), expires_in: Duration::from_secs(899) }
+        );
+        let refused = serde_json::json!({"error": "device_flow_disabled", "error_description": "Device Flow must be explicitly enabled for this App"});
+        assert_eq!(parse_device_code(&refused).unwrap_err().0, "Device Flow must be explicitly enabled for this App");
+    }
+
+    #[test]
+    fn reads_each_token_poll_reply() {
+        let poll = |v: serde_json::Value| parse_poll(&v);
+        assert_eq!(poll(serde_json::json!({"access_token": "gho_x", "token_type": "bearer"})).unwrap(), Poll::Token("gho_x".into()));
+        assert_eq!(
+            poll(serde_json::json!({"access_token": "ghu_x", "expires_in": 28800, "refresh_token": "ghr_x", "token_type": "bearer"})).unwrap_err().0,
+            t!("github.login.error.expiringToken")
+        );
+        assert_eq!(poll(serde_json::json!({"error": "authorization_pending"})).unwrap(), Poll::Pending);
+        assert_eq!(poll(serde_json::json!({"error": "slow_down", "interval": 10})).unwrap(), Poll::SlowDown(Some(Duration::from_secs(10))));
+        assert_eq!(poll(serde_json::json!({"error": "expired_token"})).unwrap_err().0, t!("github.login.error.expired"));
+        assert_eq!(poll(serde_json::json!({"error": "access_denied"})).unwrap_err().0, t!("github.login.error.denied"));
+        assert_eq!(poll(serde_json::json!({"error": "unsupported_grant_type"})).unwrap_err().0, "unsupported_grant_type");
     }
 }

@@ -5,23 +5,21 @@ use crate::t;
 use serde::Deserialize;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 fn spawn(cmd: &mut Command) -> Result<(), String> {
     cmd.spawn().map(|_| ()).map_err(|e| t!("external.tool.error.spawn", error = e))
 }
 
-/// Opens `path` with a user-configured editor command (e.g. `code`, `cursor`, `idea`).
-/// A login shell is used so commands installed via Homebrew etc. are on PATH even
-/// when the app was launched from Finder.
+/// Opens `path` with a user-configured editor command (e.g. `code`, `cursor`, `idea --wait`).
+/// The command may carry arguments, so it runs in `/bin/sh`, with the user's PATH so commands
+/// installed via Homebrew etc. are found even when the app was launched from Finder.
 pub fn open_in_editor(path: &Path, command: &str) -> Result<(), String> {
     let command = command.trim();
     if command.is_empty() {
         return Err(t!("external.editor.error.notSet"));
     }
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    spawn(Command::new(shell).arg("-lc").arg(format!("{command} \"$1\"")).arg("gitcrab").arg(path))
+    spawn(crate::shell_env::sh(&format!("{command} \"$1\"")).arg(path))
 }
 
 /// Opens a terminal application at `path` (macOS `open -a`, Linux/Windows fallbacks).
@@ -46,19 +44,6 @@ pub fn reveal(path: &Path) -> Result<(), String> {
         "xdg-open"
     };
     spawn(Command::new(opener).arg(path))
-}
-
-/// PATH from the user's login shell. Apps started from Finder get a minimal PATH,
-/// which would hide tools such as `code`, `meld` or `smerge`.
-fn login_path() -> Option<&'static str> {
-    static PATH: OnceLock<Option<String>> = OnceLock::new();
-    PATH.get_or_init(|| {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        let out = Command::new(shell).args(["-lc", "printf %s \"$PATH\""]).stdin(Stdio::null()).output().ok()?;
-        let path = String::from_utf8(out.stdout).ok()?;
-        (!path.trim().is_empty()).then_some(path)
-    })
-    .as_deref()
 }
 
 /// What to show in the external diff tool.
@@ -94,11 +79,9 @@ fn tool_args(merge: bool, tool: &str) -> Result<(Vec<String>, Vec<String>), Stri
 /// Starts git and returns once the tool is up. Early failures (no tool found,
 /// bad config) are reported; otherwise the child is reaped in the background.
 fn launch(repo: &Path, args: &[String]) -> Result<(), String> {
+    // base_command carries the user's PATH, where diff and merge tools are found.
     let mut cmd = git::base_command(repo);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
-    if let Some(path) = login_path() {
-        cmd.env("PATH", path);
-    }
     let mut child = cmd.spawn().map_err(|e| t!("external.tool.error.spawn", error = e))?;
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(1500) {

@@ -1,3 +1,5 @@
+/// <reference types="node" />
+// Node types only here: this test reads the locale files from disk; app code runs in the webview.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";

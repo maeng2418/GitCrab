@@ -202,10 +202,11 @@ src/                    React 프런트엔드
 src-tauri/
   src/lib.rs            Tauri 명령 등록, 통합 테스트
   src/git.rs            git 프로세스 실행 (환경 변수, SSH 키 지정)
+  src/shell_env.rs      터미널과 같은 PATH를 읽어 모든 외부 도구에 적용
   src/graph.rs          커밋 그래프 레인 계산
   src/actions.rs        checkout, merge, rebase 등 변경 작업
   src/undo.rs           Undo / Redo 기록
-  src/github.rs         gh CLI를 통한 로그인, SSH 키 등록, GitHub API 요청
+  src/github.rs         GitHub 로그인(기기 인증), gh CLI를 통한 SSH 키 등록과 GitHub API 요청
   src/ssh.rs            SSH 키 생성과 목록
   src/i18n.rs           백엔드 메시지 번역 (t! 매크로)
   src/locales.rs        백엔드 메시지 문구

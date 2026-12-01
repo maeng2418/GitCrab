@@ -80,6 +80,10 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("github.login.error.inProgress", "이미 GitHub 로그인이 진행 중입니다", "A GitHub sign-in is already in progress", "GitHub 登录已在进行中", "GitHub へのログインはすでに進行中です"),
     ("github.login.error.cancelled", "로그인을 취소했습니다", "Sign-in cancelled", "已取消登录", "ログインをキャンセルしました"),
     ("github.login.error.failed", "GitHub 로그인에 실패했습니다", "GitHub sign-in failed", "GitHub 登录失败", "GitHub へのログインに失敗しました"),
+    ("github.login.error.expired", "코드 유효 시간이 지났습니다. 다시 로그인하세요", "The code expired. Sign in again", "代码已过期。请重新登录", "コードの有効期限が切れました。もう一度ログインしてください"),
+    ("github.login.error.denied", "GitHub에서 로그인을 거부했습니다", "The sign-in was denied on GitHub", "已在 GitHub 上拒绝登录", "GitHub でログインが拒否されました"),
+    ("github.login.error.expiringToken", "GitHub이 만료되는 토큰을 발급해 저장하지 않았습니다. GitCrab OAuth App의 토큰 만료 설정을 끄세요", "GitHub issued an expiring token, so it was not saved. Turn off token expiration for the GitCrab OAuth App", "GitHub 签发了会过期的令牌，因此未保存。请关闭 GitCrab OAuth App 的令牌过期设置", "GitHub が期限付きのトークンを発行したため保存しませんでした。GitCrab OAuth App のトークン有効期限を無効にしてください"),
+    ("github.login.error.network", "GitHub에 연결하지 못했습니다: {error}", "Could not reach GitHub: {error}", "无法连接 GitHub：{error}", "GitHub に接続できませんでした: {error}"),
     ("github.url.error.notWeb", "웹 주소(http, https)만 열 수 있습니다", "Only web addresses (http, https) can be opened", "只能打开网址（http、https）", "Web アドレス（http、https）のみ開けます"),
     ("github.browser.error.open", "브라우저를 열 수 없습니다: {error}", "Could not open the browser: {error}", "无法打开浏览器：{error}", "ブラウザを開けません: {error}"),
     // git (running git, git.rs)

@@ -152,7 +152,8 @@ fn parse_github_repos(out: &str) -> Vec<RemoteRepo> {
 }
 
 /// Lists the account's repositories (own, collaborator and organisation) through the `gh` CLI,
-/// reusing its login. A login shell is used so Homebrew's `gh` is found when launched from Finder.
+/// reusing its login. The script runs with the user's PATH so Homebrew's `gh` is found when
+/// the app was launched from Finder.
 ///
 /// `account` selects a specific `gh` login (the active profile's); None uses gh's active account.
 pub fn github_repos(account: Option<&str>) -> GitResult<GithubRepos> {
@@ -160,9 +161,7 @@ pub fn github_repos(account: Option<&str>) -> GitResult<GithubRepos> {
     if account.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
         return Err(GitError(t!("newrepo.account.error.invalidName")));
     }
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let out = std::process::Command::new(shell)
-        .args(["-lc", GH_SCRIPT])
+    let out = crate::shell_env::sh(GH_SCRIPT)
         .env("GITCRAB_GH_USER", account.unwrap_or(""))
         .env("GH_PROMPT_DISABLED", "1")
         .env("NO_COLOR", "1")

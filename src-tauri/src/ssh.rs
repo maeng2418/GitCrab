@@ -5,7 +5,6 @@ use crate::t;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// One key pair found on disk (Preferences > SSH).
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -104,7 +103,7 @@ pub fn generate(private: &Path, kind: &str, comment: &str, passphrase: &str) -> 
             }
         }
     }
-    let out = Command::new("ssh-keygen")
+    let out = crate::shell_env::command("ssh-keygen")
         .args(kind_args)
         .args(["-q", "-C", comment, "-N", passphrase, "-f"])
         .arg(private)

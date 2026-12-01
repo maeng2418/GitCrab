@@ -204,10 +204,11 @@ src/                    React 前端
 src-tauri/
   src/lib.rs            Tauri 命令注册、集成测试
   src/git.rs            运行 git 进程（环境变量、指定 SSH 密钥）
+  src/shell_env.rs      读取终端的 PATH，用于所有外部工具
   src/graph.rs          提交图泳道计算
   src/actions.rs        checkout、merge、rebase 等变更操作
   src/undo.rs           Undo / Redo 记录
-  src/github.rs         通过 gh CLI 登录、注册 SSH 密钥、发送 GitHub API 请求
+  src/github.rs         GitHub 登录（设备授权），通过 gh CLI 注册 SSH 密钥、发送 GitHub API 请求
   src/ssh.rs            SSH 密钥的生成与列表
   src/i18n.rs           后端消息翻译（t! 宏）
   src/locales.rs        后端消息文字

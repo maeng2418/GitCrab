@@ -204,10 +204,11 @@ src/                    React frontend
 src-tauri/
   src/lib.rs            Tauri command registration, integration tests
   src/git.rs            Runs the git process (environment, SSH key)
+  src/shell_env.rs      Reads the terminal's PATH and uses it for every external tool
   src/graph.rs          Commit graph lane layout
   src/actions.rs        Changing operations: checkout, merge, rebase …
   src/undo.rs           Undo / Redo history
-  src/github.rs         Sign-in, SSH key registration and GitHub API requests through the gh CLI
+  src/github.rs         GitHub sign-in (device flow); SSH key registration and GitHub API requests through the gh CLI
   src/ssh.rs            SSH key generation and listing
   src/i18n.rs           Backend message translation (t! macro)
   src/locales.rs        Backend message text

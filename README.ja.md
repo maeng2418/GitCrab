@@ -204,10 +204,11 @@ src/                    React フロントエンド
 src-tauri/
   src/lib.rs            Tauri コマンドの登録、結合テスト
   src/git.rs            git プロセスの実行（環境変数、SSH 鍵の指定）
+  src/shell_env.rs      ターミナルと同じ PATH を読み取り、すべての外部ツールに使用
   src/graph.rs          コミットグラフのレーン計算
   src/actions.rs        checkout、merge、rebase などの変更操作
   src/undo.rs           Undo / Redo の履歴
-  src/github.rs         gh CLI によるログイン、SSH 鍵の登録、GitHub API リクエスト
+  src/github.rs         GitHub ログイン（デバイス認証）、gh CLI による SSH 鍵の登録と GitHub API リクエスト
   src/ssh.rs            SSH 鍵の生成と一覧
   src/i18n.rs           バックエンドのメッセージ翻訳（t! マクロ）
   src/locales.rs        バックエンドのメッセージ文言
