@@ -165,6 +165,32 @@ fn token(account: Option<&str>) -> GitResult<String> {
     Ok(t)
 }
 
+/// The account a terminal `gh` acts as because the shell sets a token variable.
+#[derive(Clone, serde::Serialize)]
+pub struct ShellToken {
+    /// `GH_TOKEN` or `GITHUB_TOKEN`.
+    pub variable: String,
+    pub login: String,
+}
+
+/// Who the shell's token variable belongs to; None when the shell sets none or the token is not
+/// accepted. The token is only sent to GitHub to ask for its login and is not kept.
+pub fn shell_token() -> Option<ShellToken> {
+    static FOUND: Mutex<Option<ShellToken>> = Mutex::new(None);
+    if let Some(found) = FOUND.lock().unwrap().clone() {
+        return Some(found);
+    }
+    let (variable, value) = shell_env::token()?;
+    let gh = gh_path().ok()?;
+    let login = gh_text(gh_command(&gh, &["api", "user", "--jq", ".login"]).env("GH_TOKEN", value));
+    if login.is_empty() {
+        return None;
+    }
+    let found = ShellToken { variable: variable.to_string(), login };
+    *FOUND.lock().unwrap() = Some(found.clone());
+    Some(found)
+}
+
 /// What a caller may send: a fixed set of methods and a relative API path without shell or
 /// flag characters. The path goes to `gh api` as one argument, never through a shell.
 fn valid_request(method: &str, path: &str) -> bool {

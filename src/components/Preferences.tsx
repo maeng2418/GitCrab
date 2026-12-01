@@ -403,6 +403,11 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   const [section, setSection] = useState<SectionId>(initialSection ?? "general");
   const [config, setConfig] = useState<GitConfig | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // A token variable in the shell makes a terminal `gh` ignore the profile's account.
+  const [shellToken, setShellToken] = useState<{ variable: string; login: string } | null>(null);
+  useEffect(() => {
+    api.githubShellToken().then(setShellToken).catch(() => {});
+  }, []);
 
   const reloadConfig = useCallback(() => {
     api.gitConfig(activeRepo).then(setConfig).catch((e) => onError(String(e)));
@@ -509,6 +514,11 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
                   </label>
                   <GithubLogin account="" label={p.github ? t("prefs.profiles.action.loginOther") : t("prefs.profiles.action.login")} onLogin={(github) => edit({ github })} />
                 </div>
+                {isActive && p.github && shellToken && shellToken.login.toLowerCase() !== p.github.toLowerCase() && (
+                  <p className="profile-note" role="status">
+                    {tn("prefs.profiles.message.shellToken", { variable: <code>{shellToken.variable}</code>, login: <strong>{shellToken.login}</strong>, account: <strong>{p.github}</strong> })}
+                  </p>
+                )}
                 <div className="profile-actions">
                   {isActive ? (
                     <span className="profile-current">{t("prefs.profiles.status.active")}</span>

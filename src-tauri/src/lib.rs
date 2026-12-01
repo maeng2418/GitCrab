@@ -148,6 +148,12 @@ async fn github_ssh_keys(account: Option<String>) -> Result<Vec<String>, String>
     blocking(move || github::registered_keys(account.as_deref())).await
 }
 
+/// The account a terminal `gh` uses when the shell sets GH_TOKEN / GITHUB_TOKEN, or null.
+#[tauri::command]
+async fn github_shell_token() -> Result<Option<github::ShellToken>, String> {
+    tauri::async_runtime::spawn_blocking(github::shell_token).await.map_err(|e| e.to_string())
+}
+
 /// One GitHub API call as the profile's account; returns the raw response body.
 #[tauri::command]
 async fn github_api(account: Option<String>, method: String, path: String, body: Option<String>, accept: Option<String>) -> Result<String, String> {
@@ -382,6 +388,7 @@ pub fn run() {
             open_url,
             github_repo,
             github_ssh_keys,
+            github_shell_token,
             github_login_cancel,
             open_github_device_page,
             open_diff_tool,

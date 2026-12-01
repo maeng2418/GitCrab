@@ -36,6 +36,8 @@ export const api = {
   githubAddSshKey: (account: string | null, publicKey: string, title: string) => invoke<void>("github_add_ssh_key", { account, publicKey, title }),
   /** Keys registered with the account, each as "type body" (no comment). */
   githubSshKeys: (account: string | null) => invoke<string[]>("github_ssh_keys", { account }),
+  /** The account a terminal `gh` uses because the shell sets GH_TOKEN / GITHUB_TOKEN; null when it sets none. */
+  githubShellToken: () => invoke<{ variable: string; login: string } | null>("github_shell_token"),
   githubLoginCancel: () => invoke<void>("github_login_cancel"),
   openGithubDevicePage: () => invoke<void>("open_github_device_page"),
   listSshKeys: () => invoke<SshKey[]>("list_ssh_keys"),

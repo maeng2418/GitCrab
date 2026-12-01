@@ -36,6 +36,7 @@
   "prefs.profiles.placeholder.github": { "ko": "비우면 gh 기본 계정", "en": "Empty: default gh account", "zh": "留空则使用 gh 默认账号", "ja": "空欄なら gh の既定アカウント" },
   "prefs.profiles.action.loginOther": { "ko": "다른 계정으로 로그인", "en": "Sign in with another account", "zh": "使用其他账号登录", "ja": "別のアカウントでログイン" },
   "prefs.profiles.action.login": { "ko": "GitHub 로그인", "en": "Sign in to GitHub", "zh": "登录 GitHub", "ja": "GitHub にログイン" },
+  "prefs.profiles.message.shellToken": { "ko": "터미널의 gh는 셸에 설정된 {variable} 때문에 {login} 계정으로 동작합니다. 터미널에서도 {account} 계정을 쓰려면 셸 설정에서 이 변수를 지우세요. GitCrab 안에서는 {account} 계정을 씁니다.", "en": "In a terminal, gh acts as {login} because your shell sets {variable}. To use {account} there too, remove that variable from your shell config. Inside GitCrab, {account} is used.", "zh": "由于 shell 中设置了 {variable}，终端里的 gh 会以 {login} 账号运行。若要在终端中也使用 {account}，请从 shell 配置中删除该变量。GitCrab 内使用 {account} 账号。", "ja": "シェルに {variable} が設定されているため、ターミナルの gh は {login} アカウントで動作します。ターミナルでも {account} を使うには、シェルの設定からこの変数を削除してください。GitCrab 内では {account} を使います。" },
   "prefs.profiles.status.active": { "ko": "사용 중", "en": "In use", "zh": "使用中", "ja": "使用中" },
   "prefs.profiles.action.switch": { "ko": "전환", "en": "Switch", "zh": "切换", "ja": "切り替え" },
   "prefs.profiles.title.delete": { "ko": "프로필 삭제", "en": "Delete profile", "zh": "删除配置文件", "ja": "プロファイルを削除" },

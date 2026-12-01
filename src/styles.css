@@ -4435,4 +4435,13 @@ span.gh-nav-fold {
 /* Toasts share the corner: lift them above the notice. */
 .app:has(.update-notice) .toasts {
   bottom: 172px;
+
+/* Profile card: note that something outside the app does not follow the profile */
+.profile-note {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--st-modified);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
 }
