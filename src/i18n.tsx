@@ -13,6 +13,7 @@ import profile from "./locales/profile.json";
 import pull from "./locales/pull.json";
 import rebase from "./locales/rebase.json";
 import repo from "./locales/repo.json";
+import update from "./locales/update.json";
 
 /**
  * UI translations. Text is looked up by key; `src/locales/README.md` defines the key pattern.
@@ -31,7 +32,7 @@ export const LANGUAGES: { id: Lang; name: string }[] = [
 ];
 
 /** One file per namespace; a file holds only keys that start with its own name. */
-export const NAMESPACES = { actions, commit, common, diff, github, graph, issue, menu, newRepo, prefs, profile, pull, rebase, repo };
+export const NAMESPACES = { actions, commit, common, diff, github, graph, issue, menu, newRepo, prefs, profile, pull, rebase, repo, update };
 
 type Files = typeof NAMESPACES;
 /** Every translation key. A key that does not exist is a compile error. */

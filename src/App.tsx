@@ -13,6 +13,7 @@ import { NewTab } from "./components/NewTab";
 import { Preferences } from "./components/Preferences";
 import { RepoView } from "./RepoView";
 import { TooltipLayer } from "./components/Tooltip";
+import { UpdateNotice } from "./components/UpdateNotice";
 
 // Tabs and recent repositories belong to the active profile.
 const TABS_KEY = profileKey("gitcrab.tabs");
@@ -281,6 +282,7 @@ function Shell() {
         ))}
         {prefsOpen && <Preferences activeRepo={active.repo} initialSection={prefsSection} onClose={() => (setPrefsOpen(false), setPrefsSection(undefined))} onError={setError} />}
       </div>
+      <UpdateNotice />
       {error && (
         <div className="toasts">
           <div className="toast error" role="alert">

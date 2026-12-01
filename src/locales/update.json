@@ -1,0 +1,8 @@
+{
+  "update.notice.title": { "ko": "새 버전이 나왔습니다", "en": "A new version is available", "zh": "有新版本可用", "ja": "新しいバージョンがあります" },
+  "update.notice.action.install": { "ko": "업데이트 후 재시작", "en": "Update and restart", "zh": "更新并重新启动", "ja": "更新して再起動" },
+  "update.notice.action.later": { "ko": "나중에", "en": "Later", "zh": "稍后", "ja": "後で" },
+  "update.notice.status.downloading": { "ko": "내려받는 중…", "en": "Downloading…", "zh": "正在下载…", "ja": "ダウンロード中…" },
+  "update.notice.status.installing": { "ko": "설치하는 중…", "en": "Installing…", "zh": "正在安装…", "ja": "インストール中…" },
+  "update.notice.error.failed": { "ko": "업데이트하지 못했습니다: {reason}", "en": "Update failed: {reason}", "zh": "更新失败：{reason}", "ja": "更新できませんでした: {reason}" }
+}

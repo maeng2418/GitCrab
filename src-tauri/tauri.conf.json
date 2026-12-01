@@ -27,7 +27,14 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "macOS": { "signingIdentity": "-" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBEODRDREYwNEE4MUQyNzgKUldSNDBvRks4TTJFRFVGNjg4ZWlNK21MUnhlakxEUmhlcXdNb3o5bU8wY2puck51VVgxaUlmSS8K",
+      "endpoints": ["https://github.com/maeng2418/GitCrab/releases/latest/download/latest.json"]
+    }
   }
 }
