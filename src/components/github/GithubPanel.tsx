@@ -119,13 +119,6 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
               <CloseIcon size={14} />
             </button>
           </div>
-          <div className="gh-kinds" role="tablist" aria-label="GitHub 화면">
-            {(Object.keys(TITLE) as GhKind[]).map((k) => (
-              <button key={k} role="tab" aria-selected={k === kind} className={`gh-chip${k === kind ? " on" : ""}`} onClick={() => onRoute({ kind: k })}>
-                {TITLE[k]}
-              </button>
-            ))}
-          </div>
           {kind !== "actions" && (
             <div className="gh-filters">
               <input className="input small-input" placeholder="제목 또는 #번호 검색" aria-label="목록 검색" value={query} onChange={(e) => setQuery(e.target.value)} />

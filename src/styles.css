@@ -2795,7 +2795,6 @@ body.resizing-y {
   align-self: center;
   flex: none;
 }
-.gh-kinds,
 .gh-filters {
   display: flex;
   gap: 6px;
