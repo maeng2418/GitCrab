@@ -2759,7 +2759,7 @@ body.resizing-y {
   background: var(--bg);
 }
 .gh-list {
-  width: 400px;
+  width: var(--gh-list-w, 400px);
   flex: none;
   display: flex;
   flex-direction: column;
@@ -3033,7 +3033,7 @@ body.resizing-y {
   user-select: text;
 }
 .gh-side {
-  width: 236px;
+  width: var(--gh-side-w, 236px);
   flex: none;
   overflow-y: auto;
   padding: 16px;

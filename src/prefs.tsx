@@ -38,7 +38,7 @@ export interface Prefs {
   /** Commit panel lists every file in the commit's tree, not only changes. */
   viewAllFiles: boolean;
   /** Pixel widths of resizable panels and graph columns. graph 0 = fit the lanes. */
-  layout: { left: number; side: number; refs: number; graph: number; author: number; date: number; sha: number; messageBox: number };
+  layout: { left: number; side: number; refs: number; graph: number; author: number; date: number; sha: number; messageBox: number; /** GitHub screens: list column and detail sidebar. */ ghList: number; ghSide: number };
   // Commit
   commitTemplate: string;
   useCommitTemplate: boolean;
@@ -79,7 +79,7 @@ export const DEFAULT_PREFS: Prefs = {
   fileListMode: "path",
   fileSort: "asc",
   viewAllFiles: false,
-  layout: { left: 250, side: 380, refs: 170, graph: 0, author: 150, date: 110, sha: 72, messageBox: 220 },
+  layout: { left: 250, side: 380, refs: 170, graph: 0, author: 150, date: 110, sha: 72, messageBox: 220, ghList: 400, ghSide: 236 },
   commitTemplate: "",
   useCommitTemplate: false,
   pushAfterCommit: false,

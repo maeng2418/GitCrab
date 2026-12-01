@@ -3,6 +3,8 @@ import { authorColor, initials } from "../../authors";
 import { relativeTime } from "../../format";
 import type { GhLabel } from "../../github";
 import { useEvent } from "../../useEvent";
+import { DEFAULT_PREFS, usePrefs } from "../../prefs";
+import { Resizer } from "../Resizer";
 
 export const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error: /, "");
 
@@ -209,5 +211,23 @@ export function Loading({ error, what }: { error: string | null; what: string })
     </div>
   ) : (
     <div className="gh-empty dim">{what} 불러오는 중…</div>
+  );
+}
+
+/** Drag handle for one of the GitHub screens' columns; the width is remembered per profile. */
+export function ColumnResizer({ which }: { which: "ghList" | "ghSide" }) {
+  const { prefs, update } = usePrefs();
+  const side = which === "ghSide";
+  return (
+    <Resizer
+      className="panel-resizer"
+      label={side ? "사이드바 너비" : "목록 너비"}
+      value={prefs.layout[which]}
+      min={side ? 180 : 260}
+      max={side ? 480 : 720}
+      invert={side}
+      onChange={(v) => update({ layout: { ...prefs.layout, [which]: v } })}
+      onReset={() => update({ layout: { ...prefs.layout, [which]: DEFAULT_PREFS.layout[which] } })}
+    />
   );
 }

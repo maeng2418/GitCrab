@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { GithubApi } from "../../github";
 import { useContextMenu } from "../ContextMenu";
-import { CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh } from "./shared";
+import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh } from "./shared";
 import { EditTitleBody, IssueSidebar, type DetailProps } from "./PullRequestView";
 
 export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: DetailProps) {
@@ -99,6 +99,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
             }
           />
         </div>
+        <ColumnResizer which="ghSide" />
         <aside className="gh-side">
           <IssueSidebar api={api} issue={it} act={act} onError={onError} />
           <SideSection title="마일스톤" action="설정" onAction={pickMilestone}>

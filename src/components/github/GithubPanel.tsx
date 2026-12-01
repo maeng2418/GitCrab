@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { github, type Gh, type GhIssue } from "../../github";
 import { CloseIcon, PlusIcon } from "../icons";
-import { ago, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
+import { ago, ColumnResizer, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
+import { usePrefs } from "../../prefs";
 import { NewPull, PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
 import { DispatchDialog, RunDetail, RunRow } from "./ActionsView";
@@ -54,6 +55,7 @@ function IssueRow({ item, selected, onClick }: { item: GhIssue; selected: boolea
 
 /** Pull requests, issues and Actions of the repository: a list on the left, the chosen item on the right. */
 export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheckout, onError }: Props) {
+  const { prefs } = usePrefs();
   const api = useMemo(() => github(gh), [gh]);
   const [state, setState] = useState<"open" | "closed">("open");
   const [query, setQuery] = useState("");
@@ -97,7 +99,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
   const detail = { api, me: login, onChanged: refresh, onOpenUrl: openUrl, onError };
 
   return (
-    <div className="gh-view">
+    <div className="gh-view" style={{ ["--gh-list-w" as string]: `${prefs.layout.ghList}px`, ["--gh-side-w" as string]: `${prefs.layout.ghSide}px` }}>
       <div className="gh-list">
         <div className="gh-list-head">
           <div className="gh-list-title">
@@ -144,6 +146,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
           {list.data?.length === 0 && <li className="gh-empty dim">{kind === "actions" ? "실행 기록이 없습니다." : state === "open" ? "열린 항목이 없습니다." : "닫힌 항목이 없습니다."}</li>}
         </ul>
       </div>
+      <ColumnResizer which="ghList" />
 
       {route.id === undefined ? (
         <div className="gh-detail gh-placeholder dim">왼쪽 목록에서 항목을 선택하세요.</div>
