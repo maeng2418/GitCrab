@@ -3308,46 +3308,117 @@ button.gh-patch-gutter:hover {
   font-family: inherit;
 }
 
-/* Merge box */
+/* Merge box: one line (state, summary, actions) that unfolds into the full list. */
 .gh-merge {
   border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
   border-radius: 8px;
   background: var(--bg-2);
 }
 .gh-merge.ready {
-  border-color: var(--gh-open);
+  border-left-color: var(--gh-open);
 }
-.gh-merge-facts {
-  list-style: none;
-  margin: 0;
-  padding: 10px 12px;
+.gh-merge.blocked {
+  border-left-color: var(--gh-bad);
+}
+.gh-merge-head {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 10px 6px 6px;
+  cursor: pointer;
 }
+.gh-merge-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.gh-merge-head:hover .gh-merge-toggle,
+.gh-merge-toggle:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+}
+.gh-merge-lead {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.gh-merge.ready .gh-merge-lead {
+  color: var(--gh-ok);
+}
+.gh-merge.blocked .gh-merge-lead {
+  color: var(--gh-bad);
+}
+.gh-merge-reason {
+  color: var(--text);
+  font-weight: 400;
+}
+/* The summary gives way first when the column is narrow. */
+.gh-merge-summary {
+  flex: 0 100 auto;
+  min-width: 0;
+  display: flex;
+  gap: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: 12px;
+}
+.gh-merge-summary span::before,
 .gh-merge-facts li::before {
   content: "○";
   display: inline-block;
-  width: 18px;
   color: var(--dim);
 }
+.gh-merge-summary span::before {
+  margin-right: 5px;
+}
+.gh-merge-facts li::before {
+  width: 18px;
+}
+.gh-merge-summary .ok::before,
 .gh-merge-facts li.ok::before {
   content: "✓";
   color: var(--gh-ok);
 }
+.gh-merge-summary .bad::before,
 .gh-merge-facts li.bad::before {
   content: "×";
   color: var(--gh-bad);
 }
+.gh-merge-summary .wait::before,
 .gh-merge-facts li.wait::before {
   content: "●";
   color: var(--gh-wait);
 }
-.gh-merge-actions {
+.gh-merge-facts {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 12px 42px;
   display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-top: 1px solid var(--line);
+}
+.gh-merge-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  cursor: default;
 }
 .gh-merge-btn:not(:disabled) {
   background: var(--gh-open);
@@ -3540,15 +3611,6 @@ button.gh-patch-gutter:hover {
 .gh-request:not(:disabled) {
   border-color: var(--gh-wait);
   color: var(--gh-wait);
-}
-.gh-merge-actions {
-  align-items: center;
-}
-.gh-merge-label {
-  color: var(--dim);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
 }
 
 /* Rendered Markdown in pull request and issue text */

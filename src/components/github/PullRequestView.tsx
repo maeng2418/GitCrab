@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hunkTail, mergeBlocker, parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
 import { t, tn, type Key } from "../../i18n";
+import { usePrefs } from "../../prefs";
+import { ChevronDown, ChevronRight } from "../icons";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
 import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
@@ -253,6 +255,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const [filter, setFilter] = useState<"all" | "unresolved" | "code">("all");
   const [focus, setFocus] = useState<{ path: string; line: number; side?: "LEFT" | "RIGHT"; key: number } | null>(null);
   const panels = useGhPanels();
+  const { prefs, update } = usePrefs();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const dialogs = useDialogs();
@@ -402,6 +405,14 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
 
   const blocker = mergeBlocker(pr, talk.data?.decision ?? null);
   const mergeBlocked = blocker !== null;
+  const mergeFacts = [
+    { id: "checks", tone: failing ? "bad" : pending ? "wait" : "ok", text: !checks.data?.length ? t("pull.mergeBox.status.noChecks") : failing ? t("pull.mergeBox.status.checksFailed", { n: failing }) : pending ? t("pull.mergeBox.status.checksPending", { n: pending }) : t("pull.mergeBox.status.checksPassed", { n: checks.data.length }) },
+    { id: "reviews", tone: changes ? "wait" : approvals ? "ok" : "none", text: t("pull.mergeBox.status.approvals", { n: approvals }) + (changes > 0 ? ` · ${t("pull.mergeBox.status.changesRequested", { n: changes })}` : "") },
+    { id: "conflicts", tone: pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none", text: pr.merged ? t("pull.mergeBox.status.merged") : pr.mergeable === false ? t("pull.mergeBox.status.conflict", { base: pr.base.ref }) : pr.mergeable ? t("pull.mergeBox.status.noConflict", { base: pr.base.ref }) : t("pull.mergeBox.status.checking") },
+  ];
+  /** The box's edge colour: what the pull request needs before it can merge. */
+  const mergeTone = pr.state !== "open" ? "idle" : blocker ? "blocked" : "ready";
+
   return (
     <div className="gh-detail split">
       <div className="gh-detail-col">
@@ -446,30 +457,53 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
         <div className="gh-main">
           {tab === "talk" && (
             <div className="gh-talk">
-              <div className={`gh-merge${mergeBlocked ? "" : " ready"}`}>
-                <ul className="gh-merge-facts">
-                  <li className={failing ? "bad" : pending ? "wait" : "ok"}>{!checks.data?.length ? t("pull.mergeBox.status.noChecks") : failing ? t("pull.mergeBox.status.checksFailed", { n: failing }) : pending ? t("pull.mergeBox.status.checksPending", { n: pending }) : t("pull.mergeBox.status.checksPassed", { n: checks.data.length })}</li>
-                  <li className={changes ? "wait" : approvals ? "ok" : "none"}>
-                    {t("pull.mergeBox.status.approvals", { n: approvals })}
-                    {changes > 0 && ` · ${t("pull.mergeBox.status.changesRequested", { n: changes })}`}
-                  </li>
-                  <li className={pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none"}>{pr.merged ? t("pull.mergeBox.status.merged") : pr.mergeable === false ? t("pull.mergeBox.status.conflict", { base: pr.base.ref }) : pr.mergeable ? t("pull.mergeBox.status.noConflict", { base: pr.base.ref }) : t("pull.mergeBox.status.checking")}</li>
-                  {blocker && pr.state === "open" && <li className="bad gh-merge-blocker">{t("pull.mergeBox.status.blocked", { reason: blocker })}</li>}
-                </ul>
-                <div className="gh-merge-actions">
-                  <span className="gh-merge-label">{t("pull.mergeBox.title")}</span>
-                  <span className="spacer" />
-                  {!pr.merged && (
-                    <button className={`btn${pr.state === "open" ? " danger" : ""}`} disabled={busy} onClick={() => void (pr.state === "open" ? closePull() : act(() => api.updatePull(number, { state: "open" })))}>
-                      {pr.state === "open" ? t("pull.mergeBox.action.close") : t("pull.mergeBox.action.reopen")}
-                    </button>
+              <div className={`gh-merge ${mergeTone}${prefs.ghMergeOpen ? " open" : ""}`}>
+                {/* One line: the state that matters, a summary, and the actions. The rest unfolds below. */}
+                <div className="gh-merge-head" onClick={() => update({ ghMergeOpen: !prefs.ghMergeOpen })}>
+                  <button className="gh-merge-toggle" aria-expanded={prefs.ghMergeOpen} aria-label={t("pull.mergeBox.aria.details")}>
+                    {prefs.ghMergeOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </button>
+                  <span className="gh-merge-lead">
+                    {pr.merged
+                      ? t("pull.mergeBox.status.merged")
+                      : pr.state !== "open"
+                        ? t("pull.mergeBox.status.closed")
+                        : blocker
+                          ? tn("pull.mergeBox.status.blocked", { reason: <span className="gh-merge-reason">{blocker}</span> })
+                          : t("pull.mergeBox.status.ready")}
+                  </span>
+                  {!prefs.ghMergeOpen && (
+                    <span className="gh-merge-summary">
+                      {mergeFacts.map((f) => (
+                        <span key={f.id} className={f.tone}>
+                          {f.text}
+                        </span>
+                      ))}
+                    </span>
                   )}
-                  {pr.state === "open" && (
-                    <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} title={blocker ?? undefined} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: t(MERGE_LABEL[m]), onClick: () => void merge(m) }))) : void merge(methods[0]))}>
-                      {pr.draft ? t("pull.mergeBox.status.draft") : methods.length > 1 ? t("pull.mergeBox.action.mergeMenu") : t(MERGE_LABEL[methods[0] ?? "merge"])}
-                    </button>
-                  )}
+                  <span className="gh-merge-actions" onClick={(e) => e.stopPropagation()}>
+                    {!pr.merged && (
+                      <button className={`btn${pr.state === "open" ? " danger" : ""}`} disabled={busy} onClick={() => void (pr.state === "open" ? closePull() : act(() => api.updatePull(number, { state: "open" })))}>
+                        {pr.state === "open" ? t("pull.mergeBox.action.close") : t("pull.mergeBox.action.reopen")}
+                      </button>
+                    )}
+                    {pr.state === "open" && (
+                      <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} title={blocker ?? undefined} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: t(MERGE_LABEL[m]), onClick: () => void merge(m) }))) : void merge(methods[0]))}>
+                        {pr.draft ? t("pull.mergeBox.status.draft") : methods.length > 1 ? t("pull.mergeBox.action.mergeMenu") : t(MERGE_LABEL[methods[0] ?? "merge"])}
+                      </button>
+                    )}
+                  </span>
                 </div>
+                {prefs.ghMergeOpen && (
+                  <ul className="gh-merge-facts">
+                    {mergeFacts.map((f) => (
+                      <li key={f.id} className={f.tone}>
+                        {f.text}
+                      </li>
+                    ))}
+                    {blocker && pr.state === "open" && <li className="bad gh-merge-blocker">{t("pull.mergeBox.status.blocked", { reason: blocker })}</li>}
+                  </ul>
+                )}
               </div>
               {editing ? (
                 <EditTitleBody title={pr.title} body={pr.body ?? ""} onCancel={() => setEditing(false)} onSave={(title, body) => api.updatePull(number, { title, body }).then(() => (setEditing(false), reloadAll()))} />
