@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { github, type Gh, type GhIssue } from "../../github";
-import { CloseIcon, PlusIcon } from "../icons";
+import { github, runState, RUN_LABEL, type Gh, type GhIssue } from "../../github";
+import { ChevronDown, ChevronRight, CloseIcon, PlusIcon } from "../icons";
 import { ago, ColumnResizer, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
 import { usePrefs } from "../../prefs";
 import { NewPull, PullDetail } from "./PullRequestView";
@@ -195,46 +195,80 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
     };
   }, [summary.reload]);
 
-  const head = (kind: GhKind, label: string, count: React.ReactNode, extra?: React.ReactNode) => (
-    <div className={`gh-nav-head${route?.kind === kind ? " on" : ""}`}>
-      <button className="gh-nav-open" onClick={() => onRoute({ kind })}>
-        <span>{label}</span>
-        <span className="gh-nav-count">{count}</span>
-      </button>
-      {extra}
-    </div>
+  const { prefs, update } = usePrefs();
+  const folded = prefs.ghNavCollapsed;
+  const section = (kind: GhKind, label: string, count: React.ReactNode, rows: React.ReactNode, extra?: React.ReactNode) => (
+    <section className="gh-nav-section">
+      <div className={`gh-nav-head${route?.kind === kind && route.id === undefined ? " on" : ""}`}>
+        <button
+          className="gh-nav-fold"
+          aria-expanded={!folded[kind]}
+          aria-label={`${label} ${folded[kind] ? "펼치기" : "접기"}`}
+          title={folded[kind] ? "펼치기" : "접기"}
+          onClick={() => update({ ghNavCollapsed: { ...folded, [kind]: !folded[kind] } })}
+        >
+          {folded[kind] ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+        </button>
+        <button className="gh-nav-open" title={`${label} 화면 열기`} onClick={() => onRoute({ kind })}>
+          <span>{label}</span>
+          <span className="gh-nav-count">{count}</span>
+        </button>
+        {extra}
+      </div>
+      {!folded[kind] && rows}
+    </section>
   );
+  const row = (kind: GhKind, id: number, title: string, meta: React.ReactNode, dot: React.ReactNode) => (
+    <li key={id}>
+      <button className={`gh-nav-pull${route?.kind === kind && route.id === id ? " on" : ""}`} title={title} onClick={() => onRoute({ kind, id })}>
+        {dot}
+        <span className="gh-nav-pull-text">
+          <span className="gh-row-title">{title}</span>
+          <span className="dim">{meta}</span>
+        </span>
+      </button>
+    </li>
+  );
+  const list = (rows: React.ReactNode[], empty: string) => (data ? rows.length ? <ul className="gh-nav-pulls">{rows}</ul> : <div className="gh-nav-empty dim">{empty}</div> : null);
   const data = summary.data;
   return (
     <div className="gh-nav" aria-label="GitHub">
-      {head(
+      {section(
         "pulls",
         "PULL REQUESTS",
         data ? data.pullCount : "",
+        list(
+          (data?.pulls ?? []).map((p) => row("pulls", p.number, p.title, `#${p.number} · ${p.author?.login ?? "ghost"}${p.isDraft ? " · Draft" : ""}`, <span className={`gh-state-dot open${p.isDraft ? " draft" : ""}`} aria-hidden />)),
+          "열린 Pull Request가 없습니다",
+        ),
         <button className="gh-nav-add" aria-label="Pull Request 만들기" title="Pull Request 만들기" onClick={() => onRoute({ kind: "pulls", id: "new" })}>
           <PlusIcon size={12} />
         </button>,
       )}
-      {data && data.pulls.length > 0 && (
-        <ul className="gh-nav-pulls">
-          {data.pulls.map((p) => (
-            <li key={p.number}>
-              <button className={`gh-nav-pull${route?.kind === "pulls" && route.id === p.number ? " on" : ""}`} title={p.title} onClick={() => onRoute({ kind: "pulls", id: p.number })}>
-                <span className={`gh-state-dot open${p.isDraft ? " draft" : ""}`} aria-hidden />
-                <span className="gh-nav-pull-text">
-                  <span className="gh-row-title">{p.title}</span>
-                  <span className="dim">
-                    #{p.number} · {p.author?.login ?? "ghost"}
-                    {p.isDraft ? " · Draft" : ""}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {section(
+        "issues",
+        "ISSUES",
+        data ? data.issueCount : "",
+        list(
+          (data?.issues ?? []).map((i) => row("issues", i.number, i.title, `#${i.number} · ${i.author?.login ?? "ghost"}`, <span className="gh-state-dot open" aria-hidden />)),
+          "열린 이슈가 없습니다",
+        ),
+        <button className="gh-nav-add" aria-label="이슈 만들기" title="이슈 만들기" onClick={() => onRoute({ kind: "issues", id: "new" })}>
+          <PlusIcon size={12} />
+        </button>,
       )}
-      {head("issues", "ISSUES", data ? data.issues : "")}
-      {head("actions", "ACTIONS", data ? data.running > 0 ? <span className="gh-run-text running">실행 중 {data.running}</span> : "" : "")}
+      {section(
+        "actions",
+        "ACTIONS",
+        data ? data.running > 0 ? <span className="gh-run-text running">실행 중 {data.running}</span> : "" : "",
+        list(
+          (data?.runs ?? []).map((r) => {
+            const s = runState(r.status, r.conclusion);
+            return row("actions", r.id, r.display_title, `${r.name} · ${RUN_LABEL[s]}`, <span className={`gh-nav-run ${s}`} aria-hidden />);
+          }),
+          "실행 기록이 없습니다",
+        ),
+      )}
       {summary.error && !data && (
         <div className="gh-nav-error" title={summary.error}>
           GitHub 정보를 불러오지 못했습니다
