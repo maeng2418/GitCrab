@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInline, parseMarkdown } from "./markdown";
+import { parseInline, parseMarkdown, toggleTask } from "./markdown";
 
 describe("markdown", () => {
   it("parses inline marks without touching snake_case or code", () => {
@@ -36,6 +36,15 @@ describe("markdown", () => {
     expect(ordered).toMatchObject({ ordered: true, start: 1, items: [{}, {}] });
     expect(code).toEqual({ t: "code", lang: "ts", text: "const a = `<b>`;" });
     expect(table).toMatchObject({ head: [["a"], ["b"]], rows: [[["1"], [{ t: "code", text: "2" }]]] });
+  });
+  it("toggles the nth task and nothing else", () => {
+    const src = ["- [ ] a", "```", "- [ ] in code", "```", "<!--", "- [ ] hidden", "-->", "> - [x] quoted", "  1. [ ] nested", "- [link](x) not a task"].join("\n");
+    expect(toggleTask(src, 0).split("\n")[0]).toBe("- [x] a");
+    expect(toggleTask(src, 1).split("\n")[7]).toBe("> - [ ] quoted");
+    expect(toggleTask(src, 2).split("\n")[8]).toBe("  1. [x] nested");
+    expect(toggleTask(src, 3)).toBe(src);
+    // Only the one line changes.
+    expect(toggleTask(src, 2).split("\n").filter((l, i) => l !== src.split("\n")[i])).toHaveLength(1);
   });
   it("keeps line breaks inside a paragraph", () => {
     expect(parseMarkdown("a\nb")).toEqual([{ t: "p", children: ["a", { t: "br" }, "b"] }]);

@@ -187,3 +187,42 @@ function parseBlocks(lines: string[]): Block[] {
   }
   return blocks;
 }
+
+/**
+ * Flips the `index`-th task-list checkbox (0-based, in document order) in Markdown source and
+ * returns the new source. Counts the same tasks `parseMarkdown` renders: those inside code fences
+ * and HTML comments are skipped. Returns the source unchanged when there is no such task.
+ */
+export function toggleTask(source: string, index: number): string {
+  const lines = source.split("\n");
+  let fence: string | null = null;
+  let inComment = false;
+  let seen = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (inComment) {
+      if (line.includes("-->")) inComment = false;
+      continue;
+    }
+    const f = FENCE.exec(line.replace(/^(\s*>\s?)+/, ""));
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
+      continue;
+    }
+    if (f) {
+      fence = f[1];
+      continue;
+    }
+    if (line.includes("<!--") && !line.includes("-->")) {
+      inComment = true;
+      continue;
+    }
+    const m = /^((?:\s*>)*\s*(?:[-*+]|\d{1,9}[.)])\s+\[)( |x|X)(\]\s)/.exec(line);
+    if (!m) continue;
+    if (seen++ === index) {
+      lines[i] = m[1] + (m[2] === " " ? "x" : " ") + m[3] + line.slice(m[0].length);
+      return lines.join("\n");
+    }
+  }
+  return source;
+}

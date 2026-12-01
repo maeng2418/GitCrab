@@ -3738,3 +3738,16 @@ button.gh-patch-gutter:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Task-list checkboxes that can be toggled */
+.md-task-box {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 4px 0 0;
+  accent-color: var(--accent-2);
+  cursor: pointer;
+}
+.md-task-box:disabled {
+  cursor: progress;
+}

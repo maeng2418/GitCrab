@@ -360,7 +360,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
               {editing ? (
                 <EditTitleBody title={pr.title} body={pr.body ?? ""} onCancel={() => setEditing(false)} onSave={(title, body) => api.updatePull(number, { title, body }).then(() => (setEditing(false), reloadAll()))} />
               ) : (
-                <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} />
+                <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} onTasks={(body) => api.updatePull(number, { body }).then(pull.reload)} />
               )}
               {!talk.data && <Loading error={talk.error} what="대화를" />}
               {timeline.map((t) => t.node)}

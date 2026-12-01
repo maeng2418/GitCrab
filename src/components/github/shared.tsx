@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { parseMarkdown, type Block, type Inline } from "../../markdown";
+import { parseMarkdown, toggleTask, type Block, type Inline } from "../../markdown";
 import { authorColor, initials } from "../../authors";
 import { relativeTime } from "../../format";
 import type { GhLabel } from "../../github";
@@ -91,7 +91,14 @@ function inlines(nodes: Inline[]): ReactNode {
   });
 }
 
-function blocks(list: Block[]): ReactNode {
+/** Numbers task checkboxes in document order while rendering, and says whether they can be clicked. */
+interface TaskContext {
+  next: number;
+  onToggle?: (index: number) => void;
+  busy: boolean;
+}
+
+function blocks(list: Block[], tasks: TaskContext): ReactNode {
   return list.map((b, i) => {
     switch (b.t) {
       case "p":
@@ -116,20 +123,27 @@ function blocks(list: Block[]): ReactNode {
         return (
           <blockquote key={i} className={b.alert ? `md-alert ${b.alert.toLowerCase()}` : undefined}>
             {b.alert && <div className="md-alert-title">{ALERT_LABEL[b.alert]}</div>}
-            {blocks(b.blocks)}
+            {blocks(b.blocks, tasks)}
           </blockquote>
         );
       case "list": {
-        const items = b.items.map((it, j) => (
-          <li key={j} className={it.task === null ? undefined : "md-task"}>
-            {it.task !== null && (
-              <span className={`gh-check${it.task ? " on" : ""}`} role="img" aria-label={it.task ? "완료" : "미완료"}>
-                {it.task ? "✓" : ""}
-              </span>
-            )}
-            <div className="md-item">{blocks(it.blocks)}</div>
-          </li>
-        ));
+        const items = b.items.map((it, j) => {
+          // Taken before the item's own content, so nested tasks get later numbers.
+          const index = it.task === null ? -1 : tasks.next++;
+          return (
+            <li key={j} className={it.task === null ? undefined : "md-task"}>
+              {it.task !== null &&
+                (tasks.onToggle ? (
+                  <input type="checkbox" className="md-task-box" checked={it.task} disabled={tasks.busy} aria-label={it.task ? "완료 해제" : "완료로 표시"} onChange={() => tasks.onToggle!(index)} />
+                ) : (
+                  <span className={`gh-check${it.task ? " on" : ""}`} role="img" aria-label={it.task ? "완료" : "미완료"}>
+                    {it.task ? "✓" : ""}
+                  </span>
+                ))}
+              <div className="md-item">{blocks(it.blocks, tasks)}</div>
+            </li>
+          );
+        });
         return b.ordered ? (
           <ol key={i} start={b.start}>
             {items}
@@ -166,10 +180,35 @@ function blocks(list: Block[]): ReactNode {
 }
 
 /** Comment text rendered as GitHub-flavoured Markdown. Built from React elements: HTML in the text is never executed. */
-export const Body = memo(function Body({ text }: { text: string | null }) {
-  const tree = useMemo(() => parseMarkdown(text ?? ""), [text]);
+export const Body = memo(function Body({ text, onChange }: { text: string | null; /** Saves the text after a task checkbox was toggled; omit for read-only text. */ onChange?: (text: string) => Promise<unknown> }) {
+  // Shown at once while the save is on its way; dropped when the saved text arrives.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setDraft(null), [text]);
+  const shown = draft ?? text ?? "";
+  const tree = useMemo(() => parseMarkdown(shown), [shown]);
+  const save = useEvent(onChange ?? (() => Promise.resolve()));
+  const toggle = (index: number) => {
+    const next = toggleTask(shown, index);
+    if (next === shown) return;
+    setDraft(next);
+    setError(null);
+    save(next).catch((e) => {
+      setDraft(null);
+      setError(errorText(e));
+    });
+  };
   if (!tree.length) return <div className="gh-body dim">내용 없음</div>;
-  return <div className="gh-body md">{blocks(tree)}</div>;
+  return (
+    <div className="gh-body md">
+      {blocks(tree, { next: 0, onToggle: onChange ? toggle : undefined, busy: draft !== null })}
+      {error && (
+        <div className="gh-error" role="alert">
+          체크 상태를 저장하지 못했습니다: {error}
+        </div>
+      )}
+    </div>
+  );
 });
 
 /** Text box with a submit button; clears itself after a successful submit. */
@@ -228,7 +267,7 @@ export function Composer(p: { placeholder: string; submitLabel: string; onSubmit
 }
 
 /** One comment with edit and delete for its author. */
-export function CommentCard(p: { login: string; time: string; body: string | null; note?: ReactNode; canEdit: boolean; onEdit?: (body: string) => Promise<unknown>; onDelete?: () => Promise<unknown>; bare?: boolean }) {
+export function CommentCard(p: { login: string; time: string; body: string | null; note?: ReactNode; canEdit: boolean; onEdit?: (body: string) => Promise<unknown>; onDelete?: () => Promise<unknown>; bare?: boolean; /** Saves the text after a task checkbox toggle when there is no `onEdit` (a pull request or issue body). */ onTasks?: (body: string) => Promise<unknown> }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -265,7 +304,7 @@ export function CommentCard(p: { login: string; time: string; body: string | nul
       {editing && p.onEdit ? (
         <Composer placeholder="댓글 수정" submitLabel="저장" initial={p.body ?? ""} autoFocus onCancel={() => setEditing(false)} onSubmit={(body) => p.onEdit!(body).then(() => setEditing(false))} />
       ) : (
-        <Body text={p.body} />
+        <Body text={p.body} onChange={p.onTasks ?? (p.canEdit ? p.onEdit : undefined)} />
       )}
       {error && (
         <div className="gh-error" role="alert">

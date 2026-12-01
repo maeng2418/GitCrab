@@ -76,7 +76,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
           {editing ? (
             <EditTitleBody title={it.title} body={it.body ?? ""} onCancel={() => setEditing(false)} onSave={(title, body) => api.updateIssue(number, { title, body }).then(() => (setEditing(false), reloadAll()))} />
           ) : (
-            <CommentCard login={it.user.login} time={it.created_at} body={it.body} canEdit={false} />
+            <CommentCard login={it.user.login} time={it.created_at} body={it.body} canEdit={false} onTasks={(body) => api.updateIssue(number, { body }).then(issue.reload)} />
           )}
           {!comments.data && <Loading error={comments.error} what="댓글을" />}
           {comments.data?.map((c) => (
