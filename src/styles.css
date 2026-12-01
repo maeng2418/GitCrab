@@ -3804,3 +3804,16 @@ button.gh-patch-gutter:hover {
 .gh-nav-run.running {
   background: #de9b43;
 }
+
+/* Commit panel: author on the first row, parents on a second row under the name, so a long
+   author name is not cut short by the parent column. */
+.commit-author {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.commit-parents {
+  flex-basis: 100%;
+  max-width: none;
+  justify-content: flex-start;
+  padding-left: 46px;
+}
