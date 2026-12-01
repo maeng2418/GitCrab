@@ -112,7 +112,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
             <PanelToggle which="side" only="open" />
             <span>상세 정보</span>
           </div>
-          <IssueSidebar api={api} issue={it} act={act} onError={onError} />
+          <IssueSidebar api={api} issue={it} onChanged={reloadAll} />
           <SideSection title="마일스톤" action="설정" onAction={pickMilestone}>
             {it.milestone ? <div>{it.milestone.title}</div> : <div className="dim">없음</div>}
           </SideSection>

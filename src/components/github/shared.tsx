@@ -1,4 +1,4 @@
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { parseMarkdown, toggleTask, type Block, type Inline } from "../../markdown";
 import { authorColor, initials } from "../../authors";
@@ -316,17 +316,143 @@ export function CommentCard(p: { login: string; time: string; body: string | nul
   );
 }
 
-export function SideSection({ title, action, onAction, children }: { title: string; action?: string; onAction?: (e: React.MouseEvent<HTMLButtonElement>) => void; children: ReactNode }) {
+export interface PickerSpec {
+  /** Loads every option when the picker opens. */
+  load: () => Promise<string[]>;
+  selected: string[];
+  /** Applies one toggle; `next` is the whole selection after it. */
+  onChange: (next: string[], name: string, on: boolean) => Promise<unknown>;
+  placeholder: string;
+  empty: string;
+}
+
+/** Options whose name contains every typed term; with nothing typed, chosen ones come first. */
+export function filterOptions(options: string[], selected: string[], query: string): string[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length) return options.filter((o) => terms.every((t) => o.toLowerCase().includes(t)));
+  return [...options.filter((o) => selected.includes(o)), ...options.filter((o) => !selected.includes(o))];
+}
+
+/** Search box with a scrolling checklist: type to narrow, click or Enter to toggle, Esc to close. */
+function Picker({ spec, onClose }: { spec: PickerSpec; onClose: () => void }) {
+  const [options, setOptions] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  // Shown at once; the saved state replaces it when it arrives.
+  const [chosen, setChosen] = useState(spec.selected);
+  const [pending, setPending] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const load = useEvent(spec.load);
+  useEffect(() => {
+    load()
+      .then(setOptions)
+      .catch((e) => setError(errorText(e)));
+  }, [load]);
+  const key = spec.selected.join("\n");
+  useEffect(() => {
+    if (!pending) setChosen(spec.selected);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, pending]);
+  // The order is fixed while the picker is open, so a toggled row does not jump away.
+  const [initial] = useState(spec.selected);
+  const shown = useMemo(() => filterOptions(options ?? [], initial, query), [options, initial, query]);
+  useEffect(() => setActive(0), [query]);
+  useEffect(() => {
+    listRef.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  const toggle = (name: string) => {
+    if (pending) return;
+    const on = !chosen.includes(name);
+    const next = on ? [...chosen, name] : chosen.filter((x) => x !== name);
+    setChosen(next);
+    setPending(name);
+    setError(null);
+    spec
+      .onChange(next, name, on)
+      .catch((e) => {
+        setChosen(chosen);
+        setError(errorText(e));
+      })
+      .finally(() => setPending(null));
+  };
   return (
-    <section className="gh-side-section">
+    <div className="gh-picker">
+      <input
+        className="input small-input"
+        role="combobox"
+        aria-expanded
+        aria-controls="gh-picker-list"
+        aria-label={spec.placeholder}
+        placeholder={spec.placeholder}
+        value={query}
+        autoFocus
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setActive((i) => Math.max(0, Math.min(shown.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))));
+          } else if (e.key === "Enter" && shown[active]) {
+            e.preventDefault();
+            toggle(shown[active]);
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+      />
+      {error && (
+        <div className="gh-error" role="alert">
+          {error}
+        </div>
+      )}
+      {options === null && !error ? (
+        <div className="gh-picker-note dim">불러오는 중…</div>
+      ) : shown.length === 0 ? (
+        <div className="gh-picker-note dim">{options?.length ? "일치하는 항목이 없습니다" : spec.empty}</div>
+      ) : (
+        <ul className="gh-picker-list" id="gh-picker-list" role="listbox" aria-multiselectable ref={listRef}>
+          {shown.map((name, i) => {
+            const on = chosen.includes(name);
+            return (
+              <li key={name} role="option" aria-selected={on} className={`gh-picker-option${i === active ? " active" : ""}${pending === name ? " pending" : ""}`} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle(name)}>
+                <span className={`gh-check${on ? " on" : ""}`} aria-hidden>
+                  {on ? "✓" : ""}
+                </span>
+                <span className="gh-picker-name">{name}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="gh-picker-foot dim">
+        {options ? `${shown.length}/${options.length}개` : ""} · ↑↓ 이동 · Enter 선택 · Esc 닫기
+      </div>
+    </div>
+  );
+}
+
+export function SideSection({ title, action, onAction, picker, children }: { title: string; action?: string; onAction?: (e: React.MouseEvent<HTMLButtonElement>) => void; /** Makes the action open an autocomplete picker inside the section. */ picker?: PickerSpec; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [open]);
+  return (
+    <section className="gh-side-section" ref={ref}>
       <div className="gh-side-title">
         <span>{title}</span>
         {action && (
-          <button className="gh-link" onClick={onAction}>
-            {action}
+          <button className="gh-link" aria-expanded={picker ? open : undefined} onClick={picker ? () => setOpen((v) => !v) : onAction}>
+            {picker && open ? "닫기" : action}
           </button>
         )}
       </div>
+      {picker && open && <Picker spec={picker} onClose={() => setOpen(false)} />}
       {children}
     </section>
   );

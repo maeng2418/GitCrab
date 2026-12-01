@@ -18,18 +18,6 @@ export interface DetailProps {
 const MERGE_LABEL: Record<MergeMethod, string> = { squash: "Squash and merge", merge: "Merge commit 만들기", rebase: "Rebase and merge" };
 const REVIEW_LABEL: Record<string, string> = { APPROVED: "승인", CHANGES_REQUESTED: "변경 요청", COMMENTED: "코멘트", DISMISSED: "철회됨", PENDING: "작성 중" };
 
-/** Opens a checklist menu at the clicked button. */
-export function usePicker() {
-  const openMenu = useContextMenu();
-  return (anchor: HTMLElement, options: string[], selected: string[], onToggle: (name: string, on: boolean) => void, empty: string) => {
-    const r = anchor.getBoundingClientRect();
-    const items: MenuItem[] = options.length
-      ? options.map((name) => ({ label: name, checked: selected.includes(name), onClick: () => onToggle(name, !selected.includes(name)) }))
-      : [{ label: empty, disabled: true }];
-    openMenu({ clientX: r.left, clientY: r.bottom + 2 }, items);
-  };
-}
-
 /** The signed-in user's review: a comment and one of three verdicts, kept apart from merging. */
 function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: ReviewEvent, body: string) => Promise<unknown> }) {
   const [body, setBody] = useState("");
@@ -268,7 +256,6 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const [busy, setBusy] = useState(false);
   const dialogs = useDialogs();
   const openMenu = useContextMenu();
-  const pick = usePicker();
 
   const pull = useLoad(() => api.pull(number));
   const talk = useLoad(async () => {
@@ -303,6 +290,8 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
     }
   };
 
+  /** Like `act`, but the error goes back to the caller (a picker shows it and restores its state). */
+  const apply = (work: () => Promise<unknown>) => work().then(reloadAll);
   const reviews = talk.data?.reviews.filter((r) => r.state !== "PENDING") ?? [];
   // Latest verdict per reviewer; plain comments do not replace an approval or a change request.
   const verdicts = new Map<string, string>();
@@ -566,20 +555,12 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           <SideSection
             title="리뷰어"
             action="요청"
-            onAction={(e) => {
-              const target = e.currentTarget;
-              void api
-                .assignable()
-                .then((users) =>
-                  pick(
-                    target,
-                    users.map((u) => u.login).filter((l) => l !== pr.user.login),
-                    pr.requested_reviewers.map((u) => u.login),
-                    (name, on) => void act(() => (on ? api.requestReviewers(number, [name]) : api.removeReviewers(number, [name]))),
-                    "요청할 수 있는 사람이 없습니다",
-                  ),
-                )
-                .catch((err) => onError(errorText(err)));
+            picker={{
+              placeholder: "리뷰어 검색",
+              empty: "요청할 수 있는 사람이 없습니다",
+              load: () => api.assignable().then((users) => users.map((u) => u.login).filter((l) => l !== pr.user.login)),
+              selected: pr.requested_reviewers.map((u) => u.login),
+              onChange: (_next, name, on) => apply(() => (on ? api.requestReviewers(number, [name]) : api.removeReviewers(number, [name]))),
             }}
           >
             {[...verdicts.entries()].map(([login, s]) => (
@@ -598,7 +579,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
               ))}
             {verdicts.size === 0 && pr.requested_reviewers.length === 0 && <div className="dim">없음</div>}
           </SideSection>
-          <IssueSidebar api={api} issue={pr} act={act} onError={onError} />
+          <IssueSidebar api={api} issue={pr} onChanged={reloadAll} />
           <SideSection title="브랜치">
             <button className="btn" onClick={() => onCheckout(pr.head.ref)}>
               이 PR 브랜치 체크아웃
@@ -610,20 +591,16 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
 }
 
 /** Assignees and labels: shared by pull requests and issues. */
-export function IssueSidebar({ api, issue, act, onError }: { api: GithubApi; issue: { number: number; assignees: { login: string }[]; labels: { name: string; color: string }[] }; act: (work: () => Promise<unknown>) => Promise<void>; onError: (m: string) => void }) {
-  const pick = usePicker();
+export function IssueSidebar({ api, issue, onChanged }: { api: GithubApi; issue: { number: number; assignees: { login: string }[]; labels: { name: string; color: string }[] }; /** Re-read the item after a change. */ onChanged: () => void }) {
   const assignees = issue.assignees.map((a) => a.login);
   const labels = issue.labels.map((l) => l.name);
-  const toggle = (list: string[], name: string, on: boolean) => (on ? [...list, name] : list.filter((x) => x !== name));
-  const open = (e: React.MouseEvent<HTMLButtonElement>, load: () => Promise<string[]>, selected: string[], onToggle: (name: string, on: boolean) => void, empty: string) => {
-    const target = e.currentTarget;
-    void load()
-      .then((options) => pick(target, options, selected, onToggle, empty))
-      .catch((err) => onError(errorText(err)));
-  };
   return (
     <>
-      <SideSection title="담당자" action="변경" onAction={(e) => open(e, () => api.assignable().then((u) => u.map((x) => x.login)), assignees, (name, on) => void act(() => api.setAssignees(issue.number, toggle(assignees, name, on))), "지정할 수 있는 사람이 없습니다")}>
+      <SideSection
+        title="담당자"
+        action="변경"
+        picker={{ placeholder: "담당자 검색", empty: "지정할 수 있는 사람이 없습니다", load: () => api.assignable().then((u) => u.map((x) => x.login)), selected: assignees, onChange: (next) => api.setAssignees(issue.number, next).then(onChanged) }}
+      >
         {assignees.length ? (
           assignees.map((a) => (
             <div key={a} className="gh-side-row">
@@ -637,7 +614,11 @@ export function IssueSidebar({ api, issue, act, onError }: { api: GithubApi; iss
           <div className="dim">없음</div>
         )}
       </SideSection>
-      <SideSection title="라벨" action="추가" onAction={(e) => open(e, () => api.repoLabels().then((l) => l.map((x) => x.name)), labels, (name, on) => void act(() => api.setLabels(issue.number, toggle(labels, name, on))), "저장소에 라벨이 없습니다")}>
+      <SideSection
+        title="라벨"
+        action="추가"
+        picker={{ placeholder: "라벨 검색", empty: "저장소에 라벨이 없습니다", load: () => api.repoLabels().then((l) => l.map((x) => x.name)), selected: labels, onChange: (next) => api.setLabels(issue.number, next).then(onChanged) }}
+      >
         {issue.labels.length ? (
           <div className="gh-chips">
             {issue.labels.map((l) => (

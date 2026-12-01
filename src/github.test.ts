@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { filterOptions } from "./components/github/shared";
 import { dispatchInputs, duration, hunkTail, mergeBlocker, parsePatch, runState, threadComments, type GhReviewComment } from "./github";
 
 describe("github helpers", () => {
@@ -60,6 +61,12 @@ jobs:
       ["add", null, 12, "new"],
       ["add", null, 13, "added"],
     ]);
+  });
+  it("narrows picker options by every typed term and lists chosen ones first", () => {
+    const all = ["bugfix", "feature", "merged/outbound/dev1", "merged/domestic/dev1", "outbound"];
+    expect(filterOptions(all, ["outbound", "feature"], "")).toEqual(["feature", "outbound", "bugfix", "merged/outbound/dev1", "merged/domestic/dev1"]);
+    expect(filterOptions(all, [], "OUT dev")).toEqual(["merged/outbound/dev1"]);
+    expect(filterOptions(all, [], "zzz")).toEqual([]);
   });
   it("summarises run state and duration", () => {
     expect(runState("in_progress", null)).toBe("running");
