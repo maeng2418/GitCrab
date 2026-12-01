@@ -197,18 +197,13 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
   const folded = prefs.ghNavCollapsed;
   const section = (kind: GhKind, label: string, count: React.ReactNode, rows: React.ReactNode, extra?: React.ReactNode) => (
     <section className="gh-nav-section">
-      <div className={`gh-nav-head${route?.kind === kind && route.id === undefined ? " on" : ""}`}>
-        <button
-          className="gh-nav-fold"
-          aria-expanded={!folded[kind]}
-          aria-label={`${label} ${folded[kind] ? "펼치기" : "접기"}`}
-          title={folded[kind] ? "펼치기" : "접기"}
-          onClick={() => update({ ghNavCollapsed: { ...folded, [kind]: !folded[kind] } })}
-        >
-          {folded[kind] ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
-        </button>
-        <button className="gh-nav-open" title={`${label} 화면 열기`} onClick={() => onRoute({ kind })}>
-          <span>{label}</span>
+      <div className="gh-nav-head">
+        {/* Like the ref groups above: the header only folds the section; an item opens the screen. */}
+        <button className="gh-nav-open" aria-expanded={!folded[kind]} title={folded[kind] ? "펼치기" : "접기"} onClick={() => update({ ghNavCollapsed: { ...folded, [kind]: !folded[kind] } })}>
+          <span className="gh-nav-fold" aria-hidden>
+            {folded[kind] ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+          </span>
+          <span className="gh-nav-label">{label}</span>
           <span className="gh-nav-count">{count}</span>
         </button>
         {extra}

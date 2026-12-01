@@ -3907,3 +3907,19 @@ button.gh-patch-gutter:hover {
 .gh-patch-line.del .gh-patch-mark {
   color: var(--gh-bad);
 }
+
+/* The section header is one fold button */
+.gh-nav-head .gh-nav-open {
+  justify-content: flex-start;
+  padding-left: 0;
+}
+.gh-nav-head .gh-nav-open:hover {
+  background: none;
+}
+.gh-nav-label {
+  flex: 1;
+  min-width: 0;
+}
+span.gh-nav-fold {
+  cursor: inherit;
+}
