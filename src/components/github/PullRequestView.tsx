@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { parsePatch, runState, RUN_LABEL, threadComments, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
+import { parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
 import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh } from "./shared";
@@ -102,7 +102,7 @@ function Thread(p: { root: GhReviewComment; comments: GhReviewComment[]; me: str
   );
 }
 
-function FileDiff(p: { file: GhFile; onComment: (line: number, side: "LEFT" | "RIGHT", body: string) => Promise<unknown> }) {
+function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single commit). */ onComment?: (line: number, side: "LEFT" | "RIGHT", body: string) => Promise<unknown> }) {
   const lines = useMemo(() => (p.file.patch ? parsePatch(p.file.patch) : []), [p.file.patch]);
   const [at, setAt] = useState<number | null>(null);
   return (
@@ -119,6 +119,11 @@ function FileDiff(p: { file: GhFile; onComment: (line: number, side: "LEFT" | "R
             <div className={`gh-patch-line ${l.kind}`}>
               {l.kind === "hunk" ? (
                 <span className="gh-patch-gutter" />
+              ) : !p.onComment ? (
+                <span className="gh-patch-gutter">
+                  <span>{l.oldLine ?? ""}</span>
+                  <span>{l.newLine ?? ""}</span>
+                </span>
               ) : (
                 <button className="gh-patch-gutter" title="이 줄에 코멘트" aria-label={`${l.newLine ?? l.oldLine}행에 코멘트`} onClick={() => setAt(at === i ? null : i)}>
                   <span>{l.oldLine ?? ""}</span>
@@ -130,7 +135,7 @@ function FileDiff(p: { file: GhFile; onComment: (line: number, side: "LEFT" | "R
                 {l.text}
               </span>
             </div>
-            {at === i && (
+            {at === i && p.onComment && (
               <div className="gh-patch-compose">
                 <Composer
                   placeholder="이 줄에 대한 리뷰 코멘트"
@@ -138,7 +143,7 @@ function FileDiff(p: { file: GhFile; onComment: (line: number, side: "LEFT" | "R
                   rows={2}
                   autoFocus
                   onCancel={() => setAt(null)}
-                  onSubmit={(body) => p.onComment((l.kind === "del" ? l.oldLine : l.newLine)!, l.kind === "del" ? "LEFT" : "RIGHT", body).then(() => setAt(null))}
+                  onSubmit={(body) => p.onComment!((l.kind === "del" ? l.oldLine : l.newLine)!, l.kind === "del" ? "LEFT" : "RIGHT", body).then(() => setAt(null))}
                 />
               </div>
             )}
@@ -146,6 +151,34 @@ function FileDiff(p: { file: GhFile; onComment: (line: number, side: "LEFT" | "R
         ))}
       </div>
     </div>
+  );
+}
+
+/** A commit of the pull request; opens to its full message and the diff of that commit alone. */
+function CommitRow({ api, commit }: { api: GithubApi; commit: GhCommit }) {
+  const [open, setOpen] = useState(false);
+  const detail = useLoad(() => (open ? api.commit(commit.sha) : Promise.resolve(null)), [open]);
+  const [subject, ...rest] = commit.commit.message.split("\n");
+  const body = rest.join("\n").trim();
+  return (
+    <li className="gh-commit">
+      <button className={`gh-row${open ? " on" : ""}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span className="gh-commit-caret" aria-hidden>
+          {open ? "▾" : "▸"}
+        </span>
+        <span className="mono dim">{commit.sha.slice(0, 7)}</span>
+        <span className="gh-row-title">{subject}</span>
+        <span className="dim small gh-row-end">
+          {commit.commit.author.name} · {ago(commit.commit.author.date)}
+        </span>
+      </button>
+      {open && (
+        <div className="gh-commit-detail">
+          {body && <pre className="gh-commit-message">{body}</pre>}
+          {!detail.data ? <Loading error={detail.error} what="커밋 변경 내용을" /> : detail.data.files?.length ? detail.data.files.map((f) => <FileDiff key={f.filename} file={f} />) : <div className="gh-empty dim">변경된 파일이 없습니다.</div>}
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -202,7 +235,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const threads = threadComments(talk.data?.reviewComments ?? []);
   const threadOf = (rootId: number) => talk.data?.threads.find((t) => t.rootId === rootId) ?? null;
 
-  const methods = (["squash", "merge", "rebase"] as MergeMethod[]).filter((m) => !repoInfo.data || (m === "squash" ? repoInfo.data.allow_squash_merge : m === "merge" ? repoInfo.data.allow_merge_commit : repoInfo.data.allow_rebase_merge));
+  const methods = (["squash", "merge", "rebase"] as MergeMethod[]).filter((m) => !repoInfo.data || (m === "squash" ? repoInfo.data.allow_squash_merge : m === "merge" ? repoInfo.data.allow_merge_commit : repoInfo.data.allow_rebase_merge) !== false);
   const merge = async (method: MergeMethod) => {
     const ok = await dialogs.confirm({ title: MERGE_LABEL[method], message: `#${pr.number} ${pr.title}\n${pr.head.ref} → ${pr.base.ref} 로 병합합니다. 되돌리려면 revert PR이 필요합니다.`, confirmLabel: "병합" });
     if (ok) void act(() => api.mergePull(number, method));
@@ -332,13 +365,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             (commits.data ? (
               <ul className="gh-rows">
                 {commits.data.map((c) => (
-                  <li key={c.sha} className="gh-row static">
-                    <span className="mono dim">{c.sha.slice(0, 7)}</span>
-                    <span className="gh-row-title">{c.commit.message.split("\n")[0]}</span>
-                    <span className="dim small">
-                      {c.commit.author.name} · {ago(c.commit.author.date)}
-                    </span>
-                  </li>
+                  <CommitRow key={c.sha} api={api} commit={c} />
                 ))}
               </ul>
             ) : (

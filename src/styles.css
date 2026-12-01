@@ -3551,3 +3551,190 @@ button.gh-patch-gutter:hover {
   font-weight: 600;
   letter-spacing: 0.06em;
 }
+
+/* Rendered Markdown in pull request and issue text */
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md pre,
+.md .md-table {
+  margin: 0 0 10px;
+}
+.md-h {
+  margin: 16px 0 8px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.md-h1 {
+  font-size: 19px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.md-h2 {
+  font-size: 17px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.md-h3 {
+  font-size: 15px;
+}
+.md-h4,
+.md-h5,
+.md-h6 {
+  font-size: 13px;
+}
+.md ul,
+.md ol {
+  padding-left: 22px;
+}
+.md li {
+  margin: 2px 0;
+}
+.md li > .md-item > :last-child {
+  margin-bottom: 0;
+}
+.md li > .md-item > ul,
+.md li > .md-item > ol {
+  margin-top: 2px;
+}
+.md li.md-task {
+  display: flex;
+  gap: 8px;
+  margin-left: -20px;
+  list-style: none;
+}
+.md li.md-task > .gh-check {
+  margin-top: 4px;
+}
+.md-item {
+  min-width: 0;
+  flex: 1;
+}
+.md code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-3);
+  font-family: var(--mono, ui-monospace, "SF Mono", Menlo, monospace);
+  font-size: 0.92em;
+}
+.md-pre {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre;
+}
+.md-pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.md blockquote {
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--bg-3);
+  color: var(--dim);
+}
+.md blockquote > :last-child {
+  margin-bottom: 0;
+}
+.md-alert {
+  padding: 8px 12px;
+  border-left-color: var(--accent-2);
+  border-radius: 0 6px 6px 0;
+  background: var(--hover);
+  color: var(--text);
+}
+.md-alert-title {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-2);
+}
+.md-alert.warning,
+.md-alert.caution {
+  border-left-color: var(--gh-wait);
+}
+.md-alert.warning .md-alert-title,
+.md-alert.caution .md-alert-title {
+  color: var(--gh-wait);
+}
+.md-alert.tip {
+  border-left-color: var(--gh-ok);
+}
+.md-alert.tip .md-alert-title {
+  color: var(--gh-ok);
+}
+.md hr {
+  height: 1px;
+  margin: 14px 0;
+  border: none;
+  background: var(--line);
+}
+.md a {
+  color: var(--accent-2);
+  text-decoration: none;
+}
+.md a:hover {
+  text-decoration: underline;
+}
+.md-table {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.md th,
+.md td {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.md th {
+  background: var(--bg-3);
+  font-weight: 600;
+}
+
+/* The detail column scrolls as a whole: its sections keep their height instead of being squeezed. */
+.gh-main > * {
+  flex-shrink: 0;
+}
+.gh-main > .gh-log {
+  flex-shrink: 1;
+}
+.gh-commit .gh-row {
+  align-items: center;
+}
+.gh-commit .gh-row-end {
+  flex-direction: row;
+}
+.gh-commit-caret {
+  flex: none;
+  width: 12px;
+  color: var(--dim);
+}
+.gh-commit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0 14px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.gh-commit-message {
+  margin: 0;
+  font: inherit;
+  color: var(--dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

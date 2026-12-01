@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { parseInline, parseMarkdown } from "./markdown";
+
+describe("markdown", () => {
+  it("parses inline marks without touching snake_case or code", () => {
+    expect(parseInline("a **b** `c_d_e` use_ext_flag ~~x~~ *i*")).toEqual([
+      "a ",
+      { t: "strong", children: ["b"] },
+      " ",
+      { t: "code", text: "c_d_e" },
+      " use_ext_flag ",
+      { t: "del", children: ["x"] },
+      " ",
+      { t: "em", children: ["i"] },
+    ]);
+  });
+  it("links only web addresses and keeps sentence punctuation out of bare URLs", () => {
+    expect(parseInline("[docs](https://example.com/a) and [x](javascript:alert(1))")[0]).toEqual({ t: "link", href: "https://example.com/a", children: ["docs"] });
+    expect(parseInline("[x](javascript:alert)").some((n) => typeof n !== "string" && n.t === "link")).toBe(false);
+    expect(parseInline("see https://example.com/p.")).toEqual(["see ", { t: "link", href: "https://example.com/p", children: ["https://example.com/p"] }, "."]);
+  });
+  it("drops HTML tags and comments instead of rendering them", () => {
+    expect(parseMarkdown("<!-- hint -->\n<details><summary>More</summary>\n\n<script>x</script>ok &amp; done\n</details>")).toEqual([
+      { t: "p", children: ["More"] },
+      { t: "p", children: ["xok & done"] },
+    ]);
+  });
+  it("parses headings, alerts, nested and task lists, code and tables", () => {
+    const blocks = parseMarkdown(
+      ["> [!NOTE]", "> - one", "> - two", "", "### Title", "- [x] done", "- [ ] todo", "  - child", "1. first", "2. second", "", "```ts", "const a = `<b>`;", "```", "", "| a | b |", "|---|---|", "| 1 | `2` |", "", "---"].join("\n"),
+    );
+    expect(blocks.map((b) => b.t)).toEqual(["quote", "h", "list", "list", "code", "table", "hr"]);
+    const [quote, , tasks, ordered, code, table] = blocks;
+    expect(quote).toMatchObject({ alert: "NOTE", blocks: [{ t: "list", items: [{}, {}] }] });
+    expect(tasks).toMatchObject({ ordered: false, items: [{ task: true }, { task: false, blocks: [{ t: "p" }, { t: "list" }] }] });
+    expect(ordered).toMatchObject({ ordered: true, start: 1, items: [{}, {}] });
+    expect(code).toEqual({ t: "code", lang: "ts", text: "const a = `<b>`;" });
+    expect(table).toMatchObject({ head: [["a"], ["b"]], rows: [[["1"], [{ t: "code", text: "2" }]]] });
+  });
+  it("keeps line breaks inside a paragraph", () => {
+    expect(parseMarkdown("a\nb")).toEqual([{ t: "p", children: ["a", { t: "br" }, "b"] }]);
+  });
+});

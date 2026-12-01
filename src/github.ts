@@ -164,6 +164,8 @@ export function github(gh: Gh) {
     updatePull: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; base?: string }) => call<GhPull>(gh, "PATCH", `${r}/pulls/${n}`, patch),
     mergePull: (n: number, method: MergeMethod) => call<{ merged: boolean; message: string }>(gh, "PUT", `${r}/pulls/${n}/merge`, { merge_method: method }),
     pullFiles: (n: number) => get<GhFile[]>(`${r}/pulls/${n}/files?per_page=100`),
+    /** One commit with the files it changed. */
+    commit: (sha: string) => get<{ sha: string; commit: { message: string }; files?: GhFile[] }>(`${r}/commits/${sha}`),
     pullCommits: (n: number) => get<GhCommit[]>(`${r}/pulls/${n}/commits?per_page=100`),
     reviews: (n: number) => get<GhReview[]>(`${r}/pulls/${n}/reviews?per_page=100`),
     submitReview: (n: number, event: ReviewEvent, body: string) => call<GhReview>(gh, "POST", `${r}/pulls/${n}/reviews`, { event, body }),

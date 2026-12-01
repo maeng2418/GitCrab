@@ -297,11 +297,12 @@ pub fn cancel() {
     }
 }
 
-/// Opens a github.com page in the default browser. Anything else is refused: the URL comes from
-/// API responses and is handed to the system opener.
+/// Opens a web page in the default browser. Only http(s) addresses are accepted: the URL comes
+/// from API responses and comment text, and is handed to the system opener.
 pub fn open_url(url: &str) -> GitResult<()> {
-    if !url.starts_with("https://github.com/") || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(GitError("github.com 주소만 열 수 있습니다".into()));
+    let web = url.starts_with("https://") || url.starts_with("http://");
+    if !web || url.starts_with('-') || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(GitError("웹 주소(http, https)만 열 수 있습니다".into()));
     }
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     Command::new(opener).arg(url).spawn().map(|_| ()).map_err(|e| GitError(format!("브라우저를 열 수 없습니다: {e}")))
@@ -345,9 +346,10 @@ mod tests {
     }
 
     #[test]
-    fn opens_only_github_pages() {
-        assert!(open_url("https://evil.example/github.com/").is_err());
+    fn opens_only_web_addresses() {
         assert!(open_url("file:///etc/passwd").is_err());
+        assert!(open_url("javascript:alert(1)").is_err());
+        assert!(open_url("/Applications/Calculator.app").is_err());
         assert!(open_url("https://github.com/o/r --args x").is_err());
     }
 

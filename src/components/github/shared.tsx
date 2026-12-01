@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { parseMarkdown, type Block, type Inline } from "../../markdown";
 import { authorColor, initials } from "../../authors";
 import { relativeTime } from "../../format";
 import type { GhLabel } from "../../github";
@@ -61,28 +63,114 @@ export function StatePill({ kind, children }: { kind: "open" | "closed" | "merge
   return <span className={`gh-pill ${kind}`}>{children}</span>;
 }
 
-/** Comment text: line breaks kept, task-list lines shown as checkboxes. No HTML or Markdown is interpreted. */
-export function Body({ text }: { text: string | null }) {
-  // Template hints in HTML comments are invisible on GitHub; hide them here too.
-  const shown = (text ?? "").replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n").trim();
-  if (!shown) return <div className="gh-body dim">내용 없음</div>;
-  return (
-    <div className="gh-body">
-      {shown.split("\n").map((line, i) => {
-        const task = /^\s*[-*] \[( |x|X)\] (.*)$/.exec(line);
-        if (!task) return <div key={i}>{line || " "}</div>;
+const ALERT_LABEL: Record<string, string> = { NOTE: "참고", TIP: "팁", IMPORTANT: "중요", WARNING: "경고", CAUTION: "주의" };
+
+function inlines(nodes: Inline[]): ReactNode {
+  return nodes.map((n, i) => {
+    if (typeof n === "string") return n;
+    if (n.t === "br") return <br key={i} />;
+    if (n.t === "code") return <code key={i}>{n.text}</code>;
+    if (n.t !== "link") {
+      const Tag = n.t;
+      return <Tag key={i}>{inlines(n.children)}</Tag>;
+    }
+    return (
+      <a
+        key={i}
+        href={n.href}
+        title={n.href}
+        onClick={(e) => {
+          // Links open in the browser, never inside the app window.
+          e.preventDefault();
+          void invoke("open_url", { url: n.href }).catch(() => {});
+        }}
+      >
+        {inlines(n.children)}
+      </a>
+    );
+  });
+}
+
+function blocks(list: Block[]): ReactNode {
+  return list.map((b, i) => {
+    switch (b.t) {
+      case "p":
+        return <p key={i}>{inlines(b.children)}</p>;
+      case "h": {
+        const Tag = `h${Math.min(b.level + 2, 6)}` as "h3" | "h4" | "h5" | "h6";
         return (
-          <div key={i} className="gh-task">
-            <span className={`gh-check${task[1] === " " ? "" : " on"}`} aria-hidden>
-              {task[1] === " " ? "" : "✓"}
-            </span>
-            <span>{task[2]}</span>
+          <Tag key={i} className={`md-h md-h${b.level}`}>
+            {inlines(b.children)}
+          </Tag>
+        );
+      }
+      case "code":
+        return (
+          <pre key={i} className="md-pre mono">
+            <code>{b.text}</code>
+          </pre>
+        );
+      case "hr":
+        return <hr key={i} />;
+      case "quote":
+        return (
+          <blockquote key={i} className={b.alert ? `md-alert ${b.alert.toLowerCase()}` : undefined}>
+            {b.alert && <div className="md-alert-title">{ALERT_LABEL[b.alert]}</div>}
+            {blocks(b.blocks)}
+          </blockquote>
+        );
+      case "list": {
+        const items = b.items.map((it, j) => (
+          <li key={j} className={it.task === null ? undefined : "md-task"}>
+            {it.task !== null && (
+              <span className={`gh-check${it.task ? " on" : ""}`} role="img" aria-label={it.task ? "완료" : "미완료"}>
+                {it.task ? "✓" : ""}
+              </span>
+            )}
+            <div className="md-item">{blocks(it.blocks)}</div>
+          </li>
+        ));
+        return b.ordered ? (
+          <ol key={i} start={b.start}>
+            {items}
+          </ol>
+        ) : (
+          <ul key={i}>{items}</ul>
+        );
+      }
+      case "table":
+        return (
+          <div key={i} className="md-table">
+            <table>
+              <thead>
+                <tr>
+                  {b.head.map((c, j) => (
+                    <th key={j}>{inlines(c)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {b.rows.map((row, j) => (
+                  <tr key={j}>
+                    {row.map((c, k) => (
+                      <td key={k}>{inlines(c)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         );
-      })}
-    </div>
-  );
+    }
+  });
 }
+
+/** Comment text rendered as GitHub-flavoured Markdown. Built from React elements: HTML in the text is never executed. */
+export const Body = memo(function Body({ text }: { text: string | null }) {
+  const tree = useMemo(() => parseMarkdown(text ?? ""), [text]);
+  if (!tree.length) return <div className="gh-body dim">내용 없음</div>;
+  return <div className="gh-body md">{blocks(tree)}</div>;
+});
 
 /** Text box with a submit button; clears itself after a successful submit. */
 export function Composer(p: { placeholder: string; submitLabel: string; onSubmit: (body: string) => Promise<unknown>; rows?: number; extra?: ReactNode; autoFocus?: boolean; onCancel?: () => void; initial?: string; /** Lets an empty text through (a description is optional). */ allowEmpty?: boolean }) {
