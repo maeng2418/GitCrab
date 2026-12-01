@@ -39,6 +39,8 @@ export interface Prefs {
   viewAllFiles: boolean;
   /** Pixel widths of resizable panels and graph columns. graph 0 = fit the lanes. */
   layout: { left: number; side: number; refs: number; graph: number; author: number; date: number; sha: number; messageBox: number; /** GitHub screens: list column and detail sidebar. */ ghList: number; ghSide: number };
+  /** GitHub screens: whether the list column and the detail sidebar are shown. */
+  ghPanels: { list: boolean; side: boolean };
   /** Left-panel GitHub sections the user folded away. */
   ghNavCollapsed: { pulls: boolean; issues: boolean; actions: boolean };
   // Commit
@@ -82,6 +84,7 @@ export const DEFAULT_PREFS: Prefs = {
   fileSort: "asc",
   viewAllFiles: false,
   layout: { left: 250, side: 380, refs: 170, graph: 0, author: 150, date: 110, sha: 72, messageBox: 220, ghList: 400, ghSide: 236 },
+  ghPanels: { list: true, side: true },
   ghNavCollapsed: { pulls: false, issues: true, actions: true },
   commitTemplate: "",
   useCommitTemplate: false,
@@ -125,6 +128,7 @@ function load(): Prefs {
       columns: { ...DEFAULT_PREFS.columns, ...saved.columns },
       layout: { ...DEFAULT_PREFS.layout, ...saved.layout },
       ghNavCollapsed: { ...DEFAULT_PREFS.ghNavCollapsed, ...saved.ghNavCollapsed },
+      ghPanels: { ...DEFAULT_PREFS.ghPanels, ...saved.ghPanels },
     };
     // Earlier versions left "use SSH agent" on after a key was chosen, which silently ignored the
     // key. Once per profile: a chosen key means "use this key".

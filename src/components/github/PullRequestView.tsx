@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { mergeBlocker, parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
-import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh } from "./shared";
+import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels } from "./shared";
 
 export interface DetailProps {
   api: GithubApi;
@@ -192,6 +192,7 @@ function CommitRow({ api, commit }: { api: GithubApi; commit: GhCommit }) {
 
 export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onCheckout }: DetailProps & { onCheckout: (branch: string) => void }) {
   const [tab, setTab] = useState<"talk" | "commits" | "files" | "checks">("talk");
+  const panels = useGhPanels();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const dialogs = useDialogs();
@@ -298,6 +299,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
     <div className="gh-detail">
       <header className="gh-detail-head">
         <div className="gh-title-row">
+          <PanelToggle which="list" />
           <StatePill kind={state}>{{ open: "Open", closed: "Closed", merged: "Merged", draft: "Draft" }[state]}</StatePill>
           <h2>
             {pr.title} <span className="dim">#{pr.number}</span>
@@ -310,6 +312,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           <button className="btn" onClick={() => onOpenUrl(pr.html_url)}>
             브라우저에서 열기
           </button>
+          <PanelToggle which="side" />
         </div>
         <div className="dim small">
           <strong className="gh-strong">{pr.user.login}</strong> 님이 <span className="mono gh-ref">{pr.head.ref}</span> → <span className="mono gh-ref">{pr.base.ref}</span> 으로 병합 요청 · 커밋 {pr.commits}개 · 파일 {pr.changed_files}개 <span className="gh-add">+{pr.additions}</span> <span className="gh-del">−{pr.deletions}</span>
@@ -412,8 +415,8 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             ))}
         </div>
 
-        <ColumnResizer which="ghSide" />
-        <aside className="gh-side">
+        {panels.side && <ColumnResizer which="ghSide" />}
+        <aside className="gh-side" hidden={!panels.side}>
           {pr.state === "open" && <ReviewBox own={pr.user.login === me} mine={verdicts.get(me) ?? null} onSubmit={(event, body) => api.submitReview(number, event, body).then(reloadAll)} />}
           <SideSection
             title="리뷰어"
@@ -530,6 +533,7 @@ export function NewPull(p: { api: GithubApi; head: string | null; branches: stri
     <div className="gh-detail">
       <header className="gh-detail-head">
         <div className="gh-title-row">
+          <PanelToggle which="list" />
           <h2>새 Pull Request</h2>
         </div>
         <div className="dim small">GitHub에 push된 브랜치만 PR로 만들 수 있습니다.</div>

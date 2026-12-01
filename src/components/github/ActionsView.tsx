@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { dispatchInputs, duration, runState, RUN_LABEL, type GhJob, type GhRun, type GithubApi, type GhWorkflow } from "../../github";
 import { useContextMenu } from "../ContextMenu";
-import { ago, errorText, Loading, StatePill, useLoad, useRefresh } from "./shared";
+import { ago, errorText, Loading, StatePill, useLoad, useRefresh, PanelToggle } from "./shared";
 
 const EVENT_LABEL: Record<string, string> = { workflow_dispatch: "수동 실행", push: "push", pull_request: "pull_request", schedule: "예약 실행" };
 const MARK = { success: "✓", failure: "×", running: "●", waiting: "○", cancelled: "–", skipped: "–" } as const;
@@ -75,6 +75,7 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
     <div className="gh-detail">
       <header className="gh-detail-head">
         <div className="gh-title-row">
+          <PanelToggle which="list" />
           <StatePill kind={s === "running" || s === "waiting" ? "running" : s === "success" ? "success" : s === "failure" ? "failure" : "neutral"}>{RUN_LABEL[s]}</StatePill>
           <h2>
             {r.display_title} <span className="dim">#{r.run_number}</span>

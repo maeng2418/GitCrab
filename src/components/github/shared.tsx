@@ -7,6 +7,7 @@ import type { GhLabel } from "../../github";
 import { useEvent } from "../../useEvent";
 import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
+import { PanelIcon } from "../icons";
 
 export const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error: /, "");
 
@@ -358,3 +359,17 @@ export function ColumnResizer({ which }: { which: "ghList" | "ghSide" }) {
     />
   );
 }
+
+/** Header button that hides or shows the list column or the detail sidebar; remembered per profile. */
+export function PanelToggle({ which }: { which: "list" | "side" }) {
+  const { prefs, update } = usePrefs();
+  const open = prefs.ghPanels[which];
+  const name = which === "list" ? "목록" : "사이드바";
+  return (
+    <button className={`icon-btn gh-panel-toggle ${which}${open ? " on" : ""}`} aria-pressed={open} aria-label={`${name} ${open ? "접기" : "펼치기"}`} title={`${name} ${open ? "접기" : "펼치기"}`} onClick={() => update({ ghPanels: { ...prefs.ghPanels, [which]: !open } })}>
+      <PanelIcon size={15} />
+    </button>
+  );
+}
+
+export const useGhPanels = () => usePrefs().prefs.ghPanels;

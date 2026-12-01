@@ -1,13 +1,14 @@
 import { useState } from "react";
 import type { GithubApi } from "../../github";
 import { useContextMenu } from "../ContextMenu";
-import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh } from "./shared";
+import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels } from "./shared";
 import { EditTitleBody, IssueSidebar, type DetailProps } from "./PullRequestView";
 
 export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: DetailProps) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const openMenu = useContextMenu();
+  const panels = useGhPanels();
   const issue = useLoad(() => api.issue(number));
   const comments = useLoad(() => api.comments(number));
   useRefresh(issue.reload, comments.reload);
@@ -54,6 +55,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
     <div className="gh-detail">
       <header className="gh-detail-head">
         <div className="gh-title-row">
+          <PanelToggle which="list" />
           <StatePill kind={it.state}>{it.state === "open" ? "Open" : "Closed"}</StatePill>
           <h2>
             {it.title} <span className="dim">#{it.number}</span>
@@ -66,6 +68,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
           <button className="btn" onClick={() => onOpenUrl(it.html_url)}>
             브라우저에서 열기
           </button>
+          <PanelToggle which="side" />
         </div>
         <div className="dim small">
           <strong className="gh-strong">{it.user.login}</strong> 님이 열었습니다 · 댓글 {it.comments}개{it.locked ? " · 대화 잠김" : ""}
@@ -99,8 +102,8 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
             }
           />
         </div>
-        <ColumnResizer which="ghSide" />
-        <aside className="gh-side">
+        {panels.side && <ColumnResizer which="ghSide" />}
+        <aside className="gh-side" hidden={!panels.side}>
           <IssueSidebar api={api} issue={it} act={act} onError={onError} />
           <SideSection title="마일스톤" action="설정" onAction={pickMilestone}>
             {it.milestone ? <div>{it.milestone.title}</div> : <div className="dim">없음</div>}
@@ -123,6 +126,7 @@ export function NewIssue(p: { api: GithubApi; onCreated: (number: number) => voi
     <div className="gh-detail">
       <header className="gh-detail-head">
         <div className="gh-title-row">
+          <PanelToggle which="list" />
           <h2>새 이슈</h2>
         </div>
       </header>

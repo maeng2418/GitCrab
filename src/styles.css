@@ -3832,3 +3832,31 @@ button.gh-patch-gutter:hover {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* GitHub screens: fold the list column and the detail sidebar */
+.gh-panel-toggle {
+  flex: none;
+}
+.gh-panel-toggle.side svg {
+  transform: scaleX(-1);
+}
+.gh-side[hidden] {
+  display: none;
+}
+.gh-panel-toggle,
+.gh-panel-toggle.on {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: none;
+  border-color: var(--line);
+  color: var(--dim);
+}
+.gh-panel-toggle.on {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.gh-panel-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}

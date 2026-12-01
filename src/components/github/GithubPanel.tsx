@@ -56,6 +56,8 @@ function IssueRow({ item, selected, onClick }: { item: GhIssue; selected: boolea
 /** Pull requests, issues and Actions of the repository: a list on the left, the chosen item on the right. */
 export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheckout, onError }: Props) {
   const { prefs } = usePrefs();
+  // With nothing selected the list is the only way forward, so it always shows.
+  const listOpen = prefs.ghPanels.list || route.id === undefined;
   const api = useMemo(() => github(gh), [gh]);
   const [state, setState] = useState<"open" | "closed">("open");
   const [query, setQuery] = useState("");
@@ -100,6 +102,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
 
   return (
     <div className="gh-view" style={{ ["--gh-list-w" as string]: `${prefs.layout.ghList}px`, ["--gh-side-w" as string]: `${prefs.layout.ghSide}px` }}>
+      {listOpen && (
       <div className="gh-list">
         <div className="gh-list-head">
           <div className="gh-list-title">
@@ -146,7 +149,8 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
           {list.data?.length === 0 && <li className="gh-empty dim">{kind === "actions" ? "실행 기록이 없습니다." : state === "open" ? "열린 항목이 없습니다." : "닫힌 항목이 없습니다."}</li>}
         </ul>
       </div>
-      <ColumnResizer which="ghList" />
+      )}
+      {listOpen && <ColumnResizer which="ghList" />}
 
       {route.id === undefined ? (
         <div className="gh-detail gh-placeholder dim">왼쪽 목록에서 항목을 선택하세요.</div>
