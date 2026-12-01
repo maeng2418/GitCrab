@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import { PrefsProvider, stepZoom, usePrefs } from "./prefs";
 import { profileKey } from "./profiles";
+import { t } from "./i18n";
 import { ContextMenuProvider } from "./components/ContextMenu";
 import { DialogProvider } from "./components/Dialogs";
 import { TabBar, type TabInfo } from "./components/TabBar";
@@ -97,7 +98,7 @@ function Shell() {
   }, []);
 
   const pickRepo = useCallback(async () => {
-    const dir = await open({ directory: true, title: "Git 저장소 열기" });
+    const dir = await open({ directory: true, title: t("repo.openDialog.title") });
     if (typeof dir === "string") await openRepo(dir);
   }, [openRepo]);
 
@@ -258,23 +259,23 @@ function Shell() {
         }
       />
       <div className="tab-pages">
-        {tabs.map((t) => (
+        {tabs.map((tab) => (
           // Repo tabs stay mounted so switching keeps selection, scroll and diff state.
-          <div key={t.id} className="tab-page" hidden={t.id !== active.id}>
-            {t.repo ? (
+          <div key={tab.id} className="tab-page" hidden={tab.id !== active.id}>
+            {tab.repo ? (
               // Mount lazily: a repo tab loads on first show, then stays mounted.
-              t.id === active.id || visited.has(t.id) ? (
+              tab.id === active.id || visited.has(tab.id) ? (
                 <RepoView
-                  repo={t.repo}
-                  active={t.id === active.id && !prefsOpen}
+                  repo={tab.repo}
+                  active={tab.id === active.id && !prefsOpen}
                   onUnavailable={(err) => {
-                    setError(`${t.repo}을(를) 열 수 없습니다.\n${err}`);
-                    setState((s) => ({ ...s, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, repo: null } : x)) }));
+                    setError(t("repo.tab.error.unavailable", { repo: tab.repo ?? "", reason: err }));
+                    setState((s) => ({ ...s, tabs: s.tabs.map((x) => (x.id === tab.id ? { ...x, repo: null } : x)) }));
                   }}
                 />
               ) : null
             ) : (
-              <NewTab recent={recent} openRepos={openRepos} onPick={() => void pickRepo()} onOpen={(r) => void openRepo(r, t.id)} onRemove={forgetRecent} />
+              <NewTab recent={recent} openRepos={openRepos} onPick={() => void pickRepo()} onOpen={(r) => void openRepo(r, tab.id)} onRemove={forgetRecent} />
             )}
           </div>
         ))}

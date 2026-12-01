@@ -10,6 +10,7 @@
 use crate::actions::{Action, ResetMode};
 use crate::git::{self, GitError, GitResult};
 use crate::status;
+use crate::t;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -150,7 +151,7 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
             }
             let target = after.branch.clone().unwrap_or_else(|| short(after.head.as_deref()));
             Some(Entry {
-                label: format!("{target} 체크아웃"),
+                label: t!("undo.checkout.label", target = target),
                 undo: vec![checkout_to(&before)?],
                 redo: vec![checkout_to(&after)?],
                 after: head_expect(&after),
@@ -168,7 +169,7 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
             }
             undo.push(args(&["branch", "-D", name]));
             Some(Entry {
-                label: format!("브랜치 {name} 생성"),
+                label: t!("undo.branch.label.created", name = name),
                 undo,
                 redo,
                 after: Expect { head: checkout.then(|| after.clone()), refs: vec![(full.clone(), Some(sha))] },
@@ -180,7 +181,7 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
             let sha = ref_sha(repo, &n)?;
             let case_only = old != new && old.to_lowercase() == new.to_lowercase();
             Some(Entry {
-                label: format!("브랜치 이름 변경 {old} → {new}"),
+                label: t!("undo.branch.label.renamed", old = old, new = new),
                 // A case-only rename needs the forced form in both directions (see `rename_flag`).
                 undo: vec![args(&["branch", crate::actions::rename_flag(repo, new, old), new, old])],
                 redo: vec![args(&["branch", crate::actions::rename_flag(repo, new, old), old, new])],
@@ -194,7 +195,7 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
             let full = format!("refs/heads/{name}");
             let sha = p.deleted_ref?;
             Some(Entry {
-                label: format!("브랜치 {name} 삭제"),
+                label: t!("undo.branch.label.deleted", name = name),
                 undo: vec![args(&["branch", name, &sha])],
                 redo: vec![args(&["branch", "-D", name])],
                 after: Expect { head: None, refs: vec![(full.clone(), None)] },
@@ -205,7 +206,7 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
             let full = format!("refs/tags/{name}");
             let obj = ref_sha(repo, &full)?;
             Some(Entry {
-                label: format!("태그 {name} 생성"),
+                label: t!("undo.tag.label.created", name = name),
                 undo: vec![args(&["tag", "-d", name])],
                 redo: vec![args(&["update-ref", &full, &obj])],
                 after: Expect { head: None, refs: vec![(full.clone(), Some(obj))] },
@@ -216,7 +217,7 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
             let full = format!("refs/tags/{name}");
             let obj = p.deleted_ref?;
             Some(Entry {
-                label: format!("태그 {name} 삭제"),
+                label: t!("undo.tag.label.deleted", name = name),
                 undo: vec![args(&["update-ref", &full, &obj])],
                 redo: vec![args(&["tag", "-d", name])],
                 after: Expect { head: None, refs: vec![(full.clone(), None)] },
@@ -230,13 +231,13 @@ fn plan(repo: &Path, action: &Action, p: Prepared) -> Option<Entry> {
                 ResetMode::Mixed => ("--mixed", "--mixed"),
                 ResetMode::Hard => ("--hard", "--keep"),
             };
-            moved_head(format!("리셋 ({label})"), &before, &after, flag)
+            moved_head(t!("undo.reset.label", mode = label), &before, &after, flag)
         }
-        Action::Merge { target } => moved_head(format!("{target} 머지"), &before, &after, "--keep"),
-        Action::Rebase { onto } => moved_head(format!("{onto} 위로 리베이스"), &before, &after, "--keep"),
-        Action::InteractiveRebase { .. } => moved_head("인터랙티브 리베이스".into(), &before, &after, "--keep"),
-        Action::CherryPick { sha } => moved_head(format!("체리픽 {}", short(Some(sha))), &before, &after, "--keep"),
-        Action::Revert { sha } => moved_head(format!("리버트 {}", short(Some(sha))), &before, &after, "--keep"),
+        Action::Merge { target } => moved_head(t!("undo.merge.label", target = target), &before, &after, "--keep"),
+        Action::Rebase { onto } => moved_head(t!("undo.rebase.label", onto = onto), &before, &after, "--keep"),
+        Action::InteractiveRebase { .. } => moved_head(t!("undo.interactiveRebase.label"), &before, &after, "--keep"),
+        Action::CherryPick { sha } => moved_head(t!("undo.cherryPick.label", sha = short(Some(sha))), &before, &after, "--keep"),
+        Action::Revert { sha } => moved_head(t!("undo.revert.label", sha = short(Some(sha))), &before, &after, "--keep"),
         Action::Pull { .. } => moved_head("Pull".into(), &before, &after, "--keep"),
         _ => None,
     }
@@ -258,7 +259,7 @@ pub fn after_commit(repo: &Path, before: Snapshot, subject: &str) {
     let after = snapshot(repo);
     // Undoing the first commit of an unborn branch has no parent to reset to.
     let subject: String = subject.chars().take(50).collect();
-    if let Some(entry) = moved_head(format!("커밋 \"{subject}\""), &before, &after, "--soft") {
+    if let Some(entry) = moved_head(t!("undo.commit.label", subject = subject), &before, &after, "--soft") {
         record(repo, entry);
     }
 }
@@ -273,19 +274,19 @@ fn check(repo: &Path, expect: &Expect) -> bool {
 }
 
 fn apply(repo: &Path, redo: bool) -> GitResult<String> {
-    let verb = if redo { "다시 실행" } else { "실행 취소" };
     let entry = with_stacks(repo, |s| if redo { s.redo.pop() } else { s.undo.pop() })
-        .ok_or_else(|| GitError(format!("{verb}할 작업이 없습니다")))?;
+        .ok_or_else(|| GitError(if redo { t!("undo.redo.error.empty") } else { t!("undo.undo.error.empty") }))?;
     let dir = git::git_dir(repo)?;
     if let Some(op) = status::operation(&dir) {
         with_stacks(repo, |s| if redo { s.redo.push(entry) } else { s.undo.push(entry) });
-        return Err(GitError(format!("{op} 진행 중에는 {verb}할 수 없습니다")));
+        return Err(GitError(if redo { t!("undo.redo.error.inProgress", op = op) } else { t!("undo.undo.error.inProgress", op = op) }));
     }
     if !check(repo, if redo { &entry.before } else { &entry.after }) {
-        return Err(GitError(format!(
-            "'{}' 이후 저장소가 다른 곳에서 바뀌어 {verb}할 수 없습니다. 이 기록은 제거했습니다.",
-            entry.label
-        )));
+        return Err(GitError(if redo {
+            t!("undo.redo.error.stale", label = entry.label)
+        } else {
+            t!("undo.undo.error.stale", label = entry.label)
+        }));
     }
     let steps = if redo { &entry.redo } else { &entry.undo };
     for step in steps {
@@ -298,7 +299,7 @@ fn apply(repo: &Path, redo: bool) -> GitResult<String> {
     }
     let label = entry.label.clone();
     with_stacks(repo, |s| if redo { s.undo.push(entry) } else { s.redo.push(entry) });
-    Ok(format!("{verb}: {label}"))
+    Ok(if redo { t!("undo.redo.message.done", label = label) } else { t!("undo.undo.message.done", label = label) })
 }
 
 pub fn undo(repo: &Path) -> GitResult<String> {

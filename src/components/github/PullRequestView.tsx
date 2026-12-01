@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hunkTail, mergeBlocker, parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
+import { t, tn, type Key } from "../../i18n";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
 import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
@@ -15,8 +16,8 @@ export interface DetailProps {
   onError: (message: string) => void;
 }
 
-const MERGE_LABEL: Record<MergeMethod, string> = { squash: "Squash and merge", merge: "Merge commit 만들기", rebase: "Rebase and merge" };
-const REVIEW_LABEL: Record<string, string> = { APPROVED: "승인", CHANGES_REQUESTED: "변경 요청", COMMENTED: "코멘트", DISMISSED: "철회됨", PENDING: "작성 중" };
+const MERGE_LABEL: Record<MergeMethod, Key> = { squash: "pull.mergeBox.option.squash", merge: "pull.mergeBox.option.merge", rebase: "pull.mergeBox.option.rebase" };
+const REVIEW_LABEL: Record<string, Key> = { APPROVED: "pull.review.status.approved", CHANGES_REQUESTED: "pull.review.status.changesRequested", COMMENTED: "pull.review.status.commented", DISMISSED: "pull.review.status.dismissed", PENDING: "pull.review.status.pending" };
 
 /** The signed-in user's review: a comment and one of three verdicts, kept apart from merging. */
 function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: ReviewEvent, body: string) => Promise<unknown> }) {
@@ -24,7 +25,7 @@ function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: Rev
   const [busy, setBusy] = useState<ReviewEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const submit = async (event: ReviewEvent) => {
-    if (event !== "APPROVE" && !body.trim()) return setError("코멘트를 입력하세요");
+    if (event !== "APPROVE" && !body.trim()) return setError(t("pull.reviewBox.error.bodyRequired"));
     setBusy(event);
     setError(null);
     try {
@@ -37,12 +38,12 @@ function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: Rev
     }
   };
   return (
-    <section className="gh-review" aria-label="내 리뷰">
+    <section className="gh-review" aria-label={t("pull.reviewBox.title")}>
       <div className="gh-review-head">
-        <strong>내 리뷰</strong>
-        <span className={`gh-verdict ${p.mine?.toLowerCase() ?? ""}`}>{p.mine ? REVIEW_LABEL[p.mine] : "아직 제출 안 함"}</span>
+        <strong>{t("pull.reviewBox.title")}</strong>
+        <span className={`gh-verdict ${p.mine?.toLowerCase() ?? ""}`}>{p.mine ? t(REVIEW_LABEL[p.mine]) : t("pull.reviewBox.status.notSubmitted")}</span>
       </div>
-      <textarea className="input" rows={3} value={body} placeholder={p.own ? "리뷰 코멘트" : "리뷰 코멘트 (승인은 선택)"} aria-label="리뷰 코멘트" onChange={(e) => (setBody(e.target.value), setError(null))} />
+      <textarea className="input" rows={3} value={body} placeholder={p.own ? t("pull.reviewBox.placeholder.body") : t("pull.reviewBox.placeholder.bodyOptional")} aria-label={t("pull.reviewBox.placeholder.body")} onChange={(e) => (setBody(e.target.value), setError(null))} />
       {error && (
         <div className="gh-error" role="alert">
           {error}
@@ -51,19 +52,19 @@ function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: Rev
       {/* GitHub does not let authors approve or request changes on their own pull request. */}
       {p.own ? (
         <button className="btn" disabled={!!busy} onClick={() => void submit("COMMENT")}>
-          {busy === "COMMENT" ? "제출 중…" : "코멘트 남기기"}
+          {busy === "COMMENT" ? t("pull.reviewBox.status.submitting") : t("pull.reviewBox.action.comment")}
         </button>
       ) : (
         <>
           <button className="btn gh-approve" disabled={!!busy} onClick={() => void submit("APPROVE")}>
-            {busy === "APPROVE" ? "제출 중…" : "승인"}
+            {busy === "APPROVE" ? t("pull.reviewBox.status.submitting") : t("pull.reviewBox.action.approve")}
           </button>
           <div className="gh-review-row">
             <button className="btn gh-request" disabled={!!busy} onClick={() => void submit("REQUEST_CHANGES")}>
-              {busy === "REQUEST_CHANGES" ? "제출 중…" : "변경 요청"}
+              {busy === "REQUEST_CHANGES" ? t("pull.reviewBox.status.submitting") : t("pull.reviewBox.action.requestChanges")}
             </button>
             <button className="btn" disabled={!!busy} onClick={() => void submit("COMMENT")}>
-              {busy === "COMMENT" ? "제출 중…" : "코멘트만"}
+              {busy === "COMMENT" ? t("pull.reviewBox.status.submitting") : t("pull.reviewBox.action.commentOnly")}
             </button>
           </div>
         </>
@@ -90,7 +91,7 @@ function Thread(p: {
   useEffect(() => setOpen(!p.resolved), [p.resolved]);
   const lines = useMemo(() => hunkTail(p.root.diff_hunk), [p.root.diff_hunk]);
   const file = p.root.path.split("/").pop();
-  const badge = p.resolved === null ? null : <span className={`gh-thread-state ${p.resolved ? "resolved" : "open"}`}>{p.resolved ? "해결됨" : "미해결"}</span>;
+  const badge = p.resolved === null ? null : <span className={`gh-thread-state ${p.resolved ? "resolved" : "open"}`}>{p.resolved ? t("pull.thread.status.resolved") : t("pull.thread.status.unresolved")}</span>;
   if (!open) {
     return (
       <button className="gh-thread-folded" aria-expanded={false} onClick={() => setOpen(true)}>
@@ -100,7 +101,7 @@ function Thread(p: {
           {file}
         </span>
         <span className="dim">
-          {p.root.line ? `${p.root.line}행 · ` : ""}코멘트 {p.comments.length}개 · {p.root.user.login}
+          {p.root.line ? `${t("pull.thread.label.line", { line: p.root.line })} · ` : ""}{t("pull.thread.status.commentCount", { n: p.comments.length })} · {p.root.user.login}
         </span>
       </button>
     );
@@ -109,7 +110,7 @@ function Thread(p: {
     <div className={`gh-thread${p.resolved === false ? " open" : ""}`}>
       <div className="gh-thread-path">
         {p.resolved && (
-          <button className="gh-link" aria-expanded onClick={() => setOpen(false)} aria-label="대화 접기">
+          <button className="gh-link" aria-expanded onClick={() => setOpen(false)} aria-label={t("pull.thread.aria.fold")}>
             ▾
           </button>
         )}
@@ -117,13 +118,13 @@ function Thread(p: {
         <span className="mono gh-thread-file" title={p.root.path}>
           {p.root.path}
         </span>
-        {p.root.line && <span className="dim">{p.root.line}행</span>}
+        {p.root.line && <span className="dim">{t("pull.thread.label.line", { line: p.root.line })}</span>}
         <span className="spacer" />
         <button className="gh-link" onClick={p.onShowInFile}>
-          파일에서 보기
+          {t("pull.thread.action.showInFile")}
         </button>
       </div>
-      <div className="gh-hunk mono" aria-label="코멘트가 달린 코드">
+      <div className="gh-hunk mono" aria-label={t("pull.thread.aria.code")}>
         {lines.map((l, i) => (
           <div key={i} className={l.kind}>
             <span className="gh-hunk-no">{l.newLine ?? l.oldLine}</span>
@@ -139,15 +140,15 @@ function Thread(p: {
       ))}
       <div className="gh-thread-reply">
         {replying ? (
-          <Composer placeholder="답글 작성…" submitLabel="답글" rows={2} autoFocus onCancel={() => setReplying(false)} onSubmit={(body) => p.onReply(body).then(() => setReplying(false))} />
+          <Composer placeholder={t("pull.thread.placeholder.reply")} submitLabel={t("pull.thread.action.reply")} rows={2} autoFocus onCancel={() => setReplying(false)} onSubmit={(body) => p.onReply(body).then(() => setReplying(false))} />
         ) : (
           <div className="gh-thread-actions">
             <button className="gh-reply-open" onClick={() => setReplying(true)}>
-              답글 달기…
+              {t("pull.thread.action.openReply")}
             </button>
             {p.onResolve && (
               <button className="btn" onClick={p.onResolve}>
-                {p.resolved ? "해결 취소" : "대화 해결"}
+                {p.resolved ? t("pull.thread.action.unresolve") : t("pull.thread.action.resolve")}
               </button>
             )}
           </div>
@@ -177,7 +178,7 @@ function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single 
         <span className="gh-add">+{p.file.additions}</span>
         <span className="gh-del">−{p.file.deletions}</span>
       </div>
-      {!p.file.patch && <div className="gh-empty dim">diff를 표시할 수 없는 파일입니다 (바이너리이거나 너무 큼).</div>}
+      {!p.file.patch && <div className="gh-empty dim">{t("pull.fileDiff.empty")}</div>}
       <div className="gh-patch mono">
         {lines.map((l, i) => (
           <div key={i}>
@@ -190,7 +191,7 @@ function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single 
                   <span>{l.newLine ?? ""}</span>
                 </span>
               ) : (
-                <button className="gh-patch-gutter" title="이 줄에 코멘트" aria-label={`${l.newLine ?? l.oldLine}행에 코멘트`} onClick={() => setAt(at === i ? null : i)}>
+                <button className="gh-patch-gutter" title={t("pull.fileDiff.tooltip.comment")} aria-label={t("pull.fileDiff.aria.comment", { line: l.newLine ?? l.oldLine ?? "" })} onClick={() => setAt(at === i ? null : i)}>
                   <span>{l.oldLine ?? ""}</span>
                   <span>{l.newLine ?? ""}</span>
                 </button>
@@ -203,8 +204,8 @@ function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single 
             {at === i && p.onComment && (
               <div className="gh-patch-compose">
                 <Composer
-                  placeholder="이 줄에 대한 리뷰 코멘트"
-                  submitLabel="코멘트 달기"
+                  placeholder={t("pull.fileDiff.placeholder.comment")}
+                  submitLabel={t("pull.fileDiff.action.comment")}
                   rows={2}
                   autoFocus
                   onCancel={() => setAt(null)}
@@ -240,7 +241,7 @@ function CommitRow({ api, commit }: { api: GithubApi; commit: GhCommit }) {
       {open && (
         <div className="gh-commit-detail">
           {body && <pre className="gh-commit-message">{body}</pre>}
-          {!detail.data ? <Loading error={detail.error} what="커밋 변경 내용을" /> : detail.data.files?.length ? detail.data.files.map((f) => <FileDiff key={f.filename} file={f} />) : <div className="gh-empty dim">변경된 파일이 없습니다.</div>}
+          {!detail.data ? <Loading error={detail.error} loading="pull.commitDetail.status.loading" failed="pull.commitDetail.error.load" /> : detail.data.files?.length ? detail.data.files.map((f) => <FileDiff key={f.filename} file={f} />) : <div className="gh-empty dim">{t("pull.commitDetail.empty")}</div>}
         </div>
       )}
     </li>
@@ -269,7 +270,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const repoInfo = useLoad(() => api.repo());
   useRefresh(pull.reload, talk.reload, checks.reload, files.reload, commits.reload);
 
-  if (!pull.data) return <Loading error={pull.error} what="Pull Request를" />;
+  if (!pull.data) return <Loading error={pull.error} loading="pull.detail.status.loading" failed="pull.detail.error.load" />;
   const pr: GhPull = pull.data;
   const state = pr.merged ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "open";
   const reloadAll = () => {
@@ -306,11 +307,11 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
 
   const methods = (["squash", "merge", "rebase"] as MergeMethod[]).filter((m) => !repoInfo.data || (m === "squash" ? repoInfo.data.allow_squash_merge : m === "merge" ? repoInfo.data.allow_merge_commit : repoInfo.data.allow_rebase_merge) !== false);
   const merge = async (method: MergeMethod) => {
-    const ok = await dialogs.confirm({ title: MERGE_LABEL[method], message: `#${pr.number} ${pr.title}\n${pr.head.ref} → ${pr.base.ref} 로 병합합니다. 되돌리려면 revert PR이 필요합니다.`, confirmLabel: "병합" });
+    const ok = await dialogs.confirm({ title: t(MERGE_LABEL[method]), message: t("pull.mergeBox.confirm.merge", { number: pr.number, title: pr.title, head: pr.head.ref, base: pr.base.ref }), confirmLabel: t("pull.mergeBox.action.merge") });
     if (ok) void act(() => api.mergePull(number, method));
   };
   const closePull = async () => {
-    const ok = await dialogs.confirm({ title: "Pull Request 닫기", message: `#${pr.number} ${pr.title}\n병합하지 않고 닫습니다. 닫은 뒤에도 "PR 다시 열기"로 되돌릴 수 있습니다.`, confirmLabel: "PR 닫기" });
+    const ok = await dialogs.confirm({ title: t("pull.closeDialog.title"), message: t("pull.closeDialog.confirm", { number: pr.number, title: pr.title }), confirmLabel: t("pull.mergeBox.action.close") });
     if (ok) void act(() => api.updatePull(number, { state: "closed" }));
   };
   const menuAt = (e: React.MouseEvent<HTMLElement>, items: MenuItem[]) => {
@@ -364,7 +365,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                   {r.state === "APPROVED" ? "✓" : ""}
                 </span>
                 <span>
-                  <strong>{r.user.login}</strong> 님의 리뷰: <span className={`gh-verdict ${state}`}>{REVIEW_LABEL[r.state]}</span> <span className="dim">· {ago(r.submitted_at)}</span>
+                  {tn("pull.timeline.message.review", { user: <strong>{r.user.login}</strong>, verdict: <span className={`gh-verdict ${state}`}>{t(REVIEW_LABEL[r.state])}</span> })} <span className="dim">· {ago(r.submitted_at)}</span>
                 </span>
               </div>
             ),
@@ -379,10 +380,10 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
               <header className="gh-review-card-head">
                 <Avatar login={r.user.login} size={28} />
                 <strong>{r.user.login}</strong>
-                <span className={`gh-review-badge ${state}`}>{REVIEW_LABEL[r.state]}</span>
+                <span className={`gh-review-badge ${state}`}>{t(REVIEW_LABEL[r.state])}</span>
                 <span className="dim small">
                   {ago(r.submitted_at)}
-                  {own.length > 0 && ` · 코드 코멘트 ${own.length}개`}
+                  {own.length > 0 && ` · ${t("pull.timeline.status.codeCommentCount", { n: own.length })}`}
                 </span>
               </header>
               {body && <Body text={body} />}
@@ -413,25 +414,25 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           </h2>
           {pr.user.login === me && pr.state === "open" && (
             <button className="btn" onClick={() => setEditing((v) => !v)}>
-              {editing ? "편집 취소" : "편집"}
+              {editing ? t("pull.detail.action.cancelEdit") : t("pull.detail.action.edit")}
             </button>
           )}
           <button className="btn" onClick={() => onOpenUrl(pr.html_url)}>
-            브라우저에서 열기
+            {t("pull.detail.action.openInBrowser")}
           </button>
           <PanelToggle which="side" only="closed" />
           <CloseToGraph />
         </div>
         <div className="dim small">
-          <strong className="gh-strong">{pr.user.login}</strong> 님이 <span className="mono gh-ref">{pr.head.ref}</span> → <span className="mono gh-ref">{pr.base.ref}</span> 으로 병합 요청 · 커밋 {pr.commits}개 · 파일 {pr.changed_files}개 <span className="gh-add">+{pr.additions}</span> <span className="gh-del">−{pr.deletions}</span>
+          {tn("pull.detail.status.mergeRequest", { user: <strong className="gh-strong">{pr.user.login}</strong>, head: <span className="mono gh-ref">{pr.head.ref}</span>, base: <span className="mono gh-ref">{pr.base.ref}</span> })} · {t("pull.detail.status.commitCount", { n: pr.commits })} · {t("pull.detail.status.fileCount", { n: pr.changed_files })} <span className="gh-add">+{pr.additions}</span> <span className="gh-del">−{pr.deletions}</span>
         </div>
         <div className="gh-tabs" role="tablist">
           {(
             [
-              ["talk", `대화 ${pr.comments + (talk.data?.reviewComments.length ?? 0)}`],
-              ["commits", `커밋 ${pr.commits}`],
-              ["files", `변경된 파일 ${pr.changed_files}`],
-              ["checks", `체크 ${checks.data?.length ?? 0}`],
+              ["talk", t("pull.tabs.label.talk", { n: pr.comments + (talk.data?.reviewComments.length ?? 0) })],
+              ["commits", t("pull.tabs.label.commits", { n: pr.commits })],
+              ["files", t("pull.tabs.label.files", { n: pr.changed_files })],
+              ["checks", t("pull.tabs.label.checks", { n: checks.data?.length ?? 0 })],
             ] as const
           ).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`gh-tab${tab === id ? " on" : ""}`} onClick={() => setTab(id)}>
@@ -447,25 +448,25 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             <div className="gh-talk">
               <div className={`gh-merge${mergeBlocked ? "" : " ready"}`}>
                 <ul className="gh-merge-facts">
-                  <li className={failing ? "bad" : pending ? "wait" : "ok"}>{!checks.data?.length ? "실행된 체크 없음" : failing ? `체크 ${failing}개 실패` : pending ? `체크 ${pending}개 진행 중` : `체크 ${checks.data.length}개 통과`}</li>
+                  <li className={failing ? "bad" : pending ? "wait" : "ok"}>{!checks.data?.length ? t("pull.mergeBox.status.noChecks") : failing ? t("pull.mergeBox.status.checksFailed", { n: failing }) : pending ? t("pull.mergeBox.status.checksPending", { n: pending }) : t("pull.mergeBox.status.checksPassed", { n: checks.data.length })}</li>
                   <li className={changes ? "wait" : approvals ? "ok" : "none"}>
-                    승인 {approvals}
-                    {changes > 0 && ` · 변경 요청 ${changes}`}
+                    {t("pull.mergeBox.status.approvals", { n: approvals })}
+                    {changes > 0 && ` · ${t("pull.mergeBox.status.changesRequested", { n: changes })}`}
                   </li>
-                  <li className={pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none"}>{pr.merged ? "병합됨" : pr.mergeable === false ? `${pr.base.ref} 와 충돌이 있습니다` : pr.mergeable ? `${pr.base.ref} 와 충돌 없음` : "병합 가능 여부 확인 중"}</li>
-                  {blocker && pr.state === "open" && <li className="bad gh-merge-blocker">병합할 수 없음: {blocker}</li>}
+                  <li className={pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none"}>{pr.merged ? t("pull.mergeBox.status.merged") : pr.mergeable === false ? t("pull.mergeBox.status.conflict", { base: pr.base.ref }) : pr.mergeable ? t("pull.mergeBox.status.noConflict", { base: pr.base.ref }) : t("pull.mergeBox.status.checking")}</li>
+                  {blocker && pr.state === "open" && <li className="bad gh-merge-blocker">{t("pull.mergeBox.status.blocked", { reason: blocker })}</li>}
                 </ul>
                 <div className="gh-merge-actions">
-                  <span className="gh-merge-label">병합</span>
+                  <span className="gh-merge-label">{t("pull.mergeBox.title")}</span>
                   <span className="spacer" />
                   {!pr.merged && (
                     <button className={`btn${pr.state === "open" ? " danger" : ""}`} disabled={busy} onClick={() => void (pr.state === "open" ? closePull() : act(() => api.updatePull(number, { state: "open" })))}>
-                      {pr.state === "open" ? "PR 닫기" : "PR 다시 열기"}
+                      {pr.state === "open" ? t("pull.mergeBox.action.close") : t("pull.mergeBox.action.reopen")}
                     </button>
                   )}
                   {pr.state === "open" && (
-                    <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} title={blocker ?? undefined} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: MERGE_LABEL[m], onClick: () => void merge(m) }))) : void merge(methods[0]))}>
-                      {pr.draft ? "Draft 상태" : methods.length > 1 ? "병합 ▾" : MERGE_LABEL[methods[0] ?? "merge"]}
+                    <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} title={blocker ?? undefined} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: t(MERGE_LABEL[m]), onClick: () => void merge(m) }))) : void merge(methods[0]))}>
+                      {pr.draft ? t("pull.mergeBox.status.draft") : methods.length > 1 ? t("pull.mergeBox.action.mergeMenu") : t(MERGE_LABEL[methods[0] ?? "merge"])}
                     </button>
                   )}
                 </div>
@@ -475,18 +476,18 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
               ) : (
                 <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} onTasks={(body) => api.updatePull(number, { body }).then(pull.reload)} />
               )}
-              {!talk.data && <Loading error={talk.error} what="대화를" />}
+              {!talk.data && <Loading error={talk.error} loading="pull.talk.status.loading" failed="pull.talk.error.load" />}
               {threads.length > 0 && (
                 <div className="gh-talk-bar">
-                  <strong>리뷰 대화</strong>
-                  {known && <span className="gh-thread-state open">미해결 {unresolvedCount}</span>}
-                  {known && <span className="gh-thread-state resolved">해결됨 {resolvedCount}</span>}
+                  <strong>{t("pull.talk.title")}</strong>
+                  {known && <span className="gh-thread-state open">{t("pull.talk.status.unresolvedCount", { n: unresolvedCount })}</span>}
+                  {known && <span className="gh-thread-state resolved">{t("pull.talk.status.resolvedCount", { n: resolvedCount })}</span>}
                   <span className="spacer" />
                   {(
                     [
-                      ["all", "전체"],
-                      ["unresolved", "미해결만"],
-                      ["code", "코드 코멘트만"],
+                      ["all", t("pull.talk.option.all")],
+                      ["unresolved", t("pull.talk.option.unresolved")],
+                      ["code", t("pull.talk.option.code")],
                     ] as const
                   ).map(([id, label]) => (
                     <button key={id} className={`gh-chip${filter === id ? " on" : ""}`} aria-pressed={filter === id} disabled={id === "unresolved" && !known} onClick={() => setFilter(id)}>
@@ -496,8 +497,8 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                 </div>
               )}
               {timeline.map((t) => t.node)}
-              {filter !== "all" && timeline.length === 0 && <div className="gh-empty dim">{filter === "unresolved" ? "미해결 대화가 없습니다." : "코드 코멘트가 없습니다."}</div>}
-              {pr.state === "open" && <Composer placeholder="댓글 작성…" submitLabel="댓글 달기" onSubmit={(body) => api.addComment(number, body).then(reloadAll)} />}
+              {filter !== "all" && timeline.length === 0 && <div className="gh-empty dim">{filter === "unresolved" ? t("pull.talk.empty.unresolved") : t("pull.talk.empty.code")}</div>}
+              {pr.state === "open" && <Composer placeholder={t("pull.talk.placeholder.comment")} submitLabel={t("pull.talk.action.comment")} onSubmit={(body) => api.addComment(number, body).then(reloadAll)} />}
 
             </div>
           )}
@@ -510,14 +511,14 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                 ))}
               </ul>
             ) : (
-              <Loading error={commits.error} what="커밋을" />
+              <Loading error={commits.error} loading="pull.commits.status.loading" failed="pull.commits.error.load" />
             ))}
 
           {tab === "files" &&
             (files.data ? (
               files.data.map((f) => <FileDiff key={f.filename} file={f} focusLine={focus?.path === f.filename ? focus.line : null} focusSide={focus?.side} focusKey={focus?.key} onComment={(line, side, body) => api.addReviewComment(number, { body, commit_id: pr.head.sha, path: f.filename, line, side }).then(talk.reload)} />)
             ) : (
-              <Loading error={files.error} what="변경된 파일을" />
+              <Loading error={files.error} loading="pull.files.status.loading" failed="pull.files.error.load" />
             ))}
 
           {tab === "checks" &&
@@ -530,16 +531,16 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                       <li key={c.id} className="gh-row static">
                         <span className={`gh-run-dot ${s}`} aria-hidden />
                         <span className="gh-row-title">{c.name}</span>
-                        <span className={`gh-run-text ${s}`}>{RUN_LABEL[s]}</span>
+                        <span className={`gh-run-text ${s}`}>{t(RUN_LABEL[s])}</span>
                       </li>
                     );
                   })}
                 </ul>
               ) : (
-                <div className="gh-empty dim">이 커밋에서 실행된 체크가 없습니다.</div>
+                <div className="gh-empty dim">{t("pull.checks.empty")}</div>
               )
             ) : (
-              <Loading error={checks.error} what="체크를" />
+              <Loading error={checks.error} loading="pull.checks.status.loading" failed="pull.checks.error.load" />
             ))}
         </div>
 
@@ -549,15 +550,15 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
         <aside className="gh-side" hidden={!panels.side}>
           <div className="gh-side-top">
             <PanelToggle which="side" only="open" />
-            <span>상세 정보</span>
+            <span>{t("pull.sidebar.title")}</span>
           </div>
           {pr.state === "open" && <ReviewBox own={pr.user.login === me} mine={verdicts.get(me) ?? null} onSubmit={(event, body) => api.submitReview(number, event, body).then(reloadAll)} />}
           <SideSection
-            title="리뷰어"
-            action="요청"
+            title={t("pull.reviewers.title")}
+            action={t("pull.reviewers.action.request")}
             picker={{
-              placeholder: "리뷰어 검색",
-              empty: "요청할 수 있는 사람이 없습니다",
+              placeholder: t("pull.reviewers.placeholder.search"),
+              empty: t("pull.reviewers.empty"),
               load: () => api.assignable().then((users) => users.map((u) => u.login).filter((l) => l !== pr.user.login)),
               selected: pr.requested_reviewers.map((u) => u.login),
               onChange: (_next, name, on) => apply(() => (on ? api.requestReviewers(number, [name]) : api.removeReviewers(number, [name]))),
@@ -566,7 +567,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             {[...verdicts.entries()].map(([login, s]) => (
               <div key={login} className="gh-side-row">
                 <span>{login}</span>
-                <span className={`gh-verdict ${s.toLowerCase()}`}>{REVIEW_LABEL[s]}</span>
+                <span className={`gh-verdict ${s.toLowerCase()}`}>{t(REVIEW_LABEL[s])}</span>
               </div>
             ))}
             {pr.requested_reviewers
@@ -574,15 +575,15 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
               .map((u) => (
                 <div key={u.login} className="gh-side-row">
                   <span>{u.login}</span>
-                  <span className="dim">대기 중</span>
+                  <span className="dim">{t("pull.reviewers.status.waiting")}</span>
                 </div>
               ))}
-            {verdicts.size === 0 && pr.requested_reviewers.length === 0 && <div className="dim">없음</div>}
+            {verdicts.size === 0 && pr.requested_reviewers.length === 0 && <div className="dim">{t("pull.reviewers.status.none")}</div>}
           </SideSection>
           <IssueSidebar api={api} issue={pr} onChanged={reloadAll} />
-          <SideSection title="브랜치">
+          <SideSection title={t("pull.branch.title")}>
             <button className="btn" onClick={() => onCheckout(pr.head.ref)}>
-              이 PR 브랜치 체크아웃
+              {t("pull.branch.action.checkout")}
             </button>
           </SideSection>
         </aside>
@@ -597,9 +598,9 @@ export function IssueSidebar({ api, issue, onChanged }: { api: GithubApi; issue:
   return (
     <>
       <SideSection
-        title="담당자"
-        action="변경"
-        picker={{ placeholder: "담당자 검색", empty: "지정할 수 있는 사람이 없습니다", load: () => api.assignable().then((u) => u.map((x) => x.login)), selected: assignees, onChange: (next) => api.setAssignees(issue.number, next).then(onChanged) }}
+        title={t("pull.assignees.title")}
+        action={t("pull.assignees.action.change")}
+        picker={{ placeholder: t("pull.assignees.placeholder.search"), empty: t("pull.assignees.empty"), load: () => api.assignable().then((u) => u.map((x) => x.login)), selected: assignees, onChange: (next) => api.setAssignees(issue.number, next).then(onChanged) }}
       >
         {assignees.length ? (
           assignees.map((a) => (
@@ -611,13 +612,13 @@ export function IssueSidebar({ api, issue, onChanged }: { api: GithubApi; issue:
             </div>
           ))
         ) : (
-          <div className="dim">없음</div>
+          <div className="dim">{t("pull.assignees.status.none")}</div>
         )}
       </SideSection>
       <SideSection
-        title="라벨"
-        action="추가"
-        picker={{ placeholder: "라벨 검색", empty: "저장소에 라벨이 없습니다", load: () => api.repoLabels().then((l) => l.map((x) => x.name)), selected: labels, onChange: (next) => api.setLabels(issue.number, next).then(onChanged) }}
+        title={t("pull.labels.title")}
+        action={t("common.ui.action.add")}
+        picker={{ placeholder: t("pull.labels.placeholder.search"), empty: t("pull.labels.empty"), load: () => api.repoLabels().then((l) => l.map((x) => x.name)), selected: labels, onChange: (next) => api.setLabels(issue.number, next).then(onChanged) }}
       >
         {issue.labels.length ? (
           <div className="gh-chips">
@@ -626,7 +627,7 @@ export function IssueSidebar({ api, issue, onChanged }: { api: GithubApi; issue:
             ))}
           </div>
         ) : (
-          <div className="dim">없음</div>
+          <div className="dim">{t("pull.labels.status.none")}</div>
         )}
       </SideSection>
     </>
@@ -638,10 +639,10 @@ export function EditTitleBody(p: { title: string; body: string; onSave: (title: 
   return (
     <div className="gh-form">
       <label className="gh-field">
-        <span>제목</span>
+        <span>{t("pull.editForm.label.title")}</span>
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <Composer placeholder="설명" submitLabel="저장" rows={6} initial={p.body} allowEmpty onCancel={p.onCancel} onSubmit={(body) => (title.trim() ? p.onSave(title.trim(), body) : Promise.reject(new Error("제목을 입력하세요")))} />
+      <Composer placeholder={t("pull.editForm.placeholder.body")} submitLabel={t("common.ui.action.save")} rows={6} initial={p.body} allowEmpty onCancel={p.onCancel} onSubmit={(body) => (title.trim() ? p.onSave(title.trim(), body) : Promise.reject(new Error(t("pull.editForm.error.titleRequired"))))} />
     </div>
   );
 }
@@ -659,36 +660,36 @@ export function NewPull(p: { api: GithubApi; head: string | null; branches: stri
       <header className="gh-detail-head">
         <div className="gh-title-row">
           <PanelToggle which="list" only="closed" />
-          <h2>새 Pull Request</h2>
+          <h2>{t("pull.newPull.title")}</h2>
           <CloseToGraph />
         </div>
-        <div className="dim small">GitHub에 push된 브랜치만 PR로 만들 수 있습니다.</div>
+        <div className="dim small">{t("pull.newPull.help.pushed")}</div>
       </header>
       <div className="gh-detail-body">
         <div className="gh-main">
           <div className="gh-form">
             <div className="gh-form-row">
               <label className="gh-field">
-                <span>가져올 브랜치 (head)</span>
+                <span>{t("pull.newPull.label.head")}</span>
                 <select className="input" value={head} onChange={(e) => setHead(e.target.value)}>
-                  {!p.branches.includes(head) && <option value={head}>{head || "선택"}</option>}
+                  {!p.branches.includes(head) && <option value={head}>{head || t("pull.newPull.option.select")}</option>}
                   {p.branches.map((b) => (
                     <option key={b}>{b}</option>
                   ))}
                 </select>
               </label>
               <label className="gh-field">
-                <span>병합할 브랜치 (base)</span>
+                <span>{t("pull.newPull.label.base")}</span>
                 <input className="input mono" value={target} onChange={(e) => setBase(e.target.value)} />
               </label>
             </div>
             <label className="gh-field">
-              <span>제목</span>
+              <span>{t("pull.newPull.label.title")}</span>
               <input className="input" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
             </label>
             <Composer
-              placeholder="설명 (무엇을, 왜 바꿨는지)"
-              submitLabel={draft ? "Draft PR 만들기" : "PR 만들기"}
+              placeholder={t("pull.newPull.placeholder.body")}
+              submitLabel={draft ? t("pull.newPull.action.createDraft") : t("pull.newPull.action.create")}
               rows={8}
               allowEmpty
               onCancel={p.onCancel}
@@ -698,9 +699,9 @@ export function NewPull(p: { api: GithubApi; head: string | null; branches: stri
                 </label>
               }
               onSubmit={(body) => {
-                if (!title.trim()) return Promise.reject(new Error("제목을 입력하세요"));
-                if (!head || !target) return Promise.reject(new Error("브랜치를 선택하세요"));
-                if (head === target) return Promise.reject(new Error("head와 base가 같습니다"));
+                if (!title.trim()) return Promise.reject(new Error(t("pull.newPull.error.titleRequired")));
+                if (!head || !target) return Promise.reject(new Error(t("pull.newPull.error.branchRequired")));
+                if (head === target) return Promise.reject(new Error(t("pull.newPull.error.sameBranch")));
                 return p.api.createPull({ title: title.trim(), body, head, base: target, draft }).then((pr) => p.onCreated(pr.number));
               }}
             />

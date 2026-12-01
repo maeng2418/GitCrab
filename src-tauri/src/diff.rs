@@ -6,6 +6,7 @@
 
 use crate::git::{self, GitError, GitResult};
 use crate::status::FileChange;
+use crate::t;
 use serde::Serialize;
 use std::path::Path;
 
@@ -103,7 +104,7 @@ impl FileDiff {
         let hunk = self
             .hunks
             .get(index)
-            .ok_or_else(|| GitError("hunk가 변경되었습니다. 새로고침 후 다시 시도하세요".into()))?;
+            .ok_or_else(|| GitError(t!("diff.hunk.error.changed")))?;
         let mut out = Vec::new();
         for l in self.header.iter().chain(hunk.raw.iter()) {
             out.extend_from_slice(l);
@@ -135,7 +136,7 @@ pub fn working_file(repo: &Path, path: &str, staged: bool, untracked: bool) -> G
 pub fn apply_hunk(repo: &Path, path: &str, index: usize, unstage: bool) -> GitResult<()> {
     let diff = working_file(repo, path, unstage, false)?;
     if diff.binary {
-        return Err(GitError("바이너리 파일은 hunk 단위로 스테이징할 수 없습니다".into()));
+        return Err(GitError(t!("diff.hunk.error.binary")));
     }
     let patch = diff.patch_for_hunk(index)?;
     let mut args = vec!["apply", "--cached", "--whitespace=nowarn"];
@@ -191,7 +192,7 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
     let out = git::run(repo, &["show", "-s", "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B", sha])?;
     let f: Vec<&str> = out.splitn(8, '\x1f').collect();
     if f.len() < 8 {
-        return Err(GitError(format!("커밋을 읽을 수 없습니다: {sha}")));
+        return Err(GitError(t!("diff.commit.error.unreadable", sha = sha)));
     }
     let base = commit_base(repo, f[0])?;
     let names = git::run(repo, &["diff", "--name-status", "-z", "--find-renames", &base, f[0]])?;
@@ -246,7 +247,7 @@ pub fn file_at(repo: &Path, sha: &str, path: &str) -> GitResult<FileDiff> {
             text: String::from_utf8_lossy(l).into_owned(),
         })
         .collect();
-    let hunks = if n == 0 { Vec::new() } else { vec![Hunk { header: format!("@@ -1,{n} +1,{n} @@ (변경 없음)"), lines, raw: Vec::new() }] };
+    let hunks = if n == 0 { Vec::new() } else { vec![Hunk { header: t!("diff.hunk.label.unchanged", n = n), lines, raw: Vec::new() }] };
     Ok(FileDiff { binary: false, hunks, header: Vec::new() })
 }
 

@@ -65,6 +65,7 @@ export const api = {
   fileAt: (repo: string, sha: string, path: string) => invoke<FileDiff>("get_file_at", { repo, sha, path }),
   setRuntimeSettings: (settings: { useSshAgent: boolean; sshPrivateKey: string | null }) =>
     invoke<void>("set_runtime_settings", { settings }),
+  setLanguage: (lang: string) => invoke<void>("set_language", { lang }),
   gitConfig: (repo: string | null) => invoke<GitConfig>("get_git_config", { repo }),
   setGitConfig: (repo: string | null, scope: "global" | "local", key: string, value: string | null) =>
     invoke<void>("set_git_config", { repo, scope, key, value }),

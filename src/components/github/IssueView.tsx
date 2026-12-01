@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { GithubApi } from "../../github";
+import { t, tn } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
 import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
 import { EditTitleBody, IssueSidebar, type DetailProps } from "./PullRequestView";
@@ -13,7 +14,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
   const comments = useLoad(() => api.comments(number));
   useRefresh(issue.reload, comments.reload);
 
-  if (!issue.data) return <Loading error={issue.error} what="이슈를" />;
+  if (!issue.data) return <Loading error={issue.error} loading="issue.detail.status.loading" failed="issue.detail.error.load" />;
   const it = issue.data;
   const reloadAll = () => {
     issue.reload();
@@ -34,8 +35,8 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
   const close = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     openMenu({ clientX: r.left, clientY: r.top - 70 }, [
-      { label: "완료로 닫기", onClick: () => void act(() => api.updateIssue(number, { state: "closed", state_reason: "completed" })) },
-      { label: "하지 않기로 닫기 (not planned)", onClick: () => void act(() => api.updateIssue(number, { state: "closed", state_reason: "not_planned" })) },
+      { label: t("issue.closeMenu.action.completed"), onClick: () => void act(() => api.updateIssue(number, { state: "closed", state_reason: "completed" })) },
+      { label: t("issue.closeMenu.action.notPlanned"), onClick: () => void act(() => api.updateIssue(number, { state: "closed", state_reason: "not_planned" })) },
     ]);
   };
   const pickMilestone = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -44,8 +45,8 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
       .milestones()
       .then((list) =>
         openMenu({ clientX: r.left, clientY: r.bottom + 2 }, [
-          ...(list.length ? list.map((m) => ({ label: m.title, checked: it.milestone?.number === m.number, onClick: () => void act(() => api.updateIssue(number, { milestone: m.number })) })) : [{ label: "열린 마일스톤이 없습니다", disabled: true }]),
-          ...(it.milestone ? ["separator" as const, { label: "마일스톤 해제", onClick: () => void act(() => api.updateIssue(number, { milestone: null })) }] : []),
+          ...(list.length ? list.map((m) => ({ label: m.title, checked: it.milestone?.number === m.number, onClick: () => void act(() => api.updateIssue(number, { milestone: m.number })) })) : [{ label: t("issue.milestone.empty"), disabled: true }]),
+          ...(it.milestone ? ["separator" as const, { label: t("issue.milestone.action.clear"), onClick: () => void act(() => api.updateIssue(number, { milestone: null })) }] : []),
         ]),
       )
       .catch((err) => onError(errorText(err)));
@@ -63,17 +64,17 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
           </h2>
           {it.user.login === me && (
             <button className="btn" onClick={() => setEditing((v) => !v)}>
-              {editing ? "편집 취소" : "편집"}
+              {editing ? t("issue.detail.action.cancelEdit") : t("issue.detail.action.edit")}
             </button>
           )}
           <button className="btn" onClick={() => onOpenUrl(it.html_url)}>
-            브라우저에서 열기
+            {t("issue.detail.action.openInBrowser")}
           </button>
           <PanelToggle which="side" only="closed" />
           <CloseToGraph />
         </div>
         <div className="dim small">
-          <strong className="gh-strong">{it.user.login}</strong> 님이 열었습니다 · 댓글 {it.comments}개{it.locked ? " · 대화 잠김" : ""}
+          {tn("issue.detail.status.openedBy", { user: <strong className="gh-strong">{it.user.login}</strong> })} · {t("issue.detail.status.commentCount", { n: it.comments })}{it.locked ? ` · ${t("issue.detail.status.locked")}` : ""}
         </div>
       </header>
       <div className="gh-detail-body">
@@ -83,22 +84,22 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
           ) : (
             <CommentCard login={it.user.login} time={it.created_at} body={it.body} canEdit={false} onTasks={(body) => api.updateIssue(number, { body }).then(issue.reload)} />
           )}
-          {!comments.data && <Loading error={comments.error} what="댓글을" />}
+          {!comments.data && <Loading error={comments.error} loading="issue.comments.status.loading" failed="issue.comments.error.load" />}
           {comments.data?.map((c) => (
             <CommentCard key={c.id} login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === me} onEdit={(body) => api.editComment(c.id, body).then(comments.reload)} onDelete={() => api.deleteComment(c.id).then(reloadAll)} />
           ))}
           <Composer
-            placeholder="댓글 작성…"
-            submitLabel="댓글 달기"
+            placeholder={t("issue.composer.placeholder")}
+            submitLabel={t("issue.composer.action.submit")}
             onSubmit={(body) => api.addComment(number, body).then(reloadAll)}
             extra={
               it.state === "open" ? (
                 <button className="btn" disabled={busy} onClick={close}>
-                  이슈 닫기 ▾
+                  {t("issue.composer.action.close")}
                 </button>
               ) : (
                 <button className="btn" disabled={busy} onClick={() => void act(() => api.updateIssue(number, { state: "open" }))}>
-                  다시 열기
+                  {t("issue.composer.action.reopen")}
                 </button>
               )
             }
@@ -110,15 +111,15 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
         <aside className="gh-side" hidden={!panels.side}>
           <div className="gh-side-top">
             <PanelToggle which="side" only="open" />
-            <span>상세 정보</span>
+            <span>{t("issue.sidebar.title")}</span>
           </div>
           <IssueSidebar api={api} issue={it} onChanged={reloadAll} />
-          <SideSection title="마일스톤" action="설정" onAction={pickMilestone}>
-            {it.milestone ? <div>{it.milestone.title}</div> : <div className="dim">없음</div>}
+          <SideSection title={t("issue.milestone.title")} action={t("issue.milestone.action.set")} onAction={pickMilestone}>
+            {it.milestone ? <div>{it.milestone.title}</div> : <div className="dim">{t("issue.milestone.status.none")}</div>}
           </SideSection>
-          <SideSection title="대화">
+          <SideSection title={t("issue.conversation.title")}>
             <button className="btn" disabled={busy} onClick={() => void act(() => api.lock(number, !it.locked))}>
-              {it.locked ? "대화 잠금 해제" : "대화 잠금"}
+              {it.locked ? t("issue.conversation.action.unlock") : t("issue.conversation.action.lock")}
             </button>
           </SideSection>
         </aside>
@@ -134,7 +135,7 @@ export function NewIssue(p: { api: GithubApi; onCreated: (number: number) => voi
       <header className="gh-detail-head">
         <div className="gh-title-row">
           <PanelToggle which="list" only="closed" />
-          <h2>새 이슈</h2>
+          <h2>{t("issue.newIssue.title")}</h2>
           <CloseToGraph />
         </div>
       </header>
@@ -142,16 +143,16 @@ export function NewIssue(p: { api: GithubApi; onCreated: (number: number) => voi
         <div className="gh-main">
           <div className="gh-form">
             <label className="gh-field">
-              <span>제목</span>
+              <span>{t("issue.newIssue.label.title")}</span>
               <input className="input" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
             </label>
             <Composer
-              placeholder="설명 (재현 방법, 기대한 동작 등)"
-              submitLabel="이슈 만들기"
+              placeholder={t("issue.newIssue.placeholder.body")}
+              submitLabel={t("issue.newIssue.action.submit")}
               rows={8}
               allowEmpty
               onCancel={p.onCancel}
-              onSubmit={(body) => (title.trim() ? p.api.createIssue({ title: title.trim(), body }).then((i) => p.onCreated(i.number)) : Promise.reject(new Error("제목을 입력하세요")))}
+              onSubmit={(body) => (title.trim() ? p.api.createIssue({ title: title.trim(), body }).then((i) => p.onCreated(i.number)) : Promise.reject(new Error(t("issue.newIssue.error.titleRequired"))))}
             />
           </div>
         </div>

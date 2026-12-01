@@ -1,14 +1,16 @@
 import { diffKind, type DiffKind, type DiffStats as Stats } from "../diffStats";
 import { STATUS_LABEL } from "../format";
+import { t, type Key } from "../i18n";
 import { AddedIcon, ConflictIcon, DeletedIcon, ModifiedIcon, RenamedIcon } from "./icons";
 
 const ORDER: DiffKind[] = ["modified", "added", "deleted", "renamed"];
 const ICON = { modified: ModifiedIcon, added: AddedIcon, deleted: DeletedIcon, renamed: RenamedIcon };
-const WORD: Record<DiffKind, string> = { modified: "수정", added: "추가", deleted: "삭제", renamed: "이름 변경" };
+const TOOLTIP: Record<DiffKind, Key> = { modified: "diff.stats.tooltip.modified", added: "diff.stats.tooltip.added", deleted: "diff.stats.tooltip.deleted", renamed: "diff.stats.tooltip.renamed" };
+const VERBOSE: Record<DiffKind, Key> = { modified: "diff.stats.status.modified", added: "diff.stats.status.added", deleted: "diff.stats.status.deleted", renamed: "diff.stats.status.renamed" };
 
 /** One coloured change-type icon for a file row (unchanged files get a quiet dot). */
 export function FileStatusIcon({ status }: { status: string }) {
-  const label = STATUS_LABEL[status] ?? (status ? status : "변경 없음");
+  const label = STATUS_LABEL[status] ? t(STATUS_LABEL[status]) : status ? status : t("diff.fileStatus.label.unchanged");
   if (status === "U")
     return (
       <span className="fs-icon k-conflict" title={label}>
@@ -34,11 +36,10 @@ export function DiffStats({ stats, verbose, className }: { stats: Stats; verbose
       {parts.map((k) => {
         const Icon = ICON[k];
         return (
-          <span key={k} className={`ds-item k-${k}`} title={`${WORD[k]} ${stats[k]}개`}>
+          <span key={k} className={`ds-item k-${k}`} title={t(TOOLTIP[k], { n: stats[k] })}>
             <Icon size={12} />
             <span className="ds-count">
-              {stats[k]}
-              {verbose && ` ${WORD[k]}`}
+              {verbose ? t(VERBOSE[k], { n: stats[k] }) : stats[k]}
             </span>
           </span>
         );

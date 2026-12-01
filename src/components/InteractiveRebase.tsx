@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { RebasePlan, RebaseStep, RebaseStepKind } from "../types";
+import { t, tn, type Key } from "../i18n";
 
-const KINDS: { kind: RebaseStepKind; label: string; help: string }[] = [
-  { kind: "pick", label: "Pick", help: "그대로 사용" },
-  { kind: "reword", label: "Reword", help: "메시지 수정" },
-  { kind: "squash", label: "Squash", help: "위 커밋에 합치기 (메시지 합침)" },
-  { kind: "fixup", label: "Fixup", help: "위 커밋에 합치기 (이 메시지 버림)" },
-  { kind: "drop", label: "Drop", help: "커밋 제거" },
+const KINDS: { kind: RebaseStepKind; label: string; help: Key }[] = [
+  { kind: "pick", label: "Pick", help: "rebase.step.help.pick" },
+  { kind: "reword", label: "Reword", help: "rebase.step.help.reword" },
+  { kind: "squash", label: "Squash", help: "rebase.step.help.squash" },
+  { kind: "fixup", label: "Fixup", help: "rebase.step.help.fixup" },
+  { kind: "drop", label: "Drop", help: "rebase.step.help.drop" },
 ];
 
 interface Row extends RebaseStep {
@@ -63,26 +64,31 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
   const firstKept = rows.findIndex((r) => r.kind !== "drop");
   const problem =
     rows.length === 0
-      ? "리베이스할 커밋이 없습니다."
+      ? t("rebase.dialog.error.noCommits")
       : firstKept < 0
-        ? "모든 커밋을 drop할 수는 없습니다."
+        ? t("rebase.dialog.error.allDropped")
         : rows[firstKept].kind === "squash" || rows[firstKept].kind === "fixup"
-          ? "첫 커밋은 squash/fixup할 수 없습니다. 합칠 이전 커밋이 없습니다."
+          ? t("rebase.dialog.error.firstSquash")
           : rows.some((r) => r.kind === "reword" && !r.message?.trim())
-            ? "Reword할 커밋의 메시지를 입력하세요."
+            ? t("rebase.dialog.error.emptyReword")
             : null;
   const changed = rows.some((r, i) => r.kind !== "pick" || r.sha !== plan?.commits[i]?.sha);
+  // Texts that are the same on every row: translated once per render.
+  const kinds = KINDS.map((k) => ({ ...k, help: t(k.help) }));
+  const newMessageLabel = t("rebase.step.aria.newMessage");
+  const moveUpLabel = t("rebase.step.aria.moveUp");
+  const moveDownLabel = t("rebase.step.aria.moveDown");
 
   return (
     <div className="dialog-backdrop" onMouseDown={onCancel}>
-      <div className="dialog rebase-dialog" role="dialog" aria-modal aria-label="인터랙티브 리베이스" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="dialog rebase-dialog" role="dialog" aria-modal aria-label={t("rebase.dialog.aria.dialog")} onMouseDown={(e) => e.stopPropagation()}>
         <h3>
-          인터랙티브 리베이스 <span className="dim mono">{plan?.branch ?? "HEAD"}</span> ← <span className="mono">{base.slice(0, 7)}</span> 이후
+          {tn("rebase.dialog.title", { branch: <span className="dim mono">{plan?.branch ?? "HEAD"}</span>, base: <span className="mono">{base.slice(0, 7)}</span> })}
         </h3>
-        <p className="dialog-message">위에서 아래로 적용됩니다 (오래된 커밋이 위). 행을 끌거나 ↑↓로 순서를 바꾸세요.</p>
-        {plan?.hasMerges && <p className="dialog-error">이 범위의 머지 커밋은 펼쳐져 일반 커밋으로 다시 쌓입니다.</p>}
+        <p className="dialog-message">{t("rebase.dialog.help.order")}</p>
+        {plan?.hasMerges && <p className="dialog-error">{t("rebase.dialog.message.merges")}</p>}
         {error && <p className="dialog-error">{error}</p>}
-        {!plan && !error && <div className="empty">불러오는 중…</div>}
+        {!plan && !error && <div className="empty">{t("common.ui.status.loading")}</div>}
         <ol className="rebase-list">
           {rows.map((r, i) => (
             <li
@@ -105,13 +111,13 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
               <select
                 className="input"
                 value={r.kind}
-                aria-label={`${r.sha.slice(0, 7)} 작업`}
+                aria-label={t("rebase.step.aria.kind", { sha: r.sha.slice(0, 7) })}
                 onChange={(e) => {
                   const kind = e.target.value as RebaseStepKind;
                   set(i, { kind, message: kind === "reword" ? (r.message ?? r.original) : null });
                 }}
               >
-                {KINDS.map((k) => (
+                {kinds.map((k) => (
                   <option key={k.kind} value={k.kind} title={k.help}>
                     {k.label}
                   </option>
@@ -124,7 +130,7 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
                   rows={Math.min(6, Math.max(2, (r.message ?? "").split("\n").length))}
                   value={r.message ?? ""}
                   onChange={(e) => set(i, { message: e.target.value })}
-                  aria-label="새 커밋 메시지"
+                  aria-label={newMessageLabel}
                 />
               ) : (
                 <span className="rebase-subject" title={`${r.original}\n— ${r.author}`}>
@@ -132,10 +138,10 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
                 </span>
               )}
               <span className="rebase-move">
-                <button className="btn ghost small" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label="위로">
+                <button className="btn ghost small" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={moveUpLabel}>
                   ↑
                 </button>
-                <button className="btn ghost small" disabled={i === rows.length - 1} onClick={() => move(i, i + 1)} aria-label="아래로">
+                <button className="btn ghost small" disabled={i === rows.length - 1} onClick={() => move(i, i + 1)} aria-label={moveDownLabel}>
                   ↓
                 </button>
               </span>
@@ -145,15 +151,15 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
         {problem && plan && <p className="dialog-error">{problem}</p>}
         <div className="dialog-actions">
           <button className="btn" onClick={onCancel}>
-            취소
+            {t("common.ui.action.cancel")}
           </button>
           <button
             className="btn primary"
             disabled={!plan || !!problem || !changed}
-            title={changed ? "" : "바뀐 내용이 없습니다"}
+            title={changed ? "" : t("rebase.dialog.tooltip.unchanged")}
             onClick={() => onStart(rows.map(({ kind, sha, message }) => ({ kind, sha, message: kind === "reword" ? message : null })))}
           >
-            리베이스 시작
+            {t("rebase.dialog.action.start")}
           </button>
         </div>
       </div>

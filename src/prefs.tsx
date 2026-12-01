@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "./api";
 import { debounced } from "./debounce";
 import type { PullMode } from "./types";
+import { resolveLanguage, setLanguage, type LangPref } from "./i18n";
 
 /** Preferences of the active profile, kept in localStorage. Git-level settings live in git config instead. */
 export interface Prefs {
@@ -23,6 +24,8 @@ export interface Prefs {
   /** Private keys that belong to this profile; Preferences > SSH lists only these. */
   sshKeys: string[];
   // UI
+  /** Display language; "system" follows the OS. Changing it reloads the window. */
+  language: LangPref;
   theme: "dark" | "light" | "system";
   /** Whole-window zoom factor (Cmd +/- / 0). */
   zoom: number;
@@ -73,6 +76,7 @@ export const DEFAULT_PREFS: Prefs = {
   sshPrivateKey: "",
   sshKeyChoiceApplied: false,
   sshKeys: [],
+  language: "system",
   theme: "dark",
   zoom: 1,
   showToolbarLabels: true,
@@ -149,8 +153,20 @@ interface PrefsContextValue {
 
 const PrefsContext = createContext<PrefsContextValue | null>(null);
 
+/** The language must be known before the first render, and by code outside React. */
+const applyLanguage = (prefs: Prefs) => {
+  const lang = resolveLanguage(prefs.language);
+  setLanguage(lang);
+  // The Rust side words its own messages and the native menu.
+  api.setLanguage(lang).catch(() => {});
+};
+
+const initial = load();
+// Only in the app's window: unit tests import this module too, and they stay in the source language.
+if (typeof window !== "undefined") applyLanguage(initial);
+
 export function PrefsProvider({ children }: { children: ReactNode }) {
-  const [prefs, setPrefs] = useState<Prefs>(load);
+  const [prefs, setPrefs] = useState<Prefs>(initial);
 
   const update = useCallback((patch: Partial<Prefs>) => {
     setPrefs((p) => ({ ...p, ...patch }));
@@ -181,6 +197,14 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", flushIfHidden);
     };
   }, []);
+
+  // Text is translated where it is rendered, so a new language takes a reload to reach every screen.
+  useEffect(() => {
+    if (prefs.language === initial.language) return;
+    persist(prefs);
+    window.dispatchEvent(new Event(FLUSH_EVENT));
+    window.location.reload();
+  }, [prefs]);
 
   // Theme: "system" follows the OS appearance live.
   useEffect(() => {

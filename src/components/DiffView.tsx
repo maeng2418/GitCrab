@@ -5,6 +5,7 @@ import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
 import { toSplitRows } from "../diffSplit";
 import { usePrefs } from "../prefs";
 import { FileStatusIcon } from "./DiffStats";
+import { t } from "../i18n";
 
 type ViewMode = "hunk" | "split";
 const MODE_KEY = "gitcrab.diffMode";
@@ -100,7 +101,7 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
   const staged = isWorking && target.staged;
   // Untracked files have no index entry to patch, so only whole-file staging applies.
   const hunkActions = isWorking && file.status !== "?" && onHunk;
-  const hunkLabel = staged ? "Hunk 언스테이징" : "Hunk 스테이징";
+  const hunkLabel = staged ? t("diff.hunk.action.unstage") : t("diff.hunk.action.stage");
   const { prefs } = usePrefs();
   const [mode, setMode] = useState<ViewMode>(() => (localStorage.getItem(MODE_KEY) === "split" ? "split" : "hunk"));
   const changeMode = (m: ViewMode) => {
@@ -129,10 +130,10 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
           {file.origPath ? `${file.origPath} → ` : ""}
           {file.path}
         </span>
-        {isWorking && <span className="diff-scope">{staged ? "스테이징됨" : "작업 디렉터리"}</span>}
-        {!isWorking && !file.status && <span className="diff-scope">변경 없음 · 파일 내용</span>}
+        {isWorking && <span className="diff-scope">{staged ? t("diff.header.status.staged") : t("diff.header.status.workingTree")}</span>}
+        {!isWorking && !file.status && <span className="diff-scope">{t("diff.header.status.unchanged")}</span>}
         <span className="spacer" />
-        <div className="seg" role="group" aria-label="diff 보기 방식">
+        <div className="seg" role="group" aria-label={t("diff.header.aria.viewMode")}>
           <button className={`btn small${mode === "hunk" ? " on" : ""}`} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
             Hunk
           </button>
@@ -141,16 +142,16 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
           </button>
         </div>
         {onExternal && file.status !== "?" && file.status !== "" && (
-          <button className="btn" onClick={onExternal} title="Preferences > 외부 도구에서 설정한 diff 도구로 열기">
-            외부 Diff
+          <button className="btn" onClick={onExternal} title={t("diff.header.tooltip.external")}>
+            {t("diff.header.action.external")}
           </button>
         )}
         {isWorking && onFile && (
           <button className="btn" disabled={busy || loading} onClick={onFile}>
-            {staged ? "파일 언스테이징" : "파일 스테이징"}
+            {staged ? t("diff.header.action.unstageFile") : t("diff.header.action.stageFile")}
           </button>
         )}
-        <button className="btn ghost" onClick={onClose} title="닫기 (Esc)">
+        <button className="btn ghost" onClick={onClose} title={t("diff.header.tooltip.close")}>
           ✕
         </button>
       </div>
@@ -165,9 +166,9 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
         }}
         style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}
       >
-        {loading && !diff && <div className="empty">불러오는 중…</div>}
-        {diff?.binary && <div className="empty">바이너리 파일이라 diff를 표시하지 않습니다.</div>}
-        {diff && !diff.binary && diff.hunks.length === 0 && <div className="empty">표시할 변경이 없습니다.</div>}
+        {loading && !diff && <div className="empty">{t("common.ui.status.loading")}</div>}
+        {diff?.binary && <div className="empty">{t("diff.body.empty.binary")}</div>}
+        {diff && !diff.binary && diff.hunks.length === 0 && <div className="empty">{t("diff.body.empty.noChanges")}</div>}
         {/* Order and count are preserved by capHunks, so hi is the original hunk index. */}
         {shown.hunks.map((hunk, hi) => (
           <section key={hi} className="hunk">
@@ -188,7 +189,7 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
         ))}
         {shown.hidden > 0 && (
           <button className="link" onClick={() => setShowAll(true)}>
-            나머지 {shown.hidden.toLocaleString()}줄 표시
+            {t("diff.body.action.showRest", { n: shown.hidden.toLocaleString() })}
           </button>
         )}
       </div>

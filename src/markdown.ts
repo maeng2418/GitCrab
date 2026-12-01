@@ -3,6 +3,8 @@
  * elements, so text from GitHub is never inserted as HTML.
  */
 
+import { t } from "./i18n";
+
 export type Inline =
   | string
   | { t: "code"; text: string }
@@ -59,7 +61,7 @@ export function parseInline(text: string): Inline[] {
     if (m[1]) out.push({ t: "code", text: m[2].replace(/^ (.*) $/, "$1") });
     else if (m[4] !== undefined) {
       const href = safeHref(m[4]);
-      if (href) out.push({ t: "link", href, children: [`이미지: ${m[3] || "보기"}`] });
+      if (href) out.push({ t: "link", href, children: [m[3] ? t("github.markdown.label.image", { alt: m[3] }) : t("github.markdown.label.imageView")] });
       else push(m[3]);
     } else if (m[6] !== undefined) {
       const href = safeHref(m[6]);
@@ -103,7 +105,7 @@ export function parseMarkdown(source: string): Block[] {
     .replace(/\r\n?/g, "\n")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi, (_, src: string) => `![이미지](${src})`);
+    .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi, (_, src: string) => `![${t("github.markdown.label.imageAlt")}](${src})`);
   return parseBlocks(stripTags(text).split("\n"));
 }
 

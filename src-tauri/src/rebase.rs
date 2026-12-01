@@ -5,6 +5,7 @@
 //! commit --amend` line after the commit (or squash group) they belong to.
 
 use crate::git::{self, GitError, GitResult};
+use crate::t;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -50,7 +51,7 @@ pub struct RebasePlan {
 
 pub fn plan(repo: &Path, base: &str) -> GitResult<RebasePlan> {
     git::run(repo, &["merge-base", "--is-ancestor", base, "HEAD"])
-        .map_err(|_| GitError("선택한 커밋이 현재 브랜치의 조상이 아닙니다".into()))?;
+        .map_err(|_| GitError(t!("rebase.commit.error.notAncestor")))?;
     let range = format!("{base}..HEAD");
     let out = git::run(repo, &["log", "--reverse", "--no-merges", "--format=%H%x1f%an%x1f%B%x1e", &range])?;
     let commits = out
@@ -76,7 +77,7 @@ pub fn todo(steps: &[Step], message_file: impl Fn(usize) -> String) -> GitResult
             continue;
         }
         if joins && !started {
-            return Err(GitError("첫 번째 커밋은 squash/fixup할 수 없습니다 (합칠 이전 커밋이 없습니다)".into()));
+            return Err(GitError(t!("rebase.steps.error.firstSquash")));
         }
         if !joins {
             // A new group starts: apply the previous group's message edit first.
@@ -96,7 +97,7 @@ pub fn todo(steps: &[Step], message_file: impl Fn(usize) -> String) -> GitResult
         }
     }
     if !started {
-        return Err(GitError("모든 커밋을 drop할 수는 없습니다. 대신 리셋을 사용하세요".into()));
+        return Err(GitError(t!("rebase.steps.error.allDropped")));
     }
     if let Some(file) = pending {
         lines.push(amend_line(&file));
@@ -113,10 +114,10 @@ pub fn run(repo: &Path, base: &str, steps: &[Step]) -> GitResult<()> {
     let expected: HashSet<String> = plan(repo, base)?.commits.into_iter().map(|c| c.sha).collect();
     let given: HashSet<String> = steps.iter().map(|s| s.sha.clone()).collect();
     if expected != given || given.len() != steps.len() {
-        return Err(GitError("리베이스 목록이 현재 브랜치와 맞지 않습니다. 다시 열어 주세요".into()));
+        return Err(GitError(t!("rebase.steps.error.mismatch")));
     }
     let dir = git::git_dir(repo)?.join("gitcrab-rebase");
-    fs::create_dir_all(&dir).map_err(|e| GitError(format!("임시 파일을 만들 수 없습니다: {e}")))?;
+    fs::create_dir_all(&dir).map_err(|e| GitError(t!("rebase.tempFile.error.create", error = e)))?;
     let msg_path = |i: usize| dir.join(format!("msg-{i}")).to_string_lossy().into_owned();
     for (i, step) in steps.iter().enumerate() {
         if let Some(m) = &step.message {

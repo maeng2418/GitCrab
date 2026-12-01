@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { t } from "../i18n";
 
 interface Props {
   value: number;
@@ -46,7 +47,7 @@ export function Resizer({ value, min, max, onChange, onReset, invert, className,
       aria-valuenow={Math.round(value)}
       aria-valuemin={min}
       aria-valuemax={max}
-      title={`${label} (드래그로 조정, 더블클릭으로 초기화)`}
+      title={t("graph.resizer.tooltip.hint", { label })}
       tabIndex={0}
       onPointerDown={(e) => {
         e.preventDefault();

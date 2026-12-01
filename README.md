@@ -6,6 +6,8 @@
 
 **커밋 그래프를 중심으로 쓰는 가볍고 빠른 데스크톱 Git 클라이언트**
 
+**한국어** · [English](README.en.md) · [简体中文](README.zh.md) · [日本語](README.ja.md)
+
 [![Tauri](https://img.shields.io/badge/Tauri-2.12-24C8D8?logo=tauri&logoColor=white)](https://tauri.app)
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -96,6 +98,7 @@ GitHub 저장소를 열면 좌측 패널에 GitHub 영역이 생기고, 항목�
 
 **그 밖에**
 
+- 표시 언어: 한국어, English, 简体中文, 日本語. 기본은 시스템 언어를 따르고 환경설정 → UI 설정에서 바꿉니다
 - 다크 / 라이트 / 시스템 테마, 창 전체 확대·축소
 - 외부 에디터, 터미널, diff / merge 도구 연결
 - 커밋 템플릿, GPG / SSH 커밋 서명 설정
@@ -140,6 +143,16 @@ pnpm tauri dev
 | `pnpm tauri build --bundles app` | 릴리스 `.app` 빌드 |
 | `pnpm tauri icon src-tauri/icons/source/app-icon.png` | 원본 이미지로 모든 크기의 아이콘 다시 생성 |
 
+### 번역
+
+화면 문구는 `src/locales/`에 네임스페이스별 JSON으로 있고, 항목마다 네 언어를 나란히 둡니다. Rust가 만드는 메시지(오류, 작업 결과, 메뉴)는 `src-tauri/src/locales.rs`에 있습니다.
+
+```json
+"prefs.language.label": { "ko": "언어", "en": "Language", "zh": "语言", "ja": "言語" }
+```
+
+키는 `<namespace>.<scope>.<role>[.<name>]` 형식입니다. 역할 목록과 규칙은 [src/locales/README.md](src/locales/README.md)에 있습니다. 없는 키를 쓰면 타입 검사에서 걸리고, 형식이 틀리거나 언어가 빠지거나 쓰이지 않는 키는 `pnpm test`와 `cargo test`에서 걸립니다.
+
 ## 빌드와 설치
 
 ```sh
@@ -179,6 +192,8 @@ src/                    React 프런트엔드
   profiles.ts           프로필 목록과 전환
   github.ts             GitHub API 호출과 응답 타입
   markdown.ts           GitHub Markdown 파서 (HTML을 실행하지 않음)
+  i18n.tsx              번역 조회 (t, tn)와 표시 언어
+  locales/              언어별 문구 (네임스페이스별 JSON), 키 규칙 문서
   components/           GraphView, StagingPanel, CommitPanel, Preferences …
   components/github/    Pull Request · Issue · Actions 화면
   *.test.ts             순수 로직 단위 테스트
@@ -190,6 +205,8 @@ src-tauri/
   src/undo.rs           Undo / Redo 기록
   src/github.rs         gh CLI를 통한 로그인, SSH 키 등록, GitHub API 요청
   src/ssh.rs            SSH 키 생성과 목록
+  src/i18n.rs           백엔드 메시지 번역 (t! 매크로)
+  src/locales.rs        백엔드 메시지 문구
   icons/                앱 아이콘 (source/app-icon.png가 원본)
 ```
 

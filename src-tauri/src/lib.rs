@@ -5,6 +5,8 @@ mod external;
 mod git;
 mod github;
 mod graph;
+mod i18n;
+mod locales;
 mod newrepo;
 mod rebase;
 mod refs;
@@ -237,6 +239,15 @@ fn set_runtime_settings(settings: git::RuntimeSettings) {
     git::set_settings(settings);
 }
 
+/// Switches the language of backend messages and rebuilds the native menu in it.
+#[tauri::command]
+fn set_language(app: tauri::AppHandle, lang: String) {
+    i18n::set(&lang);
+    if let Ok(menu) = app_menu(&app) {
+        let _ = app.set_menu(menu);
+    }
+}
+
 #[tauri::command]
 async fn get_git_config(repo: Option<String>) -> Result<config::GitConfig, String> {
     blocking(move || Ok(config::load(repo.map(PathBuf::from).as_deref()))).await
@@ -255,7 +266,7 @@ fn open_external(repo: String, kind: String, command: Option<String>) -> Result<
         "editor" => external::open_in_editor(&path, &command),
         "terminal" => external::open_in_terminal(&path, &command),
         "folder" => external::reveal(&path),
-        other => Err(format!("알 수 없는 외부 도구: {other}")),
+        other => Err(t!("app.externalTool.error.unknown", tool = other)),
     }
 }
 
@@ -309,8 +320,8 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
         "Edit",
         true,
         &[
-            &MenuItem::with_id(app, "undo", "실행 취소", true, Some("CmdOrCtrl+Z"))?,
-            &MenuItem::with_id(app, "redo", "다시 실행", true, Some("CmdOrCtrl+Shift+Z"))?,
+            &MenuItem::with_id(app, "undo", i18n::tr("menu.edit.action.undo"), true, Some("CmdOrCtrl+Z"))?,
+            &MenuItem::with_id(app, "redo", i18n::tr("menu.edit.action.redo"), true, Some("CmdOrCtrl+Shift+Z"))?,
             &P::separator(app)?,
             &P::cut(app, None)?,
             &P::copy(app, None)?,
@@ -324,9 +335,9 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
         "View",
         true,
         &[
-            &MenuItem::with_id(app, "zoom_in", "확대", true, Some("CmdOrCtrl+="))?,
-            &MenuItem::with_id(app, "zoom_out", "축소", true, Some("CmdOrCtrl+-"))?,
-            &MenuItem::with_id(app, "zoom_reset", "실제 크기", true, Some("CmdOrCtrl+0"))?,
+            &MenuItem::with_id(app, "zoom_in", i18n::tr("menu.view.action.zoomIn"), true, Some("CmdOrCtrl+="))?,
+            &MenuItem::with_id(app, "zoom_out", i18n::tr("menu.view.action.zoomOut"), true, Some("CmdOrCtrl+-"))?,
+            &MenuItem::with_id(app, "zoom_reset", i18n::tr("menu.view.action.zoomReset"), true, Some("CmdOrCtrl+0"))?,
         ],
     )?;
     let window = Submenu::with_items(app, "Window", true, &[&P::minimize(app, None)?, &P::fullscreen(app, None)?])?;
@@ -378,6 +389,7 @@ pub fn run() {
             apply_hunk,
             commit,
             set_runtime_settings,
+            set_language,
             get_git_config,
             set_git_config,
             open_external,

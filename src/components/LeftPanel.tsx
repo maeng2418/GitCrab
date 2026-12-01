@@ -4,6 +4,7 @@ import { countRender } from "../renderCount";
 import { flattenRefs, rowOffsets, type FlatRow, type SectionKey } from "../refTree";
 import { sameRange, visibleSlice, type Range } from "../virtual";
 import type { LocalBranch, Refs, RemoteBranch, Stash, Tag } from "../types";
+import { language, t, tn } from "../i18n";
 
 const OVERSCAN_PX = 240;
 const SECTION_TITLES: Record<SectionKey, string> = { local: "LOCAL", remote: "REMOTE", stashes: "STASHES", tags: "TAGS" };
@@ -31,6 +32,16 @@ interface Actions {
   onHoverSha: (sha: string | null) => void;
 }
 
+/** Texts that are the same on every row: translated once by LeftPanel, not per row. */
+interface RowText {
+  head: string;
+  local: string;
+  solo: string;
+  unsolo: string;
+  show: string;
+  hide: string;
+}
+
 interface RefRowProps {
   row: FlatRow;
   top: number;
@@ -38,9 +49,11 @@ interface RefRowProps {
   dim: boolean;
   soloed: boolean;
   acts: Actions;
+  /** One object for the whole list, stable between renders. */
+  text: RowText;
 }
 
-const RefRow = memo(function RefRow({ row, top, dim, soloed, acts }: RefRowProps) {
+const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRowProps) {
   if (row.kind === "section") {
     const icon = { local: <LocalIcon />, remote: <RemoteIcon />, stashes: <StashIcon />, tags: <TagIcon /> }[row.key];
     return (
@@ -79,15 +92,16 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts }: RefRowProps
     case "local": {
       const b = row.item;
       depth = row.depth;
-      icon = b.isHead ? <HeadIcon title="현재 브랜치" /> : <LocalIcon title="로컬 브랜치" />;
+      icon = b.isHead ? <HeadIcon title={text.head} /> : <LocalIcon title={text.local} />;
       label = row.name;
-      title = `${b.name}${b.upstream ? ` → ${b.upstream}` : ""}${b.gone ? " (원격 삭제됨)" : ""}`;
+      title = `${b.name}${b.upstream ? ` → ${b.upstream}` : ""}`;
+      if (b.gone) title = t("graph.branchList.tooltip.gone", { branch: title });
       active = b.isHead;
       rowSoloed = soloed;
       badges = (
         <span className="lp-badges">
-          {b.ahead > 0 && <span className="ab ahead" title={`${b.ahead}개 앞섬`}>↑{b.ahead}</span>}
-          {b.behind > 0 && <span className="ab behind" title={`${b.behind}개 뒤처짐`}>↓{b.behind}</span>}
+          {b.ahead > 0 && <span className="ab ahead" title={t("graph.branchList.tooltip.ahead", { n: b.ahead })}>↑{b.ahead}</span>}
+          {b.behind > 0 && <span className="ab behind" title={t("graph.branchList.tooltip.behind", { n: b.behind })}>↓{b.behind}</span>}
           {b.gone && <span className="ab gone">gone</span>}
         </span>
       );
@@ -100,7 +114,7 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts }: RefRowProps
     case "remote": {
       const r = row.item;
       depth = row.depth;
-      icon = <RemoteIcon title={`원격 브랜치 (${r.remote})`} />;
+      icon = <RemoteIcon title={t("graph.branchList.tooltip.remoteBranch", { remote: r.remote })} />;
       label = row.name;
       title = r.name;
       rowSoloed = soloed;
@@ -119,12 +133,12 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts }: RefRowProps
       break;
     }
     case "tag": {
-      const t = row.item;
+      const tag = row.item;
       icon = <TagIcon />;
-      label = t.name;
-      hoverSha = t.sha;
-      onClick = () => acts.onSelectSha(t.sha);
-      onContextMenu = (e) => acts.onTagMenu(e, t);
+      label = tag.name;
+      hoverSha = tag.sha;
+      onClick = () => acts.onSelectSha(tag.sha);
+      onContextMenu = (e) => acts.onTagMenu(e, tag);
       break;
     }
   }
@@ -154,7 +168,7 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts }: RefRowProps
         <span className="lp-actions">
           <button
             className={`icon-btn${soloed ? " on" : ""}`}
-            title={soloed ? "Solo 해제" : "이 브랜치만 보기 (Solo)"}
+            title={soloed ? text.unsolo : text.solo}
             onClick={(e) => {
               e.stopPropagation();
               acts.onToggleSolo(full);
@@ -164,7 +178,7 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts }: RefRowProps
           </button>
           <button
             className={`icon-btn${dim ? " on" : ""}`}
-            title={dim ? "그래프에 표시" : "그래프에서 숨기기"}
+            title={dim ? text.show : text.hide}
             onClick={(e) => {
               e.stopPropagation();
               acts.onToggleHidden(full);
@@ -224,6 +238,19 @@ export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftP
     [toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha],
   );
 
+  const lang = language();
+  const rowText = useMemo<RowText>(
+    () => ({
+      head: t("graph.branchList.tooltip.head"),
+      local: t("graph.branchList.tooltip.localBranch"),
+      solo: t("graph.branchList.tooltip.solo"),
+      unsolo: t("graph.branchList.tooltip.unsolo"),
+      show: t("graph.branchList.tooltip.show"),
+      hide: t("graph.branchList.tooltip.hide"),
+    }),
+    [lang],
+  );
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState(600);
   const viewportRef = useRef(viewport);
@@ -261,17 +288,17 @@ export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftP
   }, []);
 
   return (
-    <nav className="left-panel" aria-label="브랜치" onMouseLeave={() => onHoverSha(null)}>
+    <nav className="left-panel" aria-label={t("graph.branchList.aria.panel")} onMouseLeave={() => onHoverSha(null)}>
       <div className="lp-head">
         <span className="dim small">
-          커밋 <strong>{props.shownCommits}</strong>개 표시
+          {tn("graph.branchList.status.shown", { n: <strong>{props.shownCommits}</strong> })}
           {soloed.size > 0 && <span className="lp-status"> · Solo {soloed.size}</span>}
-          {hidden.size > 0 && <span className="lp-status"> · 숨김 {hidden.size}</span>}
+          {hidden.size > 0 && <span className="lp-status"> · {t("graph.branchList.status.hidden", { n: hidden.size })}</span>}
         </span>
         <input
           ref={filterRef}
           className="input small-input"
-          placeholder="필터 (⌘⌥F)"
+          placeholder={t("graph.branchList.placeholder.filter")}
           value={filter}
           onChange={(e) => props.onFilter(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && props.onFilter("")}
@@ -289,6 +316,7 @@ export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftP
                 dim={!!full && hidden.has(full)}
                 soloed={!!full && soloed.has(full)}
                 acts={acts}
+                text={rowText}
               />
             );
           })}

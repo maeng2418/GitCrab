@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useContextMenu } from "./ContextMenu";
+import { t } from "../i18n";
 import { CloseIcon, GearIcon, PlusIcon, RepoIcon, ZoomIcon } from "./icons";
 
 export interface TabInfo {
@@ -8,7 +9,7 @@ export interface TabInfo {
   repo: string | null;
 }
 
-export const tabTitle = (t: TabInfo) => (t.repo ? t.repo.split("/").pop() || t.repo : "새 탭");
+export const tabTitle = (tab: TabInfo) => (tab.repo ? tab.repo.split("/").pop() || tab.repo : t("repo.tab.label.new"));
 
 interface Props {
   tabs: TabInfo[];
@@ -56,57 +57,57 @@ export function TabBar(p: Props) {
       style={IS_MAC && !fullscreen ? { paddingLeft: TRAFFIC_LIGHTS_WIDTH / p.zoom } : undefined}
     >
       <div className="tabs" data-tauri-drag-region>
-        {p.tabs.map((t, i) => (
+        {p.tabs.map((tab, i) => (
           <div
-            key={t.id}
+            key={tab.id}
             role="tab"
-            aria-selected={t.id === p.activeId}
-            className={`tab${t.id === p.activeId ? " active" : ""}`}
-            title={t.repo ?? "새 탭"}
+            aria-selected={tab.id === p.activeId}
+            className={`tab${tab.id === p.activeId ? " active" : ""}`}
+            title={tab.repo ?? t("repo.tab.label.new")}
             onMouseDown={(e) => {
               if (e.button === 1) {
                 e.preventDefault();
-                p.onClose(t.id);
+                p.onClose(tab.id);
               }
             }}
-            onClick={() => p.onSelect(t.id)}
+            onClick={() => p.onSelect(tab.id)}
             onContextMenu={(e) =>
               openMenu(e, [
-                { label: "탭 닫기", hint: "⌘W", onClick: () => p.onClose(t.id) },
-                { label: "다른 탭 닫기", disabled: p.tabs.length < 2, onClick: () => p.onCloseOthers(t.id) },
-                { label: "오른쪽 탭 닫기", disabled: i === p.tabs.length - 1, onClick: () => p.onCloseRight(t.id) },
+                { label: t("repo.tab.action.close"), hint: "⌘W", onClick: () => p.onClose(tab.id) },
+                { label: t("repo.tab.action.closeOthers"), disabled: p.tabs.length < 2, onClick: () => p.onCloseOthers(tab.id) },
+                { label: t("repo.tab.action.closeRight"), disabled: i === p.tabs.length - 1, onClick: () => p.onCloseRight(tab.id) },
                 "separator",
-                { label: "닫은 탭 다시 열기", hint: "⌘⇧T", disabled: !p.canReopen, onClick: p.onReopen },
+                { label: t("repo.tab.action.reopen"), hint: "⌘⇧T", disabled: !p.canReopen, onClick: p.onReopen },
               ])
             }
           >
-            <span className="tab-icon">{t.repo ? <RepoIcon /> : <PlusIcon />}</span>
-            <span className="tab-title">{tabTitle(t)}</span>
+            <span className="tab-icon">{tab.repo ? <RepoIcon /> : <PlusIcon />}</span>
+            <span className="tab-title">{tabTitle(tab)}</span>
             {i < 9 && <span className="tab-key">⌘{i + 1}</span>}
             <button
               className="tab-close"
-              aria-label="탭 닫기"
+              aria-label={t("repo.tab.action.close")}
               onClick={(e) => {
                 e.stopPropagation();
-                p.onClose(t.id);
+                p.onClose(tab.id);
               }}
             >
               <CloseIcon size={10} />
             </button>
           </div>
         ))}
-        <button className="tab-new" onClick={p.onNew} title="새 탭 (⌘T)" aria-label="새 탭">
+        <button className="tab-new" onClick={p.onNew} title={t("repo.tab.tooltip.new")} aria-label={t("repo.tab.aria.new")}>
           <PlusIcon size={14} />
         </button>
       </div>
       {Math.abs(p.zoom - 1) > 0.001 && (
-        <button className="tab-zoom" onClick={p.onZoomReset} title="클릭: 실제 크기 (⌘0)\n⌘+ 확대 · ⌘- 축소">
+        <button className="tab-zoom" onClick={p.onZoomReset} title={t("repo.tabBar.tooltip.zoom")}>
           <ZoomIcon size={13} />
           {Math.round(p.zoom * 100)}%
         </button>
       )}
       {p.profile}
-      <button className="tab-prefs" onClick={p.onPrefs} title="환경설정 (⌘,)" aria-label="환경설정">
+      <button className="tab-prefs" onClick={p.onPrefs} title={t("repo.tabBar.tooltip.prefs")} aria-label={t("repo.tabBar.aria.prefs")}>
         <GearIcon size={15} />
       </button>
     </div>

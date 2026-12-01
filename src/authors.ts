@@ -16,7 +16,7 @@ export function authorColor(email: string, name: string): string {
   return `hsl(${hash(key) % 360} 52% 46%)`;
 }
 
-const HANGUL = /^[가-힣]/;
+const HANGUL = /^[가-힣]/; // i18n-ignore
 
 /** "Jane Doe" -> "JD", "김명성 STAY" -> "김", "octocat" -> "O". */
 export function initials(name: string): string {

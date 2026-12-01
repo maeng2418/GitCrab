@@ -1,6 +1,7 @@
 //! Working tree status parsed from `git status --porcelain=v2 -z`.
 
 use crate::git::{self, GitResult};
+use crate::t;
 use serde::Serialize;
 use std::path::Path;
 
@@ -168,7 +169,7 @@ pub fn commit(repo: &Path, message: &str) -> GitResult<()> {
 
 pub fn commit_with(repo: &Path, message: &str, opts: CommitOptions) -> GitResult<()> {
     if message.trim().is_empty() {
-        return Err(git::GitError("커밋 메시지가 비어 있습니다".into()));
+        return Err(git::GitError(t!("status.commit.error.emptyMessage")));
     }
     let mut args = vec!["commit", "-F", "-"];
     args.push(if opts.strip_comments { "--cleanup=strip" } else { "--cleanup=whitespace" });

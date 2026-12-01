@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { api } from "./api";
 import type { GitConfig } from "./types";
+import { lookup, resolveLanguage } from "./i18n";
 
 /**
  * An app profile (e.g. work / personal). Each profile has its own preferences, open tabs and
@@ -37,7 +38,7 @@ const parse = (raw: string | null): unknown => {
  * Reads the profile list, creating it on first run. Data saved before profiles had their own
  * preferences (un-suffixed keys) moves to the first profile, so nothing is lost.
  */
-export function initProfiles(store: KeyValueStore, makeId: () => string = newProfileId): { profiles: Profile[]; activeId: string } {
+export function initProfiles(store: KeyValueStore, makeId: () => string = newProfileId, defaultLabel: string = lookup("profile.default.label", "ko")): { profiles: Profile[]; activeId: string } {
   const saved = parse(store.getItem(LIST_KEY));
   if (Array.isArray(saved) && saved.length > 0) {
     const profiles = saved as Profile[];
@@ -49,7 +50,7 @@ export function initProfiles(store: KeyValueStore, makeId: () => string = newPro
   const identities = Array.isArray(old) ? (old as (Profile & { sshKey?: string })[]) : [];
   const profiles: Profile[] = identities.length
     ? identities.map((p) => ({ id: p.id, label: p.label, name: p.name, email: p.email }))
-    : [{ id: makeId(), label: "기본 프로필", name: "", email: "" }];
+    : [{ id: makeId(), label: defaultLabel, name: "", email: "" }];
   const activeId = profiles[0].id;
 
   for (const key of SCOPED_KEYS) {
@@ -69,7 +70,8 @@ export function initProfiles(store: KeyValueStore, makeId: () => string = newPro
 
 // No storage outside the web view (unit tests): one unnamed profile, plain keys.
 const storage: KeyValueStore | null = typeof localStorage === "undefined" ? null : localStorage;
-const initial = storage ? initProfiles(storage) : { profiles: [], activeId: "" };
+// This runs before any profile's language preference can be read, so the first profile is named in the system language.
+const initial = storage ? initProfiles(storage, newProfileId, lookup("profile.default.label", resolveLanguage("system"))) : { profiles: [], activeId: "" };
 
 /** Fixed for the life of the page: switching profile reloads the window. */
 export const ACTIVE_PROFILE_ID = initial.activeId;

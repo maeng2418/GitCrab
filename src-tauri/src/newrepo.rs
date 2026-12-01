@@ -1,6 +1,7 @@
 //! Creating repositories: `git clone` and `git init`.
 
 use crate::git::{self, GitError, GitResult};
+use crate::t;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,7 @@ pub fn default_name(url: &str) -> String {
 /// A single path component the user typed as the new folder's name.
 fn valid_name(name: &str) -> GitResult<()> {
     if name.is_empty() || name == "." || name == ".." || name.starts_with('-') || name.contains(['/', '\\', '\0']) {
-        return Err(GitError(format!("폴더 이름으로 쓸 수 없습니다: {name}")));
+        return Err(GitError(t!("newrepo.folder.error.invalidName", name = name)));
     }
     Ok(())
 }
@@ -24,11 +25,11 @@ fn target(parent: &str, name: &str) -> GitResult<PathBuf> {
     valid_name(name)?;
     let parent = Path::new(parent);
     if !parent.is_dir() {
-        return Err(GitError(format!("폴더가 없습니다: {}", parent.display())));
+        return Err(GitError(t!("newrepo.folder.error.missing", path = parent.display())));
     }
     let dir = parent.join(name);
     if dir.exists() {
-        return Err(GitError(format!("이미 있는 경로입니다: {}", dir.display())));
+        return Err(GitError(t!("newrepo.path.error.exists", path = dir.display())));
     }
     Ok(dir)
 }
@@ -37,7 +38,7 @@ fn target(parent: &str, name: &str) -> GitResult<PathBuf> {
 pub fn clone(url: &str, parent: &str, name: Option<&str>, shallow: bool) -> GitResult<String> {
     let url = url.trim();
     if url.is_empty() || url.starts_with('-') {
-        return Err(GitError("저장소 URL을 입력하세요".into()));
+        return Err(GitError(t!("newrepo.url.error.empty")));
     }
     let name = match name.map(str::trim).filter(|n| !n.is_empty()) {
         Some(n) => n.to_string(),
@@ -66,8 +67,8 @@ pub fn init(parent: &str, name: &str, branch: &str, readme: bool) -> GitResult<S
     let dir = target(parent, name)?;
     let branch = if branch.trim().is_empty() { "main" } else { branch.trim() };
     git::run(Path::new(parent), &["check-ref-format", "--branch", branch])
-        .map_err(|_| GitError(format!("브랜치 이름으로 쓸 수 없습니다: {branch}")))?;
-    fs::create_dir(&dir).map_err(|e| GitError(format!("폴더를 만들 수 없습니다: {e}")))?;
+        .map_err(|_| GitError(t!("newrepo.branch.error.invalidName", branch = branch)))?;
+    fs::create_dir(&dir).map_err(|e| GitError(t!("newrepo.folder.error.create", error = e)))?;
     let made = (|| {
         git::run(&dir, &["init", "-q", "-b", branch])?;
         if readme {
@@ -102,7 +103,7 @@ pub struct RemoteRepo {
 /// Pages are fetched in parallel: the first response's `Link` header gives the page count, and an
 /// account with thousands of repositories would otherwise wait on dozens of requests in a row.
 /// Any failed page fails the whole listing, so a partial list never replaces a complete one.
-const GH_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "gh CLI가 설치되어 있지 않습니다" >&2; exit 127; }
+const GH_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "NOGH" >&2; exit 127; }
 if [ -n "$GITCRAB_GH_USER" ]; then
   GH_TOKEN="$(env -u GITHUB_TOKEN -u GH_TOKEN gh auth token -h github.com -u "$GITCRAB_GH_USER" 2>/dev/null)"
   [ -n "$GH_TOKEN" ] || { echo "NOLOGIN" >&2; exit 4; }
@@ -157,7 +158,7 @@ fn parse_github_repos(out: &str) -> Vec<RemoteRepo> {
 pub fn github_repos(account: Option<&str>) -> GitResult<GithubRepos> {
     let account = account.map(str::trim).filter(|a| !a.is_empty());
     if account.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
-        return Err(GitError("GitHub 계정 이름에는 영문, 숫자, -, _ 만 쓸 수 있습니다".into()));
+        return Err(GitError(t!("newrepo.account.error.invalidName")));
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let out = std::process::Command::new(shell)
@@ -167,16 +168,19 @@ pub fn github_repos(account: Option<&str>) -> GitResult<GithubRepos> {
         .env("NO_COLOR", "1")
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+        .map_err(|e| GitError(t!("newrepo.cli.error.spawn", error = e)))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         if let (Some(4), Some(a)) = (out.status.code(), account) {
-            return Err(GitError(format!(
-                "gh에 {a} 계정이 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요"
-            )));
+            return Err(GitError(t!("newrepo.account.error.notLoggedIn", account = a)));
         }
-        let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("gh 실행 실패");
-        return Err(GitError(line.trim().to_string()));
+        let line = match err.lines().rev().find(|l| !l.trim().is_empty()).map(str::trim) {
+            // The script's marker for a missing gh.
+            Some("NOGH") => crate::i18n::tr("newrepo.cli.error.notInstalled"),
+            Some(line) => line,
+            None => crate::i18n::tr("newrepo.cli.error.failed"),
+        };
+        return Err(GitError(line.to_string()));
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let login = text.lines().find_map(|l| l.strip_prefix("LOGIN ")).unwrap_or("").trim().to_string();

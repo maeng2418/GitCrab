@@ -1,6 +1,7 @@
 //! Opening a repository in external apps (Preferences > External Tools).
 
 use crate::git;
+use crate::t;
 use serde::Deserialize;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -8,7 +9,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 fn spawn(cmd: &mut Command) -> Result<(), String> {
-    cmd.spawn().map(|_| ()).map_err(|e| format!("실행 실패: {e}"))
+    cmd.spawn().map(|_| ()).map_err(|e| t!("external.tool.error.spawn", error = e))
 }
 
 /// Opens `path` with a user-configured editor command (e.g. `code`, `cursor`, `idea`).
@@ -17,7 +18,7 @@ fn spawn(cmd: &mut Command) -> Result<(), String> {
 pub fn open_in_editor(path: &Path, command: &str) -> Result<(), String> {
     let command = command.trim();
     if command.is_empty() {
-        return Err("Preferences > External Tools에서 에디터 명령을 설정하세요".into());
+        return Err(t!("external.editor.error.notSet"));
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     spawn(Command::new(shell).arg("-lc").arg(format!("{command} \"$1\"")).arg("gitcrab").arg(path))
@@ -75,7 +76,7 @@ fn tool_args(merge: bool, tool: &str) -> Result<(Vec<String>, Vec<String>), Stri
         return Ok((Vec::new(), Vec::new()));
     }
     if !tool.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err(format!("도구 이름이 올바르지 않습니다: {tool}"));
+        return Err(t!("external.tool.error.invalidName", tool = tool));
     }
     let mut config = Vec::new();
     // VS Code is not one of git's built-in tools, so define it inline.
@@ -98,7 +99,7 @@ fn launch(repo: &Path, args: &[String]) -> Result<(), String> {
     if let Some(path) = login_path() {
         cmd.env("PATH", path);
     }
-    let mut child = cmd.spawn().map_err(|e| format!("실행 실패: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| t!("external.tool.error.spawn", error = e))?;
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(1500) {
         match child.try_wait() {
@@ -110,7 +111,7 @@ fn launch(repo: &Path, args: &[String]) -> Result<(), String> {
                     let _ = e.read_to_string(&mut err);
                 }
                 let err = err.trim();
-                return Err(if err.is_empty() { "외부 도구 실행에 실패했습니다".into() } else { err.to_string() });
+                return Err(if err.is_empty() { t!("external.tool.error.failed") } else { err.to_string() });
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
             Err(e) => return Err(e.to_string()),

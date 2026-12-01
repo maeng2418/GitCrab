@@ -1,0 +1,11 @@
+{
+  "common.ui.action.cancel": { "ko": "취소", "en": "Cancel", "zh": "取消", "ja": "キャンセル" },
+  "common.ui.action.ok": { "ko": "확인", "en": "OK", "zh": "确定", "ja": "OK" },
+  "common.ui.action.close": { "ko": "닫기", "en": "Close", "zh": "关闭", "ja": "閉じる" },
+  "common.ui.action.save": { "ko": "저장", "en": "Save", "zh": "保存", "ja": "保存" },
+  "common.ui.action.delete": { "ko": "삭제", "en": "Delete", "zh": "删除", "ja": "削除" },
+  "common.ui.action.add": { "ko": "추가", "en": "Add", "zh": "添加", "ja": "追加" },
+  "common.ui.action.refresh": { "ko": "새로고침", "en": "Refresh", "zh": "刷新", "ja": "更新" },
+  "common.ui.status.loading": { "ko": "불러오는 중…", "en": "Loading…", "zh": "正在加载…", "ja": "読み込み中…" },
+  "common.ui.option.system": { "ko": "시스템 설정 따르기", "en": "Follow system setting", "zh": "跟随系统设置", "ja": "システム設定に従う" }
+}

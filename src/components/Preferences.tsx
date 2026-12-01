@@ -7,17 +7,18 @@ import { homeDir, join } from "@tauri-apps/api/path";
 import { api, type SshKey } from "../api";
 import { DEFAULT_PREFS, ZOOM_LEVELS, usePrefs, type Prefs } from "../prefs";
 import type { GitConfig } from "../types";
+import { LANGUAGES, t, tn } from "../i18n";
 import { PULL_LABEL, type PullChoice } from "./Toolbar";
 
 const SECTIONS = [
-  { id: "general", label: "일반" },
-  { id: "profile", label: "프로필" },
-  { id: "ssh", label: "SSH" },
-  { id: "ui", label: "UI 설정" },
-  { id: "commit", label: "커밋" },
-  { id: "signing", label: "커밋 서명" },
-  { id: "editor", label: "에디터" },
-  { id: "tools", label: "외부 도구" },
+  { id: "general", label: "prefs.nav.label.general" },
+  { id: "profile", label: "prefs.nav.label.profile" },
+  { id: "ssh", label: "prefs.nav.label.ssh" },
+  { id: "ui", label: "prefs.nav.label.ui" },
+  { id: "commit", label: "prefs.nav.label.commit" },
+  { id: "signing", label: "prefs.nav.label.signing" },
+  { id: "editor", label: "prefs.nav.label.editor" },
+  { id: "tools", label: "prefs.nav.label.tools" },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -83,7 +84,7 @@ const TOOLS: [string, string][] = [
   ["kdiff3", "KDiff3"],
   ["meld", "Meld"],
   ["p4merge", "P4Merge"],
-  ["vimdiff", "vimdiff (터미널)"],
+  ["vimdiff", "vimdiff"],
 ];
 
 function ToolSelect({ value, onChange, configured }: { value: string; onChange: (v: string) => void; configured: string }) {
@@ -91,15 +92,15 @@ function ToolSelect({ value, onChange, configured }: { value: string; onChange: 
   return (
     <div className="row-inline">
       <select className="input" value={known ? value : "__custom"} onChange={(e) => onChange(e.target.value === "__custom" ? value || "mytool" : e.target.value)}>
-        <option value="">git 설정 사용{configured ? ` (${configured})` : " (미설정)"}</option>
+        <option value="">{configured ? t("prefs.toolSelect.option.gitConfig", { tool: configured }) : t("prefs.toolSelect.option.gitConfigUnset")}</option>
         {TOOLS.map(([id, label]) => (
           <option key={id} value={id}>
-            {label}
+            {id === "vimdiff" ? t("prefs.toolSelect.option.vimdiff") : label}
           </option>
         ))}
-        <option value="__custom">직접 입력…</option>
+        <option value="__custom">{t("prefs.toolSelect.option.custom")}</option>
       </select>
-      {!known && <CommitInput value={value} onCommit={onChange} mono placeholder="git 도구 이름" />}
+      {!known && <CommitInput value={value} onCommit={onChange} mono placeholder={t("prefs.toolSelect.placeholder.custom")} />}
     </div>
   );
 }
@@ -124,7 +125,8 @@ function RegisterKeyButton({ account, publicPath, registered, onError }: { accou
     } catch (e) {
       const message = String(e).replace(/^Error: /, "");
       // Sign-ins made before key upload was supported lack the permission: ask again right here.
-      if (account && message.includes("GitHub 로그인")) return setState("needLogin");
+      // The backend ends such messages with a word joiner, whatever the language.
+      if (account && message.includes("\u2060")) return setState("needLogin");
       onError(message);
       setState("idle");
     }
@@ -132,13 +134,13 @@ function RegisterKeyButton({ account, publicPath, registered, onError }: { accou
   if (state === "needLogin") {
     return (
       <div className="ssh-key-login">
-        <span className="pref-help">저장된 {account} 로그인에 SSH 키 등록 권한이 없습니다. 한 번 더 로그인하면 바로 등록합니다.</span>
+        <span className="pref-help">{t("prefs.sshRegister.help.needLogin", { account })}</span>
         <GithubLogin
           account={account}
-          label={`${account} 계정으로 다시 로그인`}
+          label={t("prefs.sshRegister.action.relogin", { account })}
           onLogin={(login) => {
             if (login.toLowerCase() !== account.toLowerCase()) {
-              onError(`브라우저에서 ${login} 계정으로 승인되었습니다. GitHub에서 ${account} 계정으로 바꾼 뒤 다시 시도하세요.`);
+              onError(t("prefs.sshRegister.error.wrongAccount", { login, account }));
               return;
             }
             void register();
@@ -151,10 +153,10 @@ function RegisterKeyButton({ account, publicPath, registered, onError }: { accou
     <button
       className="btn small"
       disabled={state !== "idle"}
-      title={account ? `GitHub ${account} 계정의 SSH 키로 등록합니다` : "gh 기본 계정의 SSH 키로 등록합니다. 프로필에 GitHub 계정을 지정하면 그 계정에 등록합니다."}
+      title={account ? t("prefs.sshRegister.tooltip.account", { account }) : t("prefs.sshRegister.tooltip.default")}
       onClick={() => void register()}
     >
-      {state === "busy" ? "등록 중…" : state === "done" ? "GitHub에 등록됨" : account ? `GitHub(${account})에 등록` : "GitHub에 등록"}
+      {state === "busy" ? t("prefs.sshRegister.status.busy") : state === "done" ? t("prefs.sshRegister.status.done") : account ? t("prefs.sshRegister.action.registerAccount", { account }) : t("prefs.sshRegister.action.register")}
     </button>
   );
 }
@@ -170,7 +172,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         window.setTimeout(() => setCopied(false), 1500);
       }}
     >
-      {copied ? "복사됨" : label}
+      {copied ? t("prefs.sshKeys.status.copied") : label}
     </button>
   );
 }
@@ -211,39 +213,39 @@ function ExistingKeys(p: {
   const others = keys?.filter((k) => !p.owned.includes(k.privatePath)) ?? [];
   const paths = (k: SshKey) => (
     <dl>
-      <dt>개인키</dt>
+      <dt>{t("prefs.sshKeys.label.privateKey")}</dt>
       <dd className="mono small" title={k.privatePath}>
         {k.privatePath}
       </dd>
-      <dt>공개키</dt>
+      <dt>{t("prefs.sshKeys.label.publicKey")}</dt>
       <dd className="mono small" title={k.publicPath}>
         {k.publicPath}
       </dd>
     </dl>
   );
   return (
-    <Field label="이 프로필의 SSH 키" help={`"${p.profileName}" 프로필에서 만들었거나 추가한 키만 보입니다. 다른 프로필에는 보이지 않습니다.`}>
+    <Field label={t("prefs.sshKeys.title")} help={p.profileName ? t("prefs.sshKeys.help.owned", { profile: p.profileName }) : t("prefs.sshKeys.help.ownedCurrent")}>
       {keys === null ? (
-        <span className="pref-help">찾는 중…</span>
+        <span className="pref-help">{t("prefs.sshKeys.status.searching")}</span>
       ) : mine.length === 0 ? (
-        <span className="pref-help">이 프로필에 지정된 키가 없습니다. 아래에서 새로 만들거나 이 Mac의 키를 추가하세요.</span>
+        <span className="pref-help">{t("prefs.sshKeys.empty")}</span>
       ) : (
         <ul className="ssh-keys">
           {mine.map((k) => (
             <li key={k.privatePath} className="ssh-key">
               {paths(k)}
               <div className="row-inline">
-                <CopyButton text={k.publicKey} label="공개키 복사" />
+                <CopyButton text={k.publicKey} label={t("prefs.sshKeys.action.copyPublic")} />
                 <RegisterKeyButton account={p.account} publicPath={k.publicPath} registered={isRegistered(k)} onError={p.onError} />
                 {k.privatePath === p.selected ? (
-                  <span className="ssh-key-tag on">선택됨</span>
+                  <span className="ssh-key-tag on">{t("prefs.sshKeys.status.selected")}</span>
                 ) : (
                   <button className="btn small" onClick={() => p.onUse(k.privatePath)}>
-                    개인키로 선택
+                    {t("prefs.sshKeys.action.select")}
                   </button>
                 )}
-                <button className="btn small ghost" title="이 프로필 목록에서만 뺍니다. 키 파일은 지우지 않습니다." onClick={() => p.onRemove(k.privatePath)}>
-                  목록에서 빼기
+                <button className="btn small ghost" title={t("prefs.sshKeys.tooltip.remove")} onClick={() => p.onRemove(k.privatePath)}>
+                  {t("prefs.sshKeys.action.remove")}
                 </button>
               </div>
             </li>
@@ -252,7 +254,7 @@ function ExistingKeys(p: {
       )}
       {others.length > 0 && (
         <button className="link ssh-others-toggle" aria-expanded={showOthers} onClick={() => setShowOthers((v) => !v)}>
-          {showOthers ? "이 Mac의 다른 키 숨기기" : `이 Mac의 다른 키 ${others.length}개에서 추가…`}
+          {showOthers ? t("prefs.sshKeys.action.hideOthers") : t("prefs.sshKeys.action.showOthers", { n: others.length })}
         </button>
       )}
       {showOthers && others.length > 0 && (
@@ -262,9 +264,9 @@ function ExistingKeys(p: {
               {paths(k)}
               <div className="row-inline">
                 <button className="btn small" onClick={() => p.onAdd(k.privatePath)}>
-                  이 프로필에 추가
+                  {t("prefs.sshKeys.action.add")}
                 </button>
-                {k.inConfig && <span className="ssh-key-tag">~/.ssh/config에서 사용</span>}
+                {k.inConfig && <span className="ssh-key-tag">{t("prefs.sshKeys.status.inConfig")}</span>}
               </div>
             </li>
           ))}
@@ -318,15 +320,15 @@ function GenerateKey(p: {
 
   return (
     <Field
-      label="SSH 키 생성"
+      label={t("prefs.keygen.label")}
       help={
         done
           ? p.agentOn
-            ? "새 키를 만들고 개인키로 선택했습니다. git이 이 키를 쓰게 하려면 'SSH agent 사용'을 끄세요."
+            ? t("prefs.keygen.help.doneAgentOn")
             : registered
-              ? `새 키를 만들어 개인키로 선택하고 GitHub ${p.account} 계정에 등록했습니다.`
-              : "새 키를 만들고 개인키로 선택했습니다. 위 목록에서 공개키를 복사해 원격 서비스에 등록하세요."
-          : "~/.ssh 아래에 새 키 쌍을 만듭니다 (ssh-keygen). 같은 이름의 파일이 있으면 덮어쓰지 않습니다."
+              ? t("prefs.keygen.help.doneRegistered", { account: p.account })
+              : t("prefs.keygen.help.done")
+          : t("prefs.keygen.help.intro")
       }
     >
       <div className="keygen">
@@ -338,35 +340,35 @@ function GenerateKey(p: {
             setKind(k);
             setName((n) => (n.startsWith("id_") ? `id_${k}_gitcrab` : n));
           }}
-          aria-label="키 종류"
+          aria-label={t("prefs.keygen.aria.kind")}
         >
-          <option value="ed25519">Ed25519 (권장)</option>
+          <option value="ed25519">{t("prefs.keygen.option.ed25519")}</option>
           <option value="rsa">RSA 4096</option>
         </select>
-        <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} aria-label="파일 이름" placeholder="파일 이름" />
-        <input className="input" value={comment} onChange={(e) => setComment(e.target.value)} aria-label="주석 (보통 이메일)" placeholder="주석 (보통 이메일)" />
+        <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} aria-label={t("prefs.keygen.placeholder.fileName")} placeholder={t("prefs.keygen.placeholder.fileName")} />
+        <input className="input" value={comment} onChange={(e) => setComment(e.target.value)} aria-label={t("prefs.keygen.placeholder.comment")} placeholder={t("prefs.keygen.placeholder.comment")} />
         <input
           className="input"
           type="password"
           value={passphrase}
           onChange={(e) => setPassphrase(e.target.value)}
-          aria-label="암호 (선택)"
-          placeholder="암호 (선택)"
+          aria-label={t("prefs.keygen.placeholder.passphrase")}
+          placeholder={t("prefs.keygen.placeholder.passphrase")}
           autoComplete="new-password"
         />
       </div>
       {p.account && (
         <Check checked={register} onChange={setRegister}>
-          만든 키를 GitHub {p.account} 계정에 바로 등록
+          {t("prefs.keygen.option.register", { account: p.account })}
         </Check>
       )}
       <div className="row-inline">
         <button className="btn primary" disabled={busy || !/^[\w.-]+$/.test(name.trim())} onClick={() => void generate()}>
-          {busy ? "생성 중…" : "키 생성"}
+          {busy ? t("prefs.keygen.status.busy") : t("prefs.keygen.action.generate")}
         </button>
         {done && p.agentOn && (
           <button className="btn" onClick={p.onUse}>
-            이 키 사용 (agent 끄기)
+            {t("prefs.keygen.action.useKey")}
           </button>
         )}
       </div>
@@ -407,7 +409,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   const setGit = async (scope: "global" | "local", key: string, value: string | null) => {
     try {
       await api.setGitConfig(activeRepo, scope, key, value);
-      setSaved(`${key} 저장됨`);
+      setSaved(t("prefs.gitConfig.message.saved", { key }));
       if (key.startsWith("user.")) window.dispatchEvent(new Event(IDENTITY_EVENT));
       window.setTimeout(() => setSaved(null), 1500);
       reloadConfig();
@@ -431,35 +433,35 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   const body: Record<SectionId, ReactNode> = {
     general: (
       <>
-        <Field label="자동 Fetch 주기" help="분 단위, 0~60 (0이면 끔). 열려 있는 탭의 모든 원격을 fetch합니다.">
+        <Field label={t("prefs.autoFetch.label")} help={t("prefs.autoFetch.help")}>
           <NumberInput value={prefs.autoFetchMinutes} min={0} max={60} onChange={set("autoFetchMinutes")} />
         </Field>
-        <Field label="Auto-Prune" help="Fetch 시 원격에서 삭제된 브랜치를 정리합니다 (--prune).">
+        <Field label={t("prefs.autoPrune.label")} help={t("prefs.autoPrune.help")}>
           <Check checked={prefs.autoPrune} onChange={set("autoPrune")}>
-            사용
+            {t("prefs.toggle.option.on")}
           </Check>
         </Field>
-        <Field label="그래프 초기 커밋 수" help="100~50000. 처음 열 때 불러오는 커밋 수입니다. 값을 키우면 큰 저장소에서 느려질 수 있습니다.">
+        <Field label={t("prefs.graphCommitLimit.label")} help={t("prefs.graphCommitLimit.help")}>
           <NumberInput value={prefs.graphCommitLimit} min={100} max={50000} onChange={set("graphCommitLimit")} />
         </Field>
         <Check checked={prefs.graphLazyLoad} onChange={set("graphLazyLoad")}>
-          그래프 끝까지 스크롤하면 이전 커밋 자동으로 더 불러오기
+          {t("prefs.graphLazyLoad.option.on")}
         </Check>
-        <Field label="기본 Pull 동작" help="툴바 Pull 버튼을 누를 때 실행할 작업입니다.">
+        <Field label={t("prefs.defaultPull.label")} help={t("prefs.defaultPull.help")}>
           <select className="input" value={prefs.defaultPull} onChange={(e) => update({ defaultPull: e.target.value as PullChoice })}>
             {(Object.keys(PULL_LABEL) as PullChoice[]).map((k) => (
               <option key={k} value={k}>
-                {PULL_LABEL[k]}
+                {t(PULL_LABEL[k])}
               </option>
             ))}
           </select>
         </Field>
-        <Field label="탭 기억하기" help="다시 실행할 때 열려 있던 탭을 복원합니다.">
+        <Field label={t("prefs.rememberTabs.label")} help={t("prefs.rememberTabs.help")}>
           <Check checked={prefs.rememberTabs} onChange={set("rememberTabs")}>
-            사용
+            {t("prefs.toggle.option.on")}
           </Check>
         </Field>
-        <Field label="기본 브랜치 이름" help="새 저장소를 만들 때 사용합니다 (전역 git config init.defaultBranch).">
+        <Field label={t("prefs.defaultBranch.label")} help={t("prefs.defaultBranch.help")}>
           <CommitInput value={g("init.defaultBranch")} placeholder="main" onCommit={(v) => setGit("global", "init.defaultBranch", v || null)} mono />
         </Field>
       </>
@@ -467,9 +469,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     profile: (
       <>
         <p className="pref-help">
-          프로필마다 환경설정, 열어 둔 탭, 최근 저장소가 따로 저장됩니다. 프로필을 전환하면 그 프로필의 작성자가 ~/.gitconfig(user.name /
-          user.email)에 기록되고, 화면이 그 프로필의 탭과 설정으로 바뀝니다. 터미널을 포함해 어디서 커밋하든 이 작성자가 쓰입니다. SSH 키는 각 프로필의 SSH 설정에서 지정합니다. GitHub 계정을 적으면 Clone
-          창의 저장소 목록이 그 계정 것으로 나옵니다.
+          {t("prefs.profiles.help.intro")}
         </p>
         <div className="profile-list">
           {profiles.map((p) => {
@@ -483,43 +483,43 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
               <div key={p.id} className={`profile-card${isActive ? " active" : ""}`}>
                 <div className="profile-grid">
                   <label>
-                    <span>프로필 이름</span>
-                    <CommitInput value={p.label} placeholder="회사 / 개인" onCommit={(label) => edit({ label })} />
+                    <span>{t("prefs.profiles.label.name")}</span>
+                    <CommitInput value={p.label} placeholder={t("prefs.profiles.placeholder.name")} onCommit={(label) => edit({ label })} />
                   </label>
                   <label>
-                    <span>작성자 이름 (user.name)</span>
+                    <span>{t("prefs.profiles.label.authorName")}</span>
                     <CommitInput value={p.name} onCommit={(name) => edit({ name })} />
                   </label>
                   <label>
-                    <span>이메일 (user.email)</span>
+                    <span>{t("prefs.profiles.label.email")}</span>
                     <CommitInput value={p.email} onCommit={(email) => edit({ email })} />
                   </label>
-                  <label title="Clone 창의 GitHub 저장소 목록을 이 계정으로 불러옵니다.">
-                    <span>GitHub 계정 (선택)</span>
-                    <CommitInput value={p.github ?? ""} placeholder="비우면 gh 기본 계정" mono onCommit={(github) => edit({ github: github.trim() })} />
+                  <label title={t("prefs.profiles.tooltip.github")}>
+                    <span>{t("prefs.profiles.label.github")}</span>
+                    <CommitInput value={p.github ?? ""} placeholder={t("prefs.profiles.placeholder.github")} mono onCommit={(github) => edit({ github: github.trim() })} />
                   </label>
-                  <GithubLogin account="" label={p.github ? "다른 계정으로 로그인" : "GitHub 로그인"} onLogin={(github) => edit({ github })} />
+                  <GithubLogin account="" label={p.github ? t("prefs.profiles.action.loginOther") : t("prefs.profiles.action.login")} onLogin={(github) => edit({ github })} />
                 </div>
                 <div className="profile-actions">
                   {isActive ? (
-                    <span className="profile-current">사용 중</span>
+                    <span className="profile-current">{t("prefs.profiles.status.active")}</span>
                   ) : (
                     <>
                       <button className="btn small" onClick={() => void switchProfile(p.id).catch((e) => onError(String(e)))}>
-                        전환
+                        {t("prefs.profiles.action.switch")}
                       </button>
                       <button
                         className="btn small ghost"
                         onClick={async () => {
                           const ok = await dialogs.confirm({
-                            title: "프로필 삭제",
-                            message: `"${p.label || p.email || "이름 없는 프로필"}" 프로필과 그 프로필의 환경설정·탭 목록을 삭제합니다. 저장소와 git 설정은 그대로입니다.`,
-                            confirmLabel: "삭제",
+                            title: t("prefs.profiles.title.delete"),
+                            message: t("prefs.profiles.confirm.delete", { name: p.label || p.email || t("prefs.profiles.label.unnamed") }),
+                            confirmLabel: t("common.ui.action.delete"),
                           });
                           if (ok) removeProfile(p.id);
                         }}
                       >
-                        삭제
+                        {t("common.ui.action.delete")}
                       </button>
                     </>
                   )}
@@ -529,15 +529,14 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           })}
         </div>
         <div className="profile-add">
-          <button className="btn small" title="지금 프로필의 환경설정을 복사해 새 프로필을 만듭니다. 탭은 비어 있습니다." onClick={() => addProfile()}>
-            + 프로필 추가
+          <button className="btn small" title={t("prefs.profiles.tooltip.add")} onClick={() => addProfile()}>
+            {t("prefs.profiles.action.add")}
           </button>
         </div>
         {activeRepo && (l("user.name") || l("user.email")) && (
           <div className="profile-override" role="status">
             <p>
-              <strong>{repoName}</strong> 저장소에는 전용 작성자 설정이 있어 프로필과 다르게 커밋됩니다: {l("user.name") || g("user.name")} &lt;
-              {l("user.email") || g("user.email")}&gt;
+              {tn("prefs.profiles.message.override", { repo: <strong>{repoName}</strong>, name: l("user.name") || g("user.name"), email: l("user.email") || g("user.email") })}
             </p>
             <button
               className="btn small"
@@ -547,7 +546,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
                   .catch((e) => onError(String(e)))
               }
             >
-              해제하고 프로필 따르기
+              {t("prefs.profiles.action.clearOverride")}
             </button>
           </div>
         )}
@@ -555,26 +554,26 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     ),
     ssh: (
       <>
-        <Field label="로컬 SSH agent 사용" help="켜면 ssh-agent와 ~/.ssh/config 설정을 그대로 사용하고, 아래에서 선택한 키는 쓰지 않습니다.">
+        <Field label={t("prefs.sshAgent.label")} help={t("prefs.sshAgent.help")}>
           <Check checked={prefs.useSshAgent} onChange={set("useSshAgent")}>
-            사용
+            {t("prefs.toggle.option.on")}
           </Check>
         </Field>
-        <Field label="SSH 개인키" help={prefs.useSshAgent ? "agent 사용 중에는 이 키를 쓰지 않습니다. 키를 선택하면 agent 사용이 꺼집니다." : "fetch/pull/push 시 이 키만 사용합니다 (GIT_SSH_COMMAND)."}>
+        <Field label={t("prefs.sshKey.label")} help={prefs.useSshAgent ? t("prefs.sshKey.help.agentOn") : t("prefs.sshKey.help.agentOff")}>
           <div className="row-inline">
             <button
               className="btn"
               onClick={async () => {
-                const f = await pickFile("SSH 개인키 선택");
+                const f = await pickFile(t("prefs.sshKey.title.pick"));
                 if (f) update({ sshPrivateKey: f, sshKeys: withKey(f), useSshAgent: false });
               }}
             >
-              찾아보기
+              {t("prefs.file.action.browse")}
             </button>
-            <span className="mono small path-text">{prefs.sshPrivateKey || "선택 안 됨"}</span>
+            <span className="mono small path-text">{prefs.sshPrivateKey || t("prefs.sshKey.status.none")}</span>
             {prefs.sshPrivateKey && (
               <button className="btn small" onClick={() => update({ sshPrivateKey: "" })}>
-                지우기
+                {t("prefs.sshKey.action.clear")}
               </button>
             )}
           </div>
@@ -582,7 +581,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
         <ExistingKeys
           selected={prefs.sshPrivateKey}
           owned={ownedKeys}
-          profileName={active?.label || active?.email || "현재"}
+          profileName={active?.label || active?.email || ""}
           account={active?.github ?? ""}
           onError={onError}
           onUse={(path) => update({ sshPrivateKey: path, useSshAgent: false })}
@@ -602,14 +601,24 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     ),
     ui: (
       <>
-        <Field label="테마">
-          <select className="input" value={prefs.theme} onChange={(e) => update({ theme: e.target.value as Prefs["theme"] })}>
-            <option value="dark">다크</option>
-            <option value="light">라이트</option>
-            <option value="system">시스템 설정 따르기</option>
+        <Field label={t("prefs.language.label")} help={t("prefs.language.help")}>
+          <select className="input" value={prefs.language} onChange={(e) => update({ language: e.target.value as Prefs["language"] })}>
+            <option value="system">{t("common.ui.option.system")}</option>
+            {LANGUAGES.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
           </select>
         </Field>
-        <Field label="화면 배율" help="⌘+ 확대 · ⌘- 축소 · ⌘0 실제 크기. 글자와 아이콘이 함께 커집니다.">
+        <Field label={t("prefs.theme.label")}>
+          <select className="input" value={prefs.theme} onChange={(e) => update({ theme: e.target.value as Prefs["theme"] })}>
+            <option value="dark">{t("prefs.theme.option.dark")}</option>
+            <option value="light">{t("prefs.theme.option.light")}</option>
+            <option value="system">{t("common.ui.option.system")}</option>
+          </select>
+        </Field>
+        <Field label={t("prefs.zoom.label")} help={t("prefs.zoom.help")}>
           <select className="input" value={prefs.zoom} onChange={(e) => update({ zoom: Number(e.target.value) })}>
             {ZOOM_LEVELS.map((z) => (
               <option key={z} value={z}>
@@ -618,36 +627,36 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
             ))}
           </select>
         </Field>
-        <Field label="툴바 아이콘 라벨">
+        <Field label={t("prefs.toolbarLabels.label")}>
           <Check checked={prefs.showToolbarLabels} onChange={set("showToolbarLabels")}>
-            표시
+            {t("prefs.toggle.option.show")}
           </Check>
         </Field>
-        <Field label="날짜 표시">
+        <Field label={t("prefs.dates.label")}>
           <Check checked={prefs.relativeDates} onChange={set("relativeDates")}>
-            상대 시간 (예: 3시간 전)
+            {t("prefs.dates.option.relative")}
           </Check>
         </Field>
         <Field
-          label="작성자 구분"
-          help="커밋 작성자 이메일이 이 저장소의 user.email과 같으면 내 커밋으로 표시합니다. 작성자마다 고유 색이 붙습니다."
+          label={t("prefs.authors.label")}
+          help={t("prefs.authors.help")}
         >
           <Check checked={prefs.graphAvatars} onChange={set("graphAvatars")}>
-            그래프 노드에 작성자 이니셜 표시
+            {t("prefs.authors.option.initials")}
           </Check>
           <Check checked={prefs.dimOthers} onChange={set("dimOthers")}>
-            동료 커밋 흐리게 (내 커밋만 강조)
+            {t("prefs.authors.option.dimOthers")}
           </Check>
         </Field>
-        <Field label="그래프 컬럼">
+        <Field label={t("prefs.columns.label")}>
           <div className="check-grid">
             {(
               [
-                ["refs", "브랜치 / 태그"],
-                ["graph", "그래프"],
-                ["message", "커밋 메시지"],
-                ["author", "작성자"],
-                ["date", "날짜"],
+                ["refs", t("prefs.columns.option.refs")],
+                ["graph", t("prefs.columns.option.graph")],
+                ["message", t("prefs.columns.option.message")],
+                ["author", t("prefs.columns.option.author")],
+                ["date", t("prefs.columns.option.date")],
                 ["sha", "SHA"],
               ] as const
             ).map(([k, label]) => (
@@ -657,67 +666,67 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
             ))}
           </div>
           <button className="btn small" onClick={() => update({ columns: DEFAULT_PREFS.columns, layout: DEFAULT_PREFS.layout })}>
-            기본 컬럼·너비로 되돌리기
+            {t("prefs.columns.action.reset")}
           </button>
         </Field>
       </>
     ),
     commit: (
       <>
-        <Field label="커밋 템플릿" help="첫 줄은 요약, 나머지는 설명 칸에 채워집니다.">
+        <Field label={t("prefs.commitTemplate.label")} help={t("prefs.commitTemplate.help")}>
           <textarea className="input mono" rows={5} value={prefs.commitTemplate} onChange={(e) => update({ commitTemplate: e.target.value })} placeholder={"feat: \n\nRefs "} />
           <Check checked={prefs.useCommitTemplate} onChange={set("useCommitTemplate")}>
-            커밋 메시지에 템플릿 적용
+            {t("prefs.commitTemplate.option.on")}
           </Check>
         </Field>
-        <Field label="커밋 후 Push">
+        <Field label={t("prefs.pushAfterCommit.label")}>
           <Check checked={prefs.pushAfterCommit} onChange={set("pushAfterCommit")}>
-            커밋할 때마다 push
+            {t("prefs.pushAfterCommit.option.on")}
           </Check>
         </Field>
-        <Field label="Git hook" help="pre-commit, commit-msg hook을 건너뜁니다 (--no-verify).">
+        <Field label={t("prefs.skipHooks.label")} help={t("prefs.skipHooks.help")}>
           <Check checked={prefs.skipHooks} onChange={set("skipHooks")}>
-            커밋 시 hook 건너뛰기
+            {t("prefs.skipHooks.option.on")}
           </Check>
         </Field>
-        <Field label="주석 줄" help="'#'으로 시작하는 줄을 커밋 메시지에서 지웁니다.">
+        <Field label={t("prefs.stripComments.label")} help={t("prefs.stripComments.help")}>
           <Check checked={prefs.stripComments} onChange={set("stripComments")}>
-            커밋 메시지에서 주석 제거
+            {t("prefs.stripComments.option.on")}
           </Check>
         </Field>
       </>
     ),
     signing: (
       <>
-        <Field label="기본 커밋 서명" help="전역 git config commit.gpgsign">
+        <Field label={t("prefs.signCommits.label")} help={t("prefs.signCommits.help")}>
           <Check checked={bool(g("commit.gpgsign"))} onChange={(v) => setGit("global", "commit.gpgsign", v ? "true" : null)}>
-            모든 커밋 서명
+            {t("prefs.signCommits.option.on")}
           </Check>
         </Field>
-        <Field label="기본 태그 서명" help="전역 git config tag.gpgSign">
+        <Field label={t("prefs.signTags.label")} help={t("prefs.signTags.help")}>
           <Check checked={bool(g("tag.gpgsign"))} onChange={(v) => setGit("global", "tag.gpgsign", v ? "true" : null)}>
-            모든 태그 서명
+            {t("prefs.signTags.option.on")}
           </Check>
         </Field>
-        <Field label="서명 형식">
+        <Field label={t("prefs.signFormat.label")}>
           <select className="input" value={g("gpg.format") || "openpgp"} onChange={(e) => setGit("global", "gpg.format", e.target.value === "openpgp" ? null : e.target.value)}>
             <option value="openpgp">OpenPGP (GPG)</option>
             <option value="ssh">SSH</option>
             <option value="x509">X.509</option>
           </select>
         </Field>
-        <Field label="서명 키" help={g("gpg.format") === "ssh" ? "SSH 공개키 파일 경로 또는 key:: 형식" : "GPG 키 ID (gpg --list-secret-keys --keyid-format=long)"}>
+        <Field label={t("prefs.signingKey.label")} help={g("gpg.format") === "ssh" ? t("prefs.signingKey.help.ssh") : t("prefs.signingKey.help.gpg")}>
           <div className="row-inline grow">
             <CommitInput value={g("user.signingkey")} onCommit={(v) => setGit("global", "user.signingkey", v || null)} mono />
             {g("gpg.format") === "ssh" && (
               <button
                 className="btn"
                 onClick={async () => {
-                  const f = await pickFile("SSH 공개키 선택");
+                  const f = await pickFile(t("prefs.signingKey.title.pick"));
                   if (f) await setGit("global", "user.signingkey", f);
                 }}
               >
-                찾아보기
+                {t("prefs.file.action.browse")}
               </button>
             )}
           </div>
@@ -726,36 +735,36 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     ),
     editor: (
       <>
-        <Field label="글꼴 크기">
+        <Field label={t("prefs.fontSize.label")}>
           <NumberInput value={prefs.diffFontSize} min={9} max={24} onChange={set("diffFontSize")} />
         </Field>
-        <Field label="탭 크기">
+        <Field label={t("prefs.tabSize.label")}>
           <NumberInput value={prefs.tabSize} min={1} max={8} onChange={set("tabSize")} />
         </Field>
-        <Field label="줄 바꿈">
+        <Field label={t("prefs.wordWrap.label")}>
           <Check checked={prefs.wordWrap} onChange={set("wordWrap")}>
-            긴 줄 자동 줄 바꿈
+            {t("prefs.wordWrap.option.on")}
           </Check>
         </Field>
-        <Field label="줄 번호">
+        <Field label={t("prefs.lineNumbers.label")}>
           <Check checked={prefs.showLineNumbers} onChange={set("showLineNumbers")}>
-            표시
+            {t("prefs.toggle.option.show")}
           </Check>
         </Field>
       </>
     ),
     tools: (
       <>
-        <Field label="외부 에디터 명령" help="저장소 경로가 인자로 붙습니다. 예: code, cursor, idea, subl">
+        <Field label={t("prefs.editorCommand.label")} help={t("prefs.editorCommand.help")}>
           <CommitInput value={prefs.editorCommand} placeholder="code" onCommit={(v) => update({ editorCommand: v })} mono />
         </Field>
-        <Field label="외부 터미널 앱" help="macOS 앱 이름. 예: Terminal, iTerm, Warp, Ghostty">
+        <Field label={t("prefs.terminalApp.label")} help={t("prefs.terminalApp.help")}>
           <CommitInput value={prefs.terminalApp} placeholder="Terminal" onCommit={(v) => update({ terminalApp: v })} />
         </Field>
-        <Field label="외부 Diff 도구" help="git difftool로 실행합니다. 비워 두면 git config의 diff.tool을 따릅니다.">
+        <Field label={t("prefs.diffTool.label")} help={t("prefs.diffTool.help")}>
           <ToolSelect value={prefs.diffTool} onChange={(v) => update({ diffTool: v })} configured={g("diff.tool") || l("diff.tool")} />
         </Field>
-        <Field label="외부 Merge 도구" help="충돌 파일에서 실행합니다 (git mergetool). 도구에서 저장하고 닫으면 해결로 표시됩니다.">
+        <Field label={t("prefs.mergeTool.label")} help={t("prefs.mergeTool.help")}>
           <ToolSelect value={prefs.mergeTool} onChange={(v) => update({ mergeTool: v })} configured={g("merge.tool") || l("merge.tool")} />
         </Field>
       </>
@@ -763,19 +772,19 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   };
 
   return (
-    <div className="prefs" role="dialog" aria-label="환경설정">
+    <div className="prefs" role="dialog" aria-label={t("prefs.nav.aria.dialog")}>
       <aside className="prefs-nav">
         <button className="btn ghost prefs-exit" onClick={onClose}>
-          ← 환경설정 닫기 (Esc)
+          {t("prefs.nav.action.close")}
         </button>
         {SECTIONS.map((s) => (
           <button key={s.id} className={`prefs-nav-item${section === s.id ? " active" : ""}`} onClick={() => setSection(s.id)}>
-            {s.label}
+            {t(s.label)}
           </button>
         ))}
       </aside>
       <main className="prefs-body">
-        <h2>{SECTIONS.find((s) => s.id === section)?.label}</h2>
+        <h2>{t(SECTIONS.find((s) => s.id === section)!.label)}</h2>
         {body[section]}
         {saved && <div className="saved-pill">{saved}</div>}
       </main>

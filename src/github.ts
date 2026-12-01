@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t, type Key } from "./i18n";
 
 /** A GitHub repository plus the profile account its requests are made as (null = gh's active account). */
 export interface Gh {
@@ -338,20 +339,20 @@ export function runState(status: string, conclusion: string | null): "success" |
   return "failure";
 }
 
-export const RUN_LABEL: Record<ReturnType<typeof runState>, string> = {
-  success: "성공",
-  failure: "실패",
-  running: "실행 중",
-  waiting: "대기",
-  cancelled: "취소됨",
-  skipped: "건너뜀",
+export const RUN_LABEL: Record<ReturnType<typeof runState>, Key> = {
+  success: "actions.run.status.success",
+  failure: "actions.run.status.failure",
+  running: "actions.run.status.running",
+  waiting: "actions.run.status.waiting",
+  cancelled: "actions.run.status.cancelled",
+  skipped: "actions.run.status.skipped",
 };
 
 /** "2분 14초" between two ISO times (end defaults to now). */
 export function duration(start: string | null, end: string | null, now = Date.now()): string {
   if (!start) return "";
   const s = Math.max(0, Math.round(((end ? Date.parse(end) : now) - Date.parse(start)) / 1000));
-  return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`;
+  return s < 60 ? t("actions.duration.label.seconds", { s }) : t("actions.duration.label.minutes", { m: Math.floor(s / 60), s: s % 60 });
 }
 
 /**
@@ -359,17 +360,17 @@ export function duration(start: string | null, end: string | null, now = Date.no
  * `state` is the API's `mergeable_state`; `decision` is the review decision that explains "blocked".
  */
 export function mergeBlocker(pr: { state: string; merged: boolean; draft?: boolean; mergeable: boolean | null; mergeable_state: string; base: { ref: string } }, decision: string | null): string | null {
-  if (pr.merged) return "이미 병합되었습니다";
-  if (pr.state !== "open") return "닫힌 Pull Request입니다";
-  if (pr.draft || pr.mergeable_state === "draft") return "Draft 상태입니다. Ready for review로 바꿔야 병합할 수 있습니다";
-  if (pr.mergeable === false || pr.mergeable_state === "dirty") return `${pr.base.ref} 와 충돌이 있습니다`;
+  if (pr.merged) return t("pull.mergeBlocker.message.merged");
+  if (pr.state !== "open") return t("pull.mergeBlocker.message.closed");
+  if (pr.draft || pr.mergeable_state === "draft") return t("pull.mergeBlocker.message.draft");
+  if (pr.mergeable === false || pr.mergeable_state === "dirty") return t("pull.mergeBlocker.message.conflict", { base: pr.base.ref });
   if (pr.mergeable_state === "blocked") {
-    if (decision === "REVIEW_REQUIRED") return "필수 리뷰 승인이 아직 없습니다 (코드 오너 등)";
-    if (decision === "CHANGES_REQUESTED") return "변경 요청이 해결되지 않았습니다";
-    return "저장소 규칙(필수 체크·리뷰)을 아직 충족하지 못했습니다";
+    if (decision === "REVIEW_REQUIRED") return t("pull.mergeBlocker.message.reviewRequired");
+    if (decision === "CHANGES_REQUESTED") return t("pull.mergeBlocker.message.changesRequested");
+    return t("pull.mergeBlocker.message.rules");
   }
-  if (pr.mergeable_state === "behind") return `${pr.base.ref} 의 최신 커밋을 먼저 반영해야 합니다`;
-  if (pr.mergeable === null || pr.mergeable_state === "unknown") return "병합 가능 여부를 GitHub가 계산하는 중입니다";
+  if (pr.mergeable_state === "behind") return t("pull.mergeBlocker.message.behind", { base: pr.base.ref });
+  if (pr.mergeable === null || pr.mergeable_state === "unknown") return t("pull.mergeBlocker.message.unknown");
   return null;
 }
 

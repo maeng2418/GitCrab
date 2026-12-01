@@ -3,6 +3,7 @@
 //! Every operation shells out to the git CLI instead of linking libgit2, so the
 //! app behaves exactly like the user's terminal git (hooks, config, credentials).
 
+use crate::t;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -93,24 +94,24 @@ fn run_bytes_env(repo: &Path, args: &[&str], stdin: Option<&[u8]>, envs: &[(&str
         .stderr(Stdio::piped());
     let mut child = cmd
         .spawn()
-        .map_err(|e| GitError(format!("git 실행 실패: {e}")))?;
+        .map_err(|e| GitError(t!("git.command.error.spawn", error = e)))?;
     if let Some(input) = stdin {
         // Take the handle so it is dropped (closed) before waiting on the child.
         let mut handle = child.stdin.take().expect("stdin piped");
         handle
             .write_all(input)
-            .map_err(|e| GitError(format!("git stdin 쓰기 실패: {e}")))?;
+            .map_err(|e| GitError(t!("git.command.error.stdin", error = e)))?;
     }
     let out = child
         .wait_with_output()
-        .map_err(|e| GitError(format!("git 대기 실패: {e}")))?;
+        .map_err(|e| GitError(t!("git.command.error.wait", error = e)))?;
     if !out.status.success() {
         // Some commands (merge, cherry-pick) report conflicts on stdout.
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
         let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let msg = [stdout, stderr].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
         return Err(GitError(if msg.is_empty() {
-            format!("git {} 실패 (exit {:?})", args.join(" "), out.status.code())
+            t!("git.command.error.failed", args = args.join(" "), code = format!("{:?}", out.status.code()))
         } else {
             msg
         }));
@@ -129,7 +130,7 @@ pub fn run_with_stdin(repo: &Path, args: &[&str], stdin: &[u8]) -> GitResult<Str
 /// Resolves the repository root, failing if `path` is not inside a work tree.
 pub fn repo_root(path: &Path) -> GitResult<String> {
     let out = run(path, &["rev-parse", "--show-toplevel"])
-        .map_err(|_| GitError(format!("git 저장소가 아닙니다: {}", path.display())))?;
+        .map_err(|_| GitError(t!("git.repo.error.notRepo", path = path.display())))?;
     Ok(out.trim().to_string())
 }
 
@@ -156,7 +157,7 @@ pub fn run_diff_no_index(repo: &Path, args: &[&str]) -> GitResult<Vec<u8>> {
         .args(args)
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| GitError(format!("git 실행 실패: {e}")))?;
+        .map_err(|e| GitError(t!("git.command.error.spawn", error = e)))?;
     match out.status.code() {
         Some(0) | Some(1) => Ok(out.stdout),
         _ => Err(GitError(String::from_utf8_lossy(&out.stderr).trim().to_string())),

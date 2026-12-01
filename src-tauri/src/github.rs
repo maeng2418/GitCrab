@@ -1,6 +1,7 @@
 //! GitHub sign-in through the `gh` CLI's browser (device code) flow.
 
 use crate::git::{GitError, GitResult};
+use crate::t;
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -8,12 +9,15 @@ use std::sync::Mutex;
 /// Page where the one-time code is entered.
 pub const DEVICE_URL: &str = "https://github.com/login/device";
 
+/// What the scripts print when `gh` is missing; shown to the user as a translated message.
+const NO_GH: &str = "NOGH";
+
 /// Process group of the sign-in in progress, so it can be cancelled.
 static RUNNING: Mutex<Option<u32>> = Mutex::new(None);
 
 /// Signs in an additional account and leaves `gh`'s active account as it was. The shell's
 /// GITHUB_TOKEN is dropped for these calls: with it set, `gh` refuses to store a login.
-const LOGIN_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "gh CLI가 설치되어 있지 않습니다"; exit 127; }
+const LOGIN_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "NOGH"; exit 127; }
 unset GITHUB_TOKEN GH_TOKEN
 prev="$(gh api user --jq .login 2>/dev/null)"
 proto="$(gh config get git_protocol -h github.com 2>/dev/null)"
@@ -23,7 +27,7 @@ if [ -n "$prev" ] && [ "$prev" != "$new" ]; then gh auth switch -h github.com -u
 echo "LOGGEDIN $new""#;
 
 /// Uploads one public key file to the account. `GITCRAB_GH_USER` (optional) picks the gh login.
-const ADD_KEY_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "gh CLI가 설치되어 있지 않습니다" >&2; exit 127; }
+const ADD_KEY_SCRIPT: &str = r#"command -v gh >/dev/null 2>&1 || { echo "NOGH" >&2; exit 127; }
 if [ -n "$GITCRAB_GH_USER" ]; then
   GH_TOKEN="$(env -u GITHUB_TOKEN -u GH_TOKEN gh auth token -h github.com -u "$GITCRAB_GH_USER" 2>/dev/null)"
   [ -n "$GH_TOKEN" ] || { echo "NOLOGIN" >&2; exit 4; }
@@ -49,7 +53,7 @@ fn key_identity(line: &str) -> Option<String> {
 fn valid_account(account: Option<&str>) -> GitResult<Option<&str>> {
     let account = account.map(str::trim).filter(|a| !a.is_empty());
     if account.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
-        return Err(GitError("GitHub 계정 이름에는 영문, 숫자, -, _ 만 쓸 수 있습니다".into()));
+        return Err(GitError(t!("github.account.error.invalidName")));
     }
     Ok(account)
 }
@@ -65,19 +69,30 @@ pub fn registered_keys(account: Option<&str>) -> GitResult<Vec<String>> {
         .env("NO_COLOR", "1")
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+        .map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
     if !out.status.success() {
-        return Err(GitError("GitHub에 등록된 SSH 키를 확인할 수 없습니다".into()));
+        return Err(GitError(t!("github.sshKey.error.listFailed")));
     }
     Ok(String::from_utf8_lossy(&out.stdout).lines().filter_map(key_identity).collect())
+}
+
+/// Marks a message that is fixed by signing in to GitHub again: an invisible word joiner at its
+/// end, the same in every language. The key registration UI looks for it to offer the sign-in.
+fn needs_login(message: String) -> String {
+    format!("{message}\u{2060}")
 }
 
 /// Why GitHub refused the key, in the user's terms.
 fn explain_add_key_failure(output: &str) -> String {
     if output.contains("HTTP 404") || output.contains("HTTP 403") || output.contains("public_key") {
-        "이 로그인에는 SSH 키 등록 권한이 없습니다. 환경설정 → 프로필에서 GitHub 로그인을 다시 하세요".into()
+        needs_login(t!("github.sshKey.error.noPermission"))
     } else {
-        output.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("SSH 키 등록에 실패했습니다").trim().to_string()
+        match output.lines().rev().find(|l| !l.trim().is_empty()).map(str::trim) {
+            // The script's marker for a missing gh.
+            Some(NO_GH) => t!("github.cli.error.notInstalled"),
+            Some(line) => line.to_string(),
+            None => t!("github.sshKey.error.addFailed"),
+        }
     }
 }
 
@@ -86,7 +101,7 @@ pub fn add_ssh_key(account: Option<&str>, public_key: &std::path::Path, title: &
     let account = valid_account(account)?;
     // Only ever upload a public key file.
     if public_key.extension().is_none_or(|x| x != "pub") || !public_key.is_file() {
-        return Err(GitError(format!("공개키 파일(.pub)이 아닙니다: {}", public_key.display())));
+        return Err(GitError(t!("github.sshKey.error.notPublicKey", path = public_key.display())));
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let out = Command::new(shell)
@@ -98,12 +113,12 @@ pub fn add_ssh_key(account: Option<&str>, public_key: &std::path::Path, title: &
         .env("NO_COLOR", "1")
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+        .map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
     if out.status.success() {
         return Ok(());
     }
     if let (Some(4), Some(a)) = (out.status.code(), account) {
-        return Err(GitError(format!("gh에 {a} 계정이 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요")));
+        return Err(GitError(needs_login(t!("github.account.error.notLoggedIn", account = a))));
     }
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if text.contains("key is already in use") {
@@ -112,7 +127,7 @@ pub fn add_ssh_key(account: Option<&str>, public_key: &std::path::Path, title: &
         if mine.is_some_and(|k| registered_keys(account).is_ok_and(|keys| keys.contains(&k))) {
             return Ok(());
         }
-        return Err(GitError("이 공개키는 다른 GitHub 계정에 이미 등록되어 있습니다. 계정마다 다른 키가 필요합니다".into()));
+        return Err(GitError(t!("github.sshKey.error.usedElsewhere")));
     }
     Err(GitError(explain_add_key_failure(&text)))
 }
@@ -129,7 +144,7 @@ fn gh_path() -> GitResult<String> {
         std::path::Path::new(&path).is_file().then_some(path)
     })
     .clone()
-    .ok_or_else(|| GitError("gh CLI가 설치되어 있지 않습니다".into()))
+    .ok_or_else(|| GitError(t!("github.cli.error.notInstalled")))
 }
 
 /// Tokens by account ("" = gh's active account), kept in memory only.
@@ -146,12 +161,12 @@ fn token(account: Option<&str>) -> GitResult<String> {
         // A named account must use its own stored login, not the shell's GITHUB_TOKEN.
         cmd.args(["-u", a]).env_remove("GITHUB_TOKEN").env_remove("GH_TOKEN");
     }
-    let out = cmd.stdin(Stdio::null()).output().map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    let out = cmd.stdin(Stdio::null()).output().map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
     let t = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if t.is_empty() {
         return Err(GitError(match account {
-            Some(a) => format!("gh에 {a} 계정이 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요"),
-            None => "GitHub에 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요".into(),
+            Some(a) => needs_login(t!("github.account.error.notLoggedIn", account = a)),
+            None => needs_login(t!("github.login.error.required")),
         }));
     }
     TOKENS.lock().unwrap().get_or_insert_with(Default::default).insert(key, t.clone());
@@ -179,7 +194,7 @@ fn api_error(stdout: &str, stderr: &str) -> String {
             None => message,
         })
     });
-    detail.unwrap_or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("GitHub 요청에 실패했습니다").trim().to_string())
+    detail.unwrap_or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(crate::i18n::tr("github.request.error.failed")).trim().to_string())
 }
 
 /// Calls the GitHub API as `account` and returns the response body. `accept` picks a media type
@@ -187,10 +202,10 @@ fn api_error(stdout: &str, stderr: &str) -> String {
 pub fn api(account: Option<&str>, method: &str, path: &str, body: Option<&str>, accept: Option<&str>) -> GitResult<String> {
     let account = valid_account(account)?;
     if !valid_request(method, path) {
-        return Err(GitError(format!("허용되지 않는 GitHub 요청입니다: {method} {path}")));
+        return Err(GitError(t!("github.request.error.notAllowed", method = method, path = path)));
     }
     if accept.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || "/.+-".contains(c))) {
-        return Err(GitError("허용되지 않는 Accept 값입니다".into()));
+        return Err(GitError(t!("github.request.error.invalidAccept")));
     }
     let mut cmd = Command::new(gh_path()?);
     cmd.args(["api", "-X", method, path]).env("GH_TOKEN", token(account)?).env("GH_PROMPT_DISABLED", "1").env("NO_COLOR", "1");
@@ -201,12 +216,12 @@ pub fn api(account: Option<&str>, method: &str, path: &str, body: Option<&str>, 
     if body.is_some() {
         cmd.args(["--input", "-"]);
     }
-    let mut child = cmd.spawn().map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    let mut child = cmd.spawn().map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
     if let (Some(b), Some(mut stdin)) = (body, child.stdin.take()) {
         use std::io::Write;
         let _ = stdin.write_all(b.as_bytes());
     }
-    let out = child.wait_with_output().map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    let out = child.wait_with_output().map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() {
         return Ok(stdout);
@@ -259,12 +274,12 @@ pub fn login(on_code: impl Fn(&str)) -> GitResult<String> {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    let mut child = cmd.spawn().map_err(|e| GitError(format!("gh 실행 실패: {e}")))?;
+    let mut child = cmd.spawn().map_err(|e| GitError(t!("github.cli.error.spawn", error = e)))?;
     {
         let mut running = RUNNING.lock().unwrap();
         if running.is_some() {
             let _ = child.kill();
-            return Err(GitError("이미 GitHub 로그인이 진행 중입니다".into()));
+            return Err(GitError(t!("github.login.error.inProgress")));
         }
         *running = Some(child.id());
     }
@@ -284,8 +299,9 @@ pub fn login(on_code: impl Fn(&str)) -> GitResult<String> {
     let cancelled = RUNNING.lock().unwrap().take().is_none();
     match login {
         Some(name) => Ok(name),
-        None if cancelled => Err(GitError("로그인을 취소했습니다".into())),
-        None => Err(GitError(if last.is_empty() { "GitHub 로그인에 실패했습니다".into() } else { last })),
+        None if cancelled => Err(GitError(t!("github.login.error.cancelled"))),
+        None if last == NO_GH => Err(GitError(t!("github.cli.error.notInstalled"))),
+        None => Err(GitError(if last.is_empty() { t!("github.login.error.failed") } else { last })),
     }
 }
 
@@ -302,16 +318,16 @@ pub fn cancel() {
 pub fn open_url(url: &str) -> GitResult<()> {
     let web = url.starts_with("https://") || url.starts_with("http://");
     if !web || url.starts_with('-') || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(GitError("웹 주소(http, https)만 열 수 있습니다".into()));
+        return Err(GitError(t!("github.url.error.notWeb")));
     }
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    Command::new(opener).arg(url).spawn().map(|_| ()).map_err(|e| GitError(format!("브라우저를 열 수 없습니다: {e}")))
+    Command::new(opener).arg(url).spawn().map(|_| ()).map_err(|e| GitError(t!("github.browser.error.open", error = e)))
 }
 
 /// Opens the code entry page in the default browser.
 pub fn open_device_page() -> GitResult<()> {
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    Command::new(opener).arg(DEVICE_URL).spawn().map(|_| ()).map_err(|e| GitError(format!("브라우저를 열 수 없습니다: {e}")))
+    Command::new(opener).arg(DEVICE_URL).spawn().map(|_| ()).map_err(|e| GitError(t!("github.browser.error.open", error = e)))
 }
 
 #[cfg(test)]

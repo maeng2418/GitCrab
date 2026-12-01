@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { t } from "../i18n";
 
 interface ConfirmOptions {
   title: string;
@@ -44,7 +45,7 @@ function PromptBody({ opts, onDone }: { opts: PromptOptions; onDone: (v: string 
     inputRef.current?.select();
   }, []);
   const submit = () => {
-    const err = opts.validate?.(value) ?? (value.trim() ? null : "값을 입력하세요");
+    const err = opts.validate?.(value) ?? (value.trim() ? null : t("repo.dialog.error.empty"));
     if (err) return setError(err);
     onDone(value.trim());
   };
@@ -75,10 +76,10 @@ function PromptBody({ opts, onDone }: { opts: PromptOptions; onDone: (v: string 
       {error && <p className="dialog-error">{error}</p>}
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={() => onDone(null)}>
-          취소
+          {t("common.ui.action.cancel")}
         </button>
         <button type="submit" className="btn primary">
-          {opts.confirmLabel ?? "확인"}
+          {opts.confirmLabel ?? t("common.ui.action.ok")}
         </button>
       </div>
     </form>
@@ -124,10 +125,10 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                 {pending.opts.message && <p className="dialog-message">{pending.opts.message}</p>}
                 <div className="dialog-actions">
                   <button className="btn" onClick={() => finish(false)}>
-                    취소
+                    {t("common.ui.action.cancel")}
                   </button>
                   <button className={`btn ${pending.opts.danger ? "danger" : "primary"}`} autoFocus onClick={() => finish(true)}>
-                    {pending.opts.confirmLabel ?? "확인"}
+                    {pending.opts.confirmLabel ?? t("common.ui.action.ok")}
                   </button>
                 </div>
               </>

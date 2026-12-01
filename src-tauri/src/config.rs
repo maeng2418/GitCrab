@@ -1,6 +1,7 @@
 //! Git config values surfaced in Preferences (identity, signing, defaults).
 
 use crate::git::{self, GitError, GitResult};
+use crate::t;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -62,20 +63,20 @@ fn is_key_pin(v: &str) -> bool {
 /// Sets (or unsets, when `value` is None/empty) one allowed key in `global` or `local` scope.
 pub fn set(repo: Option<&Path>, scope: &str, key: &str, value: Option<&str>) -> GitResult<()> {
     if !KEYS.contains(&key) {
-        return Err(GitError(format!("변경할 수 없는 설정입니다: {key}")));
+        return Err(GitError(t!("config.key.error.notAllowed", key = key)));
     }
     // core.sshCommand runs as a shell command on every fetch/push: only the key-pinning form is accepted.
     if key == "core.sshCommand" && value.map(str::trim).is_some_and(|v| !v.is_empty() && !is_key_pin(v)) {
-        return Err(GitError("core.sshCommand에는 SSH 키 지정 형식만 쓸 수 있습니다".into()));
+        return Err(GitError(t!("config.sshCommand.error.invalid")));
     }
     let flag = match scope {
         "global" => "--global",
         "local" => "--local",
-        _ => return Err(GitError(format!("알 수 없는 scope: {scope}"))),
+        _ => return Err(GitError(t!("config.scope.error.unknown", scope = scope))),
     };
     let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
     let cwd = match (scope, repo) {
-        ("local", None) => return Err(GitError("저장소가 열려 있지 않습니다".into())),
+        ("local", None) => return Err(GitError(t!("config.repo.error.notOpen"))),
         (_, Some(r)) => r.to_path_buf(),
         (_, None) => home.into(),
     };

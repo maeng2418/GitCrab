@@ -12,6 +12,7 @@ import { DiffStats } from "./DiffStats";
 import { countDiffStats, type DiffStats as Stats } from "../diffStats";
 import { sameRange, visibleRange, type Range } from "../virtual";
 import { authorColor, initials, isMine, type Identity } from "../authors";
+import { language, t, type Key } from "../i18n";
 
 export const ROW_HEIGHT = 28;
 const LANE_WIDTH = 16;
@@ -82,13 +83,24 @@ function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width
   );
 }
 
-function describe(g: ChipGroup): string {
-  if (g.tag) return `태그 ${g.label}`;
-  const where = [g.local && "로컬", ...g.remotes.map(remoteName)].filter(Boolean).join(" + ");
+/** Texts that are the same on every row: translated once by GraphView, not per row. */
+interface RowText {
+  me: string;
+  wipSummary: string;
+  local: string;
+  checkoutHint: string;
+  headIcon: string;
+  localIcon: string;
+  tagIcon: string;
+}
+
+function describe(g: ChipGroup, text: RowText): string {
+  if (g.tag) return t("graph.refChip.tooltip.tag", { name: g.label });
+  const where = [g.local && text.local, ...g.remotes.map(remoteName)].filter(Boolean).join(" + ");
   return `${g.label} (${where})`;
 }
 
-function RefChips({ row, onDoubleClick }: { row: GraphRow; onDoubleClick: (ref: RefLabel) => void }) {
+function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: RowText; onDoubleClick: (ref: RefLabel) => void }) {
   if (row.isWip) return null;
   const groups = groupRefs(row.refs);
   if (groups.length === 0) return null;
@@ -99,22 +111,22 @@ function RefChips({ row, onDoubleClick }: { row: GraphRow; onDoubleClick: (ref: 
       <span
         className={`ref-chip${first.tag ? " tag" : first.local ? " local" : " remote"}${first.isHead ? " head" : ""}`}
         style={{ borderColor: laneColor(row.color) }}
-        title={`${groups.map(describe).join("\n")}\n(더블클릭: 체크아웃)`}
+        title={`${groups.map((g) => describe(g, text)).join("\n")}\n${text.checkoutHint}`}
         onDoubleClick={(e) => {
           e.stopPropagation();
           onDoubleClick(target);
         }}
       >
         <span className="ref-icons">
-          {first.isHead && <HeadIcon title="현재 체크아웃" />}
-          {first.local && <LocalIcon title="로컬 브랜치" />}
+          {first.isHead && <HeadIcon title={text.headIcon} />}
+          {first.local && <LocalIcon title={text.localIcon} />}
           {first.remotes.length > 0 && <RemoteIcon title={first.remotes.map((r) => r.name).join(", ")} />}
-          {first.tag && <TagIcon title="태그" />}
+          {first.tag && <TagIcon title={text.tagIcon} />}
         </span>
         <span className="ref-name">{first.label}</span>
       </span>
       {rest.length > 0 && (
-        <span className="ref-more" title={rest.map(describe).join("\n")}>
+        <span className="ref-more" title={rest.map((g) => describe(g, text)).join("\n")}>
           +{rest.length}
         </span>
       )}
@@ -144,13 +156,15 @@ interface RowViewProps {
   wipSummary: string;
   /** null unless row.isWip. */
   wipStats: Stats | null;
+  /** One object for the whole list, stable between renders. */
+  text: RowText;
   onSelect: (sha: string) => void;
   onContextMenu: (e: React.MouseEvent, row: GraphRow) => void;
   onRefDoubleClick: (ref: RefLabel) => void;
   onWipSummary: (summary: string) => void;
 }
 
-const GraphRowView = memo(function GraphRowView({ row, top, selected, linked, isHead, mine, dimmed, match, cols, graphWidth, lane, avatars, relativeDates, wipSummary, wipStats, onSelect, onContextMenu, onRefDoubleClick, onWipSummary }: RowViewProps) {
+const GraphRowView = memo(function GraphRowView({ row, top, selected, linked, isHead, mine, dimmed, match, cols, graphWidth, lane, avatars, relativeDates, wipSummary, wipStats, text, onSelect, onContextMenu, onRefDoubleClick, onWipSummary }: RowViewProps) {
   countRender("GraphRow");
   const shown = cols.split(",");
   const show = (k: Sized) => shown.includes(k);
@@ -165,7 +179,7 @@ const GraphRowView = memo(function GraphRowView({ row, top, selected, linked, is
     >
       {show("refs") && (
         <span className="cell refs">
-          <RefChips row={row} onDoubleClick={onRefDoubleClick} />
+          <RefChips row={row} text={text} onDoubleClick={onRefDoubleClick} />
         </span>
       )}
       {show("graph") && (
@@ -181,7 +195,7 @@ const GraphRowView = memo(function GraphRowView({ row, top, selected, linked, is
               className="wip-input"
               placeholder="// WIP"
               value={wipSummary}
-              aria-label="커밋 요약 (작업 중인 변경)"
+              aria-label={text.wipSummary}
               onChange={(e) => onWipSummary(e.target.value)}
               onFocus={() => onSelect(row.sha)}
               onClick={(e) => e.stopPropagation()}
@@ -200,7 +214,7 @@ const GraphRowView = memo(function GraphRowView({ row, top, selected, linked, is
               <span className="author-dot" style={{ background: authorColor(row.email, row.author) }}>
                 {initials(row.author)}
               </span>
-              {mine && <span className="me-badge">나</span>}
+              {mine && <span className="me-badge">{text.me}</span>}
               {row.author}
             </>
           )}
@@ -242,7 +256,7 @@ interface Props {
 type Column = "refs" | "graph" | "message" | "author" | "date" | "sha";
 type Sized = Exclude<Column, "message">;
 const ORDER: Column[] = ["refs", "graph", "message", "author", "date", "sha"];
-const LABEL: Record<Column, string> = { refs: "브랜치 / 태그", graph: "그래프", message: "커밋 메시지", author: "작성자", date: "날짜", sha: "SHA" };
+const LABEL: Record<Column, Key> = { refs: "graph.columns.label.refs", graph: "graph.columns.label.graph", message: "graph.columns.label.message", author: "graph.columns.label.author", date: "graph.columns.label.date", sha: "graph.columns.label.sha" };
 const MIN_MESSAGE = 180;
 /** Graph row right padding. */
 const ROW_PAD = 8;
@@ -253,6 +267,19 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
   countRender("GraphView");
   const { prefs, update } = usePrefs();
   const openMenu = useContextMenu();
+  const lang = language();
+  const rowText = useMemo<RowText>(
+    () => ({
+      me: t("graph.row.label.me"),
+      wipSummary: t("graph.row.aria.wipSummary"),
+      local: t("graph.refChip.label.local"),
+      checkoutHint: t("graph.refChip.tooltip.checkoutHint"),
+      headIcon: t("graph.refChip.tooltip.head"),
+      localIcon: t("graph.refChip.tooltip.localBranch"),
+      tagIcon: t("graph.refChip.tooltip.tagIcon"),
+    }),
+    [lang],
+  );
   const cols = prefs.columns;
   const layout = prefs.layout;
   const setWidth = (k: keyof Prefs["layout"], v: number) => update({ layout: { ...prefs.layout, [k]: v } });
@@ -369,17 +396,17 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
     openMenu(e, [
       ...ORDER.map((k) =>
         k === "message"
-          ? { label: LABEL[k], checked: true, disabled: true, hint: "항상 표시" }
+          ? { label: t(LABEL[k]), checked: true, disabled: true, hint: t("graph.columns.status.alwaysShown") }
           : {
-              label: LABEL[k],
+              label: t(LABEL[k]),
               checked: cols[k],
-              hint: cols[k] && autoHidden.includes(k) ? "창이 좁아 숨김" : undefined,
+              hint: cols[k] && autoHidden.includes(k) ? t("graph.columns.status.autoHidden") : undefined,
               onClick: () => update({ columns: { ...cols, [k]: !cols[k] } }),
             },
       ),
       "separator",
       {
-        label: "컬럼 표시·너비 초기화",
+        label: t("graph.columns.action.reset"),
         onClick: () => {
           const { left, side, messageBox } = layout;
           update({ columns: DEFAULT_PREFS.columns, layout: { ...DEFAULT_PREFS.layout, left, side, messageBox } });
@@ -392,17 +419,17 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
       <div
         className="graph-header graph-grid"
         onContextMenu={columnMenu}
-        title={autoHidden.length ? `창이 좁아 숨긴 컬럼: ${autoHidden.map((k) => LABEL[k]).join(", ")}` : undefined}
+        title={autoHidden.length ? t("graph.columns.tooltip.autoHidden", { columns: autoHidden.map((k) => t(LABEL[k])).join(", ") }) : undefined}
       >
         {visible.map((k) => {
           const afterMessage = visible.indexOf(k) > visible.indexOf("message");
           return (
             <span key={k} className="graph-head-cell">
-              {LABEL[k]}
+              {t(LABEL[k])}
               {k !== "message" && (
                 <Resizer
                   className={afterMessage ? "edge-left" : "edge-right"}
-                  label={`${LABEL[k]} 너비`}
+                  label={t("graph.columns.label.width", { column: t(LABEL[k]) })}
                   value={k === "graph" ? graphWidth : layout[k]}
                   min={LIMITS[k][0]}
                   max={LIMITS[k][1]}
@@ -416,8 +443,8 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
         })}
         <button
           className="graph-columns-btn"
-          aria-label="표시할 컬럼 선택"
-          title="표시할 컬럼 (헤더 우클릭으로도 열 수 있음)"
+          aria-label={t("graph.columns.aria.choose")}
+          title={t("graph.columns.tooltip.choose")}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             columnMenu({ clientX: r.right, clientY: r.bottom + 2 });
@@ -427,7 +454,7 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
         </button>
       </div>
       <div className="graph-scroll" ref={scrollRef} onScroll={onScroll}>
-        {rows.length === 0 && <div className="empty">아직 커밋이 없습니다. 파일을 만들고 첫 커밋을 해 보세요.</div>}
+        {rows.length === 0 && <div className="empty">{t("graph.list.empty")}</div>}
         <div style={{ height: rows.length * ROW_HEIGHT, position: "relative" }}>
           {rows.slice(range.start, range.end).map((row, i) => {
             const index = range.start + i;
@@ -452,6 +479,7 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
                 minute={minute}
                 wipSummary={row.isWip ? wipSummary : ""}
                 wipStats={row.isWip ? wipStats : null}
+                text={rowText}
                 onSelect={onSelect}
                 onContextMenu={onRowContextMenu}
                 onRefDoubleClick={onRefDoubleClick}
@@ -464,12 +492,12 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
       {truncated && (
         <div className="truncated">
           {loadingMore ? (
-            "이전 커밋 불러오는 중…"
+            t("graph.list.status.loadingMore")
           ) : (
             <>
-              <span className="truncated-count">최근 {commitCount.toLocaleString()}개 커밋 표시 중</span>
+              <span className="truncated-count">{t("graph.list.status.shown", { n: commitCount.toLocaleString() })}</span>
               <button className="link" onClick={onLoadMore}>
-                더 불러오기
+                {t("graph.list.action.loadMore")}
               </button>
             </>
           )}

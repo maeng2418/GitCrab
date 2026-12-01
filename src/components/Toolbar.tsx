@@ -1,6 +1,7 @@
 import type { PullMode } from "../types";
 import type { ReactNode } from "react";
 import { useContextMenu } from "./ContextMenu";
+import { t, type Key } from "../i18n";
 import {
   BranchIcon,
   ChevronDown,
@@ -20,11 +21,12 @@ import {
 
 export type PullChoice = PullMode | "fetch";
 
-export const PULL_LABEL: Record<PullChoice, string> = {
-  fetch: "Fetch All",
-  merge: "Pull (가능하면 fast-forward)",
-  ffOnly: "Pull (fast-forward만)",
-  rebase: "Pull (rebase)",
+/** Translation keys: show with `t(PULL_LABEL[choice])`. */
+export const PULL_LABEL: Record<PullChoice, Key> = {
+  fetch: "repo.pullMode.option.fetch",
+  merge: "repo.pullMode.option.merge",
+  ffOnly: "repo.pullMode.option.ffOnly",
+  rebase: "repo.pullMode.option.rebase",
 };
 
 interface Props {
@@ -72,25 +74,25 @@ export function Toolbar(p: Props) {
 
   return (
     <header className="toolbar">
-      <button className={`tool-btn${p.leftOpen ? " on" : ""}`} aria-pressed={p.leftOpen} onClick={p.onToggleLeft} title="좌측 패널 (⌘J)" aria-label="좌측 패널 토글">
+      <button className={`tool-btn${p.leftOpen ? " on" : ""}`} aria-pressed={p.leftOpen} onClick={p.onToggleLeft} title={t("repo.toolbar.tooltip.leftPanel")} aria-label={t("repo.toolbar.aria.leftPanel")}>
         <span className="tool-icon">
           <PanelIcon size={16} />
         </span>
       </button>
       <div className="repo-crumb" title={p.repoPath}>
-        <span className="crumb-label">저장소</span>
+        <span className="crumb-label">{t("repo.toolbar.label.repository")}</span>
         <span className="crumb-value">{p.repoName}</span>
       </div>
       <span className="crumb-sep">›</span>
       <div className="repo-crumb">
-        <span className="crumb-label">브랜치</span>
-        <span className={`crumb-value mono${p.branch ? "" : " warn"}`}>{p.branch ?? "HEAD 분리됨"}</span>
+        <span className="crumb-label">{t("repo.toolbar.label.branch")}</span>
+        <span className={`crumb-value mono${p.branch ? "" : " warn"}`}>{p.branch ?? t("repo.toolbar.status.detached")}</span>
       </div>
       <span className="spacer" />
       <ToolButton
         icon={<UndoIcon size={16} />}
         label="Undo"
-        title={p.undoLabel ? `실행 취소: ${p.undoLabel} (⌘Z)` : "실행 취소할 작업 없음"}
+        title={p.undoLabel ? t("repo.toolbar.tooltip.undo", { action: p.undoLabel }) : t("repo.toolbar.tooltip.undoNone")}
         disabled={busy || !p.undoLabel}
         showLabel={p.showLabels}
         onClick={p.onUndo}
@@ -98,7 +100,7 @@ export function Toolbar(p: Props) {
       <ToolButton
         icon={<RedoIcon size={16} />}
         label="Redo"
-        title={p.redoLabel ? `다시 실행: ${p.redoLabel} (⌘⇧Z)` : "다시 실행할 작업 없음"}
+        title={p.redoLabel ? t("repo.toolbar.tooltip.redo", { action: p.redoLabel }) : t("repo.toolbar.tooltip.redoNone")}
         disabled={busy || !p.redoLabel}
         showLabel={p.showLabels}
         onClick={p.onRedo}
@@ -108,7 +110,7 @@ export function Toolbar(p: Props) {
         <ToolButton
           icon={<PullIcon size={16} />}
           label="Pull"
-          title={`${PULL_LABEL[p.defaultPull]} (⌘L: Fetch)`}
+          title={t("repo.toolbar.tooltip.pull", { mode: t(PULL_LABEL[p.defaultPull]) })}
           disabled={pullDisabled}
           showLabel={p.showLabels}
           onClick={() => p.onPull(p.defaultPull, false)}
@@ -116,13 +118,13 @@ export function Toolbar(p: Props) {
         <button
           className="tool-caret"
           disabled={busy}
-          aria-label="Pull 옵션"
+          aria-label={t("repo.toolbar.aria.pullOptions")}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             openMenu(
               { clientX: r.left, clientY: r.bottom + 2 },
               (Object.keys(PULL_LABEL) as PullChoice[]).map((choice) => ({
-                label: `${choice === p.defaultPull ? "✓ " : "   "}${PULL_LABEL[choice]}`,
+                label: `${choice === p.defaultPull ? "✓ " : "   "}${t(PULL_LABEL[choice])}`,
                 disabled: p.detached && choice !== "fetch",
                 onClick: () => p.onPull(choice, true),
               })),
@@ -133,14 +135,14 @@ export function Toolbar(p: Props) {
         </button>
       </div>
       <ToolButton icon={<PushIcon size={16} />} label="Push" disabled={busy || !p.branch} showLabel={p.showLabels} onClick={p.onPush} />
-      <ToolButton icon={<BranchIcon size={16} />} label="Branch" title="브랜치 만들기 (⌘B)" disabled={busy} showLabel={p.showLabels} onClick={p.onBranch} />
+      <ToolButton icon={<BranchIcon size={16} />} label="Branch" title={t("repo.toolbar.tooltip.branch")} disabled={busy} showLabel={p.showLabels} onClick={p.onBranch} />
       <ToolButton icon={<StashIcon size={16} />} label="Stash" disabled={busy} showLabel={p.showLabels} onClick={p.onStash} />
-      <ToolButton icon={<PopIcon size={16} />} label="Pop" title="최근 stash pop" disabled={busy || p.stashCount === 0} showLabel={p.showLabels} onClick={p.onPop} />
+      <ToolButton icon={<PopIcon size={16} />} label="Pop" title={t("repo.toolbar.tooltip.pop")} disabled={busy || p.stashCount === 0} showLabel={p.showLabels} onClick={p.onPop} />
       <span className="tool-divider" />
-      <ToolButton icon={<TerminalIcon size={16} />} label="터미널" showLabel={p.showLabels} onClick={p.onTerminal} />
-      <ToolButton icon={<EditorIcon size={16} />} label="에디터" showLabel={p.showLabels} onClick={p.onEditor} />
-      <ToolButton icon={<FolderIcon size={16} />} label="폴더" showLabel={p.showLabels} onClick={p.onFolder} />
-      <ToolButton icon={<SearchIcon size={16} />} label="검색" title="커밋 검색 (⌘F)" showLabel={p.showLabels} onClick={p.onSearch} />
+      <ToolButton icon={<TerminalIcon size={16} />} label={t("repo.toolbar.action.terminal")} showLabel={p.showLabels} onClick={p.onTerminal} />
+      <ToolButton icon={<EditorIcon size={16} />} label={t("repo.toolbar.action.editor")} showLabel={p.showLabels} onClick={p.onEditor} />
+      <ToolButton icon={<FolderIcon size={16} />} label={t("repo.toolbar.action.folder")} showLabel={p.showLabels} onClick={p.onFolder} />
+      <ToolButton icon={<SearchIcon size={16} />} label={t("repo.toolbar.action.search")} title={t("repo.toolbar.tooltip.search")} showLabel={p.showLabels} onClick={p.onSearch} />
       <span className="tool-divider" />
       {p.busy ? (
         <span className="busy-label" role="status">
@@ -148,7 +150,7 @@ export function Toolbar(p: Props) {
           {p.busy}…
         </span>
       ) : (
-        <ToolButton icon={<RefreshIcon size={16} />} label="새로고침" showLabel={p.showLabels} onClick={p.onRefresh} />
+        <ToolButton icon={<RefreshIcon size={16} />} label={t("common.ui.action.refresh")} showLabel={p.showLabels} onClick={p.onRefresh} />
       )}
     </header>
   );

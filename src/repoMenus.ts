@@ -1,4 +1,5 @@
 import type { MenuItem } from "./components/ContextMenu";
+import { t } from "./i18n";
 import type { Action, GraphRow, LocalBranch, Outcome, RefLabel, RemoteBranch, ResetMode, Stash, Tag } from "./types";
 
 export type RunResult = { ok: true; outcome: Outcome } | { ok: false; error: string };
@@ -21,7 +22,8 @@ export interface MenuContext {
   head: string | null;
   run: (action: Action, opts?: { silent?: boolean }) => Promise<RunResult>;
   dialogs: DialogsLike;
-  copy: (text: string, what: string) => void;
+  /** Copies `text` and shows `message`. */
+  copy: (text: string, message: string) => void;
   isSoloed: (fullName: string) => boolean;
   isHidden: (fullName: string) => boolean;
   toggleSolo: (fullName: string) => void;
@@ -38,26 +40,26 @@ export function flows(ctx: MenuContext) {
   return {
     async createBranch(start: string, startLabel: string) {
       const name = await dialogs.prompt({
-        title: "브랜치 만들기",
-        label: `시작 지점: ${startLabel}`,
+        title: t("menu.branch.title.create"),
+        label: t("menu.branch.label.startPoint", { start: startLabel }),
         placeholder: "feature/my-branch",
-        confirmLabel: "만들고 체크아웃",
+        confirmLabel: t("menu.branch.action.createAndCheckout"),
       });
       if (name) await run({ type: "createBranch", name, start, checkout: true });
     },
     async renameBranch(old: string) {
-      const name = (await dialogs.prompt({ title: "브랜치 이름 바꾸기", label: `현재 이름: ${old}`, initial: old, confirmLabel: "이름 바꾸기" }))?.trim();
+      const name = (await dialogs.prompt({ title: t("menu.branch.title.rename"), label: t("menu.branch.label.currentName", { name: old }), initial: old, confirmLabel: t("menu.branch.action.renameConfirm") }))?.trim();
       if (name && name !== old) await run({ type: "renameBranch", old, new: name });
     },
     async deleteBranch(name: string) {
-      if (!(await dialogs.confirm({ title: `${name} 브랜치를 삭제할까요?`, confirmLabel: "삭제", danger: true }))) return;
+      if (!(await dialogs.confirm({ title: t("menu.branch.confirm.delete", { branch: name }), confirmLabel: t("common.ui.action.delete"), danger: true }))) return;
       const res = await run({ type: "deleteBranch", name, force: false }, { silent: true });
       if (res.ok) return;
       if (res.error.includes("not fully merged")) {
         const force = await dialogs.confirm({
-          title: `${name}에 머지되지 않은 커밋이 있습니다`,
-          message: "강제로 삭제하면 다른 브랜치에서 참조하지 않는 커밋을 잃을 수 있습니다.",
-          confirmLabel: "강제 삭제",
+          title: t("menu.branch.confirm.forceDelete", { branch: name }),
+          message: t("menu.branch.help.forceDelete"),
+          confirmLabel: t("menu.branch.action.forceDelete"),
           danger: true,
         });
         if (force) await run({ type: "deleteBranch", name, force: true });
@@ -67,9 +69,9 @@ export function flows(ctx: MenuContext) {
     },
     async deleteRemoteBranch(remote: string, branch: string) {
       const ok = await dialogs.confirm({
-        title: `원격 브랜치 ${remote}/${branch}를 삭제할까요?`,
-        message: "원격 저장소에서 브랜치가 삭제되어 다른 사람에게도 영향을 줍니다.",
-        confirmLabel: "원격에서 삭제",
+        title: t("menu.remoteBranch.confirm.delete", { branch: `${remote}/${branch}` }),
+        message: t("menu.remoteBranch.help.delete"),
+        confirmLabel: t("menu.remoteBranch.action.deleteConfirm"),
         danger: true,
       });
       if (ok) await run({ type: "deleteRemoteBranch", remote, branch });
@@ -77,9 +79,9 @@ export function flows(ctx: MenuContext) {
     async reset(target: string, label: string, mode: ResetMode) {
       if (mode === "hard") {
         const ok = await dialogs.confirm({
-          title: `${label}(으)로 hard 리셋할까요?`,
-          message: "커밋되지 않은 변경 사항이 모두 사라집니다.",
-          confirmLabel: "Hard 리셋",
+          title: t("menu.reset.confirm.hard", { target: label }),
+          message: t("menu.reset.help.hard"),
+          confirmLabel: t("menu.reset.action.hard"),
           danger: true,
         });
         if (!ok) return;
@@ -87,29 +89,29 @@ export function flows(ctx: MenuContext) {
       await run({ type: "reset", target, mode });
     },
     async createTag(target: string, annotated: boolean) {
-      const name = await dialogs.prompt({ title: annotated ? "주석 태그 만들기" : "태그 만들기", placeholder: "v1.0.0", confirmLabel: "다음" });
+      const name = await dialogs.prompt({ title: annotated ? t("menu.tag.title.createAnnotated") : t("menu.tag.title.create"), placeholder: "v1.0.0", confirmLabel: t("menu.tag.action.next") });
       if (!name) return;
       let message: string | null = null;
       if (annotated) {
-        message = await dialogs.prompt({ title: `${name} 태그 메시지`, multiline: true, confirmLabel: "태그 만들기" });
+        message = await dialogs.prompt({ title: t("menu.tag.title.message", { tag: name }), multiline: true, confirmLabel: t("menu.tag.action.create") });
         if (message === null) return;
       }
       await run({ type: "createTag", name, target, message });
     },
     async deleteTag(name: string) {
-      if (await dialogs.confirm({ title: `태그 ${name}을(를) 삭제할까요?`, confirmLabel: "삭제", danger: true })) {
+      if (await dialogs.confirm({ title: t("menu.tag.confirm.delete", { tag: name }), confirmLabel: t("common.ui.action.delete"), danger: true })) {
         await run({ type: "deleteTag", name });
       }
     },
     async stashSave() {
-      const message = await dialogs.prompt({ title: "변경 사항 stash", placeholder: "메시지 (선택)", confirmLabel: "Stash" });
+      const message = await dialogs.prompt({ title: t("menu.stash.title.save"), placeholder: t("menu.stash.placeholder.message"), confirmLabel: "Stash" });
       if (message !== null) await run({ type: "stashSave", message: message || null });
     },
     async stashDrop(stash: Stash) {
       const ok = await dialogs.confirm({
-        title: "stash를 삭제할까요?",
-        message: `"${stash.message}" — 되돌릴 수 없습니다.`,
-        confirmLabel: "삭제",
+        title: t("menu.stash.confirm.drop"),
+        message: t("menu.stash.help.drop", { message: stash.message }),
+        confirmLabel: t("common.ui.action.delete"),
         danger: true,
       });
       if (ok) await run({ type: "stashDrop", index: stash.index });
@@ -120,16 +122,16 @@ export function flows(ctx: MenuContext) {
 function resetSubmenu(ctx: MenuContext, target: string, label: string): MenuItem[] {
   const f = flows(ctx);
   return [
-    { label: "Soft — 모든 변경 유지", onClick: () => void f.reset(target, label, "soft") },
-    { label: "Mixed — 작업 파일 유지, 인덱스 초기화", onClick: () => void f.reset(target, label, "mixed") },
-    { label: "Hard — 모든 변경 버리기", danger: true, onClick: () => void f.reset(target, label, "hard") },
+    { label: t("menu.reset.option.soft"), onClick: () => void f.reset(target, label, "soft") },
+    { label: t("menu.reset.option.mixed"), onClick: () => void f.reset(target, label, "mixed") },
+    { label: t("menu.reset.option.hard"), danger: true, onClick: () => void f.reset(target, label, "hard") },
   ];
 }
 
 function visibilityItems(ctx: MenuContext, fullName: string, name: string): MenuItem[] {
   return [
-    { label: ctx.isSoloed(fullName) ? `${name} solo 해제` : `${name}만 보기 (Solo)`, onClick: () => ctx.toggleSolo(fullName) },
-    { label: ctx.isHidden(fullName) ? `${name} 그래프에 표시` : `${name} 그래프에서 숨기기`, onClick: () => ctx.toggleHidden(fullName) },
+    { label: ctx.isSoloed(fullName) ? t("menu.ref.action.unsolo", { ref: name }) : t("menu.ref.action.solo", { ref: name }), onClick: () => ctx.toggleSolo(fullName) },
+    { label: ctx.isHidden(fullName) ? t("menu.ref.action.show", { ref: name }) : t("menu.ref.action.hide", { ref: name }), onClick: () => ctx.toggleHidden(fullName) },
   ];
 }
 
@@ -137,8 +139,8 @@ function visibilityItems(ctx: MenuContext, fullName: string, name: string): Menu
 function integrateItems(ctx: MenuContext, target: string): MenuItem[] {
   if (!ctx.current || target === ctx.current) return [];
   return [
-    { label: `${target} → ${ctx.current} 머지`, onClick: () => void ctx.run({ type: "merge", target }) },
-    { label: `${ctx.current} 브랜치를 ${target} 위로 리베이스`, onClick: () => void ctx.run({ type: "rebase", onto: target }) },
+    { label: t("menu.ref.action.merge", { target, current: ctx.current }), onClick: () => void ctx.run({ type: "merge", target }) },
+    { label: t("menu.ref.action.rebaseOnto", { current: ctx.current, target }), onClick: () => void ctx.run({ type: "rebase", onto: target }) },
   ];
 }
 
@@ -146,10 +148,10 @@ export function commitMenu(ctx: MenuContext, row: GraphRow, onStageAll: () => vo
   const f = flows(ctx);
   if (row.isWip) {
     return [
-      { label: "모든 변경 stash", onClick: () => void f.stashSave() },
+      { label: t("menu.wip.action.stashAll"), onClick: () => void f.stashSave() },
       "separator",
-      { label: "모두 스테이징", hint: "⌘⇧S", onClick: onStageAll },
-      { label: "모두 언스테이징", hint: "⌘⇧U", onClick: onUnstageAll },
+      { label: t("menu.wip.action.stageAll"), hint: "⌘⇧S", onClick: onStageAll },
+      { label: t("menu.wip.action.unstageAll"), hint: "⌘⇧U", onClick: onUnstageAll },
     ];
   }
   const locals = row.refs.filter((r) => r.kind === "local");
@@ -158,35 +160,35 @@ export function commitMenu(ctx: MenuContext, row: GraphRow, onStageAll: () => vo
   const label = firstRef?.name ?? short(row.sha);
 
   return [
-    ...locals.filter((b) => !b.isHead).map((b) => ({ label: `${b.name} 체크아웃`, onClick: () => void ctx.run({ type: "checkout", target: b.name }) })),
+    ...locals.filter((b) => !b.isHead).map((b) => ({ label: t("menu.branch.action.checkout", { branch: b.name }), onClick: () => void ctx.run({ type: "checkout", target: b.name }) })),
     ...remotes.map((r) => {
       const [remote, ...rest] = r.name.split("/");
-      return { label: `${r.name} 체크아웃`, onClick: () => void ctx.run({ type: "checkoutRemote", remote, branch: rest.join("/") }) };
+      return { label: t("menu.branch.action.checkout", { branch: r.name }), onClick: () => void ctx.run({ type: "checkoutRemote", remote, branch: rest.join("/") }) };
     }),
     ...(firstRef && !firstRef.isHead ? integrateItems(ctx, firstRef.name) : []),
     ...(!firstRef && ctx.current && row.sha !== ctx.head
-      ? [{ label: `${ctx.current} 브랜치를 이 커밋 위로 리베이스`, onClick: () => void ctx.run({ type: "rebase", onto: row.sha }) }]
+      ? [{ label: t("menu.commit.action.rebaseOnto", { current: ctx.current }), onClick: () => void ctx.run({ type: "rebase", onto: row.sha }) }]
       : []),
     "separator",
-    { label: "이 커밋 체크아웃 (detached)", onClick: () => void ctx.run({ type: "checkout", target: row.sha }) },
-    { label: "여기서 브랜치 만들기", hint: "⌘B", onClick: () => void f.createBranch(row.sha, label) },
-    ...locals.map((b) => ({ label: `${b.name} 이름 바꾸기`, onClick: () => void f.renameBranch(b.name) })),
-    ...(row.sha !== ctx.head ? [{ label: "커밋 체리픽", onClick: () => void ctx.run({ type: "cherryPick", sha: row.sha }) }] : []),
-    ...(ctx.current ? [{ label: `${ctx.current} 브랜치를 이 커밋으로 리셋`, submenu: resetSubmenu(ctx, row.sha, short(row.sha)) }] : []),
+    { label: t("menu.commit.action.checkout"), onClick: () => void ctx.run({ type: "checkout", target: row.sha }) },
+    { label: t("menu.branch.action.createHere"), hint: "⌘B", onClick: () => void f.createBranch(row.sha, label) },
+    ...locals.map((b) => ({ label: t("menu.branch.action.rename", { branch: b.name }), onClick: () => void f.renameBranch(b.name) })),
+    ...(row.sha !== ctx.head ? [{ label: t("menu.commit.action.cherryPick"), onClick: () => void ctx.run({ type: "cherryPick", sha: row.sha }) }] : []),
+    ...(ctx.current ? [{ label: t("menu.commit.action.resetTo", { current: ctx.current }), submenu: resetSubmenu(ctx, row.sha, short(row.sha)) }] : []),
     ...(ctx.current && row.sha !== ctx.head
-      ? [{ label: `${ctx.current} 브랜치를 여기서부터 인터랙티브 리베이스`, onClick: () => ctx.interactiveRebase(row.sha) }]
+      ? [{ label: t("menu.commit.action.interactiveRebase", { current: ctx.current }), onClick: () => ctx.interactiveRebase(row.sha) }]
       : []),
-    { label: "커밋 되돌리기 (revert)", onClick: () => void ctx.run({ type: "revert", sha: row.sha }) },
+    { label: t("menu.commit.action.revert"), onClick: () => void ctx.run({ type: "revert", sha: row.sha }) },
     "separator",
-    ...locals.filter((b) => !b.isHead).map((b) => ({ label: `${b.name} 삭제`, danger: true, onClick: () => void f.deleteBranch(b.name) })),
+    ...locals.filter((b) => !b.isHead).map((b) => ({ label: t("menu.branch.action.delete", { branch: b.name }), danger: true, onClick: () => void f.deleteBranch(b.name) })),
     "separator",
-    { label: "커밋 SHA 복사", onClick: () => ctx.copy(row.sha, "커밋 SHA") },
-    ...(firstRef ? [{ label: "브랜치 이름 복사", onClick: () => ctx.copy(firstRef.name, "브랜치 이름") }] : []),
+    { label: t("menu.commit.action.copySha"), onClick: () => ctx.copy(row.sha, t("menu.commit.message.shaCopied")) },
+    ...(firstRef ? [{ label: t("menu.branch.action.copyName"), onClick: () => ctx.copy(firstRef.name, t("menu.branch.message.nameCopied")) }] : []),
     "separator",
     ...(firstRef ? visibilityItems(ctx, firstRef.fullName, firstRef.name) : []),
     "separator",
-    { label: "여기에 태그 만들기", onClick: () => void f.createTag(row.sha, false) },
-    { label: "여기에 주석 태그 만들기", onClick: () => void f.createTag(row.sha, true) },
+    { label: t("menu.tag.action.createHere"), onClick: () => void f.createTag(row.sha, false) },
+    { label: t("menu.tag.action.createAnnotatedHere"), onClick: () => void f.createTag(row.sha, true) },
   ];
 }
 
@@ -194,21 +196,21 @@ export function localBranchMenu(ctx: MenuContext, b: LocalBranch): MenuItem[] {
   const f = flows(ctx);
   const full = `refs/heads/${b.name}`;
   return [
-    ...(!b.isHead ? [{ label: `${b.name} 체크아웃`, onClick: () => void ctx.run({ type: "checkout", target: b.name }) }] : []),
+    ...(!b.isHead ? [{ label: t("menu.branch.action.checkout", { branch: b.name }), onClick: () => void ctx.run({ type: "checkout", target: b.name }) }] : []),
     ...integrateItems(ctx, b.name),
     ...(b.isHead
       ? [
           { label: "Pull", onClick: () => void ctx.run({ type: "pull", mode: "merge" }) },
-          { label: b.upstream ? `Push → ${b.upstream}` : "Push (upstream 설정)", onClick: () => void ctx.run({ type: "push" }) },
+          { label: b.upstream ? `Push → ${b.upstream}` : t("menu.branch.action.pushSetUpstream"), onClick: () => void ctx.run({ type: "push" }) },
         ]
       : []),
     "separator",
-    { label: "여기서 브랜치 만들기", onClick: () => void f.createBranch(b.name, b.name) },
-    { label: `${b.name} 이름 바꾸기`, onClick: () => void f.renameBranch(b.name) },
-    ...(!b.isHead ? [{ label: `${b.name} 삭제`, danger: true, onClick: () => void f.deleteBranch(b.name) }] : []),
+    { label: t("menu.branch.action.createHere"), onClick: () => void f.createBranch(b.name, b.name) },
+    { label: t("menu.branch.action.rename", { branch: b.name }), onClick: () => void f.renameBranch(b.name) },
+    ...(!b.isHead ? [{ label: t("menu.branch.action.delete", { branch: b.name }), danger: true, onClick: () => void f.deleteBranch(b.name) }] : []),
     "separator",
-    { label: "브랜치 이름 복사", onClick: () => ctx.copy(b.name, "브랜치 이름") },
-    { label: "커밋 SHA 복사", onClick: () => ctx.copy(b.sha, "커밋 SHA") },
+    { label: t("menu.branch.action.copyName"), onClick: () => ctx.copy(b.name, t("menu.branch.message.nameCopied")) },
+    { label: t("menu.commit.action.copySha"), onClick: () => ctx.copy(b.sha, t("menu.commit.message.shaCopied")) },
     "separator",
     ...visibilityItems(ctx, full, b.name),
   ];
@@ -217,38 +219,38 @@ export function localBranchMenu(ctx: MenuContext, b: LocalBranch): MenuItem[] {
 export function remoteBranchMenu(ctx: MenuContext, r: RemoteBranch): MenuItem[] {
   const f = flows(ctx);
   return [
-    { label: `${r.name} 체크아웃`, onClick: () => void ctx.run({ type: "checkoutRemote", remote: r.remote, branch: r.branch }) },
+    { label: t("menu.branch.action.checkout", { branch: r.name }), onClick: () => void ctx.run({ type: "checkoutRemote", remote: r.remote, branch: r.branch }) },
     ...integrateItems(ctx, r.name),
     "separator",
-    { label: "여기서 브랜치 만들기", onClick: () => void f.createBranch(r.name, r.name) },
-    { label: `${r.name} 원격에서 삭제`, danger: true, onClick: () => void f.deleteRemoteBranch(r.remote, r.branch) },
+    { label: t("menu.branch.action.createHere"), onClick: () => void f.createBranch(r.name, r.name) },
+    { label: t("menu.remoteBranch.action.delete", { branch: r.name }), danger: true, onClick: () => void f.deleteRemoteBranch(r.remote, r.branch) },
     "separator",
-    { label: "브랜치 이름 복사", onClick: () => ctx.copy(r.name, "브랜치 이름") },
+    { label: t("menu.branch.action.copyName"), onClick: () => ctx.copy(r.name, t("menu.branch.message.nameCopied")) },
     "separator",
     ...visibilityItems(ctx, `refs/remotes/${r.name}`, r.name),
   ];
 }
 
-export function tagMenu(ctx: MenuContext, t: Tag): MenuItem[] {
+export function tagMenu(ctx: MenuContext, tag: Tag): MenuItem[] {
   const f = flows(ctx);
   return [
-    { label: `${t.name} 커밋 체크아웃 (detached)`, onClick: () => void ctx.run({ type: "checkout", target: `refs/tags/${t.name}` }) },
-    ...integrateItems(ctx, t.name),
-    { label: "여기서 브랜치 만들기", onClick: () => void f.createBranch(t.name, t.name) },
+    { label: t("menu.tag.action.checkout", { tag: tag.name }), onClick: () => void ctx.run({ type: "checkout", target: `refs/tags/${tag.name}` }) },
+    ...integrateItems(ctx, tag.name),
+    { label: t("menu.branch.action.createHere"), onClick: () => void f.createBranch(tag.name, tag.name) },
     "separator",
-    { label: `태그 ${t.name} 삭제`, danger: true, onClick: () => void f.deleteTag(t.name) },
-    { label: "태그 이름 복사", onClick: () => ctx.copy(t.name, "태그 이름") },
+    { label: t("menu.tag.action.delete", { tag: tag.name }), danger: true, onClick: () => void f.deleteTag(tag.name) },
+    { label: t("menu.tag.action.copyName"), onClick: () => ctx.copy(tag.name, t("menu.tag.message.nameCopied")) },
     "separator",
-    ...visibilityItems(ctx, `refs/tags/${t.name}`, t.name),
+    ...visibilityItems(ctx, `refs/tags/${tag.name}`, tag.name),
   ];
 }
 
 export function stashMenu(ctx: MenuContext, s: Stash): MenuItem[] {
   const f = flows(ctx);
   return [
-    { label: "Stash 적용 (apply)", onClick: () => void ctx.run({ type: "stashApply", index: s.index }) },
+    { label: t("menu.stash.action.apply"), onClick: () => void ctx.run({ type: "stashApply", index: s.index }) },
     { label: "Stash pop", onClick: () => void ctx.run({ type: "stashPop", index: s.index }) },
     "separator",
-    { label: "Stash 삭제", danger: true, onClick: () => void f.stashDrop(s) },
+    { label: t("menu.stash.action.drop"), danger: true, onClick: () => void f.stashDrop(s) },
   ];
 }

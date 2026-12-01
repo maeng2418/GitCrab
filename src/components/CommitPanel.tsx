@@ -10,6 +10,7 @@ import { DiffStats, FileStatusIcon } from "./DiffStats";
 import { FileList, FileListToolbar } from "./FileList";
 import { Resizer } from "./Resizer";
 import { EditorIcon } from "./icons";
+import { t, tn } from "../i18n";
 
 const pathOf = (f: FileChange) => f.path;
 const statusOf = (f: FileChange) => f.status;
@@ -104,7 +105,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
   // Leaving the commit cancels an unfinished edit.
   const editing = reword && reword.sha === sha ? reword : null;
 
-  if (!detail) return <div className="panel"><div className="empty">불러오는 중…</div></div>;
+  if (!detail) return <div className="panel"><div className="empty">{t("common.ui.status.loading")}</div></div>;
 
   const startReword = () => {
     if (editing || busy || !rewordPlan) return;
@@ -130,9 +131,9 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
     <div className="panel commit-detail">
       {wipCount > 0 && (
         <div className="wip-banner">
-          <span>작업 디렉터리에 변경된 파일 {wipCount}개</span>
+          <span>{t("commit.wipBanner.status.changed", { n: wipCount })}</span>
           <button className="btn small" onClick={onViewChanges}>
-            변경 보기
+            {t("commit.wipBanner.action.view")}
           </button>
         </div>
       )}
@@ -141,7 +142,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
           <span className="dim">commit:</span> <span className="mono">{detail.sha.slice(0, 7)}</span>
         </span>
         <button className="btn ghost small" onClick={() => void navigator.clipboard.writeText(detail.sha)} title={detail.sha}>
-          SHA 복사
+          {t("commit.detail.action.copySha")}
         </button>
       </div>
       {editing ? (
@@ -150,7 +151,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
             className="input reword-summary"
             value={editing.summary}
             autoFocus
-            aria-label="커밋 요약"
+            aria-label={t("commit.reword.aria.summary")}
             onChange={(e) => setReword({ ...editing, summary: e.target.value })}
             onKeyDown={(e) => {
               if (e.key === "Escape") setReword(null);
@@ -160,8 +161,8 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
           <textarea
             className="input reword-description"
             value={editing.description}
-            placeholder="설명 (선택)"
-            aria-label="커밋 설명"
+            placeholder={t("commit.reword.placeholder.description")}
+            aria-label={t("commit.reword.aria.description")}
             onChange={(e) => setReword({ ...editing, description: e.target.value })}
             onKeyDown={(e) => {
               if (e.key === "Escape") setReword(null);
@@ -174,10 +175,10 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
           className={`commit-message-box${rewordPlan ? " editable" : ""}`}
           style={{ maxHeight: layout.messageBox }}
           onDoubleClick={rewordPlan ? startReword : undefined}
-          title={rewordPlan ? "더블클릭하여 커밋 메시지 수정" : undefined}
+          title={rewordPlan ? t("commit.reword.tooltip.doubleClick") : undefined}
         >
           {rewordPlan && (
-            <button className="btn ghost small icon-only reword-btn" aria-label="커밋 메시지 수정" title="커밋 메시지 수정" onClick={startReword}>
+            <button className="btn ghost small icon-only reword-btn" aria-label={t("commit.reword.action.start")} title={t("commit.reword.action.start")} onClick={startReword}>
               <EditorIcon size={13} />
             </button>
           )}
@@ -188,7 +189,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
       <Resizer
         axis="y"
         className="message-resizer"
-        label="커밋 메시지 높이"
+        label={t("commit.detail.label.messageHeight")}
         value={layout.messageBox}
         min={80}
         max={640}
@@ -198,14 +199,14 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
       {editing && (
         <div className="reword-actions">
           <p className="reword-note">
-            이 메시지를 수정하면 커밋 {editing.plan.commits.length}개가 리베이스됩니다. 이미 push한 커밋이면 force push가 필요합니다.
+            {t("commit.reword.help.rebase", { n: editing.plan.commits.length })}
           </p>
           <div className="reword-buttons">
             <button className="btn reword-ok" disabled={!editing.summary.trim() || !rewordChanged || busy} onClick={submitReword} title="⌘Enter">
-              메시지 수정
+              {t("commit.reword.action.submit")}
             </button>
             <button className="btn reword-cancel" onClick={() => setReword(null)} title="Esc">
-              취소
+              {t("common.ui.action.cancel")}
             </button>
           </div>
         </div>
@@ -219,20 +220,24 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
             {detail.author}
           </div>
           <div className="dim small">
-            작성 <span className="commit-date">{fullDate(detail.authorTime)}</span>
+            {tn("commit.detail.label.authored", { date: <span className="commit-date">{fullDate(detail.authorTime)}</span> })}
           </div>
           {(detail.committer !== detail.author || detail.commitTime !== detail.authorTime) && (
             <div className="dim small">
-              커밋 {detail.committer !== detail.author && <span className="commit-date">{detail.committer} · </span>}
-              <span className="commit-date">{fullDate(detail.commitTime)}</span>
+              {detail.committer !== detail.author
+                ? tn("commit.detail.label.committedBy", {
+                    committer: <span className="commit-date">{detail.committer} · </span>,
+                    date: <span className="commit-date">{fullDate(detail.commitTime)}</span>,
+                  })
+                : tn("commit.detail.label.committed", { date: <span className="commit-date">{fullDate(detail.commitTime)}</span> })}
             </div>
           )}
         </div>
         <div className="commit-parents">
           <span className="dim">{detail.parents.length > 1 ? "parents:" : "parent:"}</span>
-          {detail.parents.length === 0 && <span className="dim">없음</span>}
+          {detail.parents.length === 0 && <span className="dim">{t("commit.detail.empty.parents")}</span>}
           {detail.parents.map((p) => (
-            <button key={p} className="link mono" onClick={() => onSelectCommit(p)} title={`${p} 로 이동`}>
+            <button key={p} className="link mono" onClick={() => onSelectCommit(p)} title={t("commit.detail.tooltip.goToParent", { sha: p })}>
               {p.slice(0, 7)}
             </button>
           ))}
@@ -241,9 +246,9 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
       <section className="file-section">
         <header>
           <DiffStats stats={stats} verbose />
-          {viewAll && <span className="dim small">전체 파일 {files.length}개</span>}
+          {viewAll && <span className="dim small">{t("commit.detail.status.allFiles", { n: files.length })}</span>}
         </header>
-        {detail.parents.length > 1 && <p className="hint">머지 커밋: 첫 번째 부모와 비교한 변경입니다.</p>}
+        {detail.parents.length > 1 && <p className="hint">{t("commit.detail.help.mergeCommit")}</p>}
         <FileListToolbar viewAll={viewAll} onViewAll={(v) => update({ viewAllFiles: v })} />
         <FileList
           files={files}

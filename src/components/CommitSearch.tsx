@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ChevronDown, CloseIcon, SearchIcon } from "./icons";
+import { t } from "../i18n";
 
 interface Props {
   query: string;
@@ -42,8 +43,8 @@ export function CommitSearch({ query, onQuery, matches, selected, onSelect, onCl
       <input
         ref={input}
         className="commit-search-input"
-        placeholder="커밋 검색 (메시지 · 작성자 · SHA · 브랜치)"
-        aria-label="커밋 검색"
+        placeholder={t("graph.search.placeholder")}
+        aria-label={t("graph.search.aria.input")}
         value={query}
         onChange={(e) => onQuery(e.target.value)}
         onKeyDown={(e) => {
@@ -57,17 +58,17 @@ export function CommitSearch({ query, onQuery, matches, selected, onSelect, onCl
           }
         }}
       />
-      <span className="commit-search-count" title={truncated ? `불러온 커밋 ${searched.toLocaleString()}개 안에서만 찾습니다. 그래프를 끝까지 내리면 더 불러옵니다.` : undefined}>
-        {query.trim() ? (matches.length ? `${at >= 0 ? at + 1 : "–"} / ${matches.length.toLocaleString()}` : "결과 없음") : ""}
+      <span className="commit-search-count" title={truncated ? t("graph.search.tooltip.truncated", { n: searched.toLocaleString() }) : undefined}>
+        {query.trim() ? (matches.length ? `${at >= 0 ? at + 1 : "–"} / ${matches.length.toLocaleString()}` : t("graph.search.empty")) : ""}
         {truncated && query.trim() ? " +" : ""}
       </span>
-      <button className="btn ghost small icon-only flip" disabled={matches.length === 0} onClick={() => go(-1)} title="이전 결과 (⇧Enter)" aria-label="이전 결과">
+      <button className="btn ghost small icon-only flip" disabled={matches.length === 0} onClick={() => go(-1)} title={t("graph.search.tooltip.previous")} aria-label={t("graph.search.aria.previous")}>
         <ChevronDown size={13} />
       </button>
-      <button className="btn ghost small icon-only" disabled={matches.length === 0} onClick={() => go(1)} title="다음 결과 (Enter)" aria-label="다음 결과">
+      <button className="btn ghost small icon-only" disabled={matches.length === 0} onClick={() => go(1)} title={t("graph.search.tooltip.next")} aria-label={t("graph.search.aria.next")}>
         <ChevronDown size={13} />
       </button>
-      <button className="btn ghost small icon-only" onClick={onClose} title="검색 닫기 (Esc)" aria-label="검색 닫기">
+      <button className="btn ghost small icon-only" onClick={onClose} title={t("graph.search.tooltip.close")} aria-label={t("graph.search.aria.close")}>
         <CloseIcon size={12} />
       </button>
     </div>

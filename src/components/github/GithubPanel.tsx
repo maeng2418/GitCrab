@@ -6,6 +6,7 @@ import { ago, ColumnResizer, GhClose, PanelToggle, GH_REFRESH, LabelChip, Loadin
 import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
 import { useEvent } from "../../useEvent";
+import { t } from "../../i18n";
 import { NewPull, PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
 import { DispatchDialog, RunDetail, RunRow } from "./ActionsView";
@@ -49,7 +50,7 @@ function IssueRow({ item, selected, onClick }: { item: GhIssue; selected: boolea
             ))}
           </span>
         </span>
-        {item.comments > 0 && <span className="gh-row-end dim small">댓글 {item.comments}</span>}
+        {item.comments > 0 && <span className="gh-row-end dim small">{t("github.list.status.commentCount", { n: item.comments })}</span>}
       </button>
     </li>
   );
@@ -117,15 +118,15 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
             </span>
             <span className="spacer" />
             <button className="btn primary small" onClick={() => (kind === "actions" ? setDispatching(true) : onRoute({ kind, id: "new" }))}>
-              <PlusIcon size={13} /> {kind === "pulls" ? "새 PR" : kind === "issues" ? "새 이슈" : "워크플로 실행"}
+              <PlusIcon size={13} /> {kind === "pulls" ? t("github.list.action.newPull") : kind === "issues" ? t("github.list.action.newIssue") : t("github.list.action.runWorkflow")}
             </button>
-            <button className="icon-btn" aria-label="그래프로 돌아가기" title="그래프로 돌아가기 (Esc)" onClick={() => onRoute(null)}>
+            <button className="icon-btn" aria-label={t("github.closeToGraph.aria")} title={t("github.closeToGraph.tooltip")} onClick={() => onRoute(null)}>
               <CloseIcon size={14} />
             </button>
           </div>
           {kind !== "actions" && (
             <div className="gh-filters">
-              <input className="input small-input" placeholder="제목 또는 #번호 검색" aria-label="목록 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input className="input small-input" placeholder={t("github.list.placeholder.search")} aria-label={t("github.list.aria.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
               <button className={`gh-chip${state === "open" ? " on" : ""}`} aria-pressed={state === "open"} onClick={() => setState("open")}>
                 Open
               </button>
@@ -138,20 +139,20 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
         <ul className="gh-rows gh-list-rows">
           {!list.data && (
             <li>
-              <Loading error={list.error} what="목록을" />
+              <Loading error={list.error} loading="github.list.status.loading" failed="github.list.error.load" />
             </li>
           )}
           {kind === "pulls" && pulls.data?.filter((p) => match(p.title, p.number)).map((p) => <IssueRow key={p.number} item={p} selected={route.id === p.number} onClick={() => onRoute({ kind, id: p.number })} />)}
           {kind === "issues" && issues.data?.filter((i) => match(i.title, i.number)).map((i) => <IssueRow key={i.number} item={i} selected={route.id === i.number} onClick={() => onRoute({ kind, id: i.number })} />)}
           {kind === "actions" && runs.data?.map((r) => <RunRow key={r.id} run={r} selected={route.id === r.id} onClick={() => onRoute({ kind, id: r.id })} />)}
-          {list.data?.length === 0 && <li className="gh-empty dim">{kind === "actions" ? "실행 기록이 없습니다." : state === "open" ? "열린 항목이 없습니다." : "닫힌 항목이 없습니다."}</li>}
+          {list.data?.length === 0 && <li className="gh-empty dim">{kind === "actions" ? t("github.list.empty.runs") : state === "open" ? t("github.list.empty.open") : t("github.list.empty.closed")}</li>}
         </ul>
       </div>
       )}
       {listOpen && <ColumnResizer which="ghList" />}
 
       {route.id === undefined ? (
-        <div className="gh-detail gh-placeholder dim">왼쪽 목록에서 항목을 선택하세요.</div>
+        <div className="gh-detail gh-placeholder dim">{t("github.detail.empty")}</div>
       ) : route.id === "new" ? (
         kind === "pulls" ? (
           <NewPull api={api} head={branch} branches={localBranches} onCancel={() => onRoute({ kind })} onCreated={(n) => (refresh(), onRoute({ kind, id: n }))} />
@@ -206,7 +207,7 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
     <section className="gh-nav-section">
       <div className="gh-nav-head">
         {/* Like the ref groups above: the header only folds the section; an item opens the screen. */}
-        <button className="gh-nav-open" aria-expanded={!folded[kind]} title={folded[kind] ? "펼치기" : "접기"} onClick={() => update({ ghNavCollapsed: { ...folded, [kind]: !folded[kind] } })}>
+        <button className="gh-nav-open" aria-expanded={!folded[kind]} title={folded[kind] ? t("github.nav.tooltip.unfold") : t("github.nav.tooltip.fold")} onClick={() => update({ ghNavCollapsed: { ...folded, [kind]: !folded[kind] } })}>
           <span className="gh-nav-fold" aria-hidden>
             {folded[kind] ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
           </span>
@@ -238,7 +239,7 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
         axis="y"
         invert
         className="gh-nav-resizer"
-        label="GitHub 영역 높이"
+        label={t("github.nav.label.resizer")}
         value={prefs.layout.ghNav}
         min={120}
         max={720}
@@ -258,9 +259,9 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
         data ? data.pullCount : "",
         list(
           (data?.pulls ?? []).map((p) => row("pulls", p.number, p.title, `#${p.number} · ${p.author?.login ?? "ghost"}${p.isDraft ? " · Draft" : ""}`, <span className={`gh-state-dot open${p.isDraft ? " draft" : ""}`} aria-hidden />)),
-          "열린 Pull Request가 없습니다",
+          t("github.nav.empty.pulls"),
         ),
-        <button className="gh-nav-add" aria-label="Pull Request 만들기" title="Pull Request 만들기" onClick={() => onRoute({ kind: "pulls", id: "new" })}>
+        <button className="gh-nav-add" aria-label={t("github.nav.tooltip.newPull")} title={t("github.nav.tooltip.newPull")} onClick={() => onRoute({ kind: "pulls", id: "new" })}>
           <PlusIcon size={12} />
         </button>,
       )}
@@ -270,27 +271,27 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
         data ? data.issueCount : "",
         list(
           (data?.issues ?? []).map((i) => row("issues", i.number, i.title, `#${i.number} · ${i.author?.login ?? "ghost"}`, <span className="gh-state-dot open" aria-hidden />)),
-          "열린 이슈가 없습니다",
+          t("github.nav.empty.issues"),
         ),
-        <button className="gh-nav-add" aria-label="이슈 만들기" title="이슈 만들기" onClick={() => onRoute({ kind: "issues", id: "new" })}>
+        <button className="gh-nav-add" aria-label={t("github.nav.tooltip.newIssue")} title={t("github.nav.tooltip.newIssue")} onClick={() => onRoute({ kind: "issues", id: "new" })}>
           <PlusIcon size={12} />
         </button>,
       )}
       {section(
         "actions",
         "ACTIONS",
-        data ? data.running > 0 ? <span className="gh-run-text running">실행 중 {data.running}</span> : "" : "",
+        data ? data.running > 0 ? <span className="gh-run-text running">{t("github.nav.status.running", { n: data.running })}</span> : "" : "",
         list(
           (data?.runs ?? []).map((r) => {
             const s = runState(r.status, r.conclusion);
-            return row("actions", r.id, r.display_title, `${r.name} · ${RUN_LABEL[s]}`, <span className={`gh-nav-run ${s}`} aria-hidden />);
+            return row("actions", r.id, r.display_title, `${r.name} · ${t(RUN_LABEL[s])}`, <span className={`gh-nav-run ${s}`} aria-hidden />);
           }),
-          "실행 기록이 없습니다",
+          t("github.nav.empty.runs"),
         ),
       )}
       {summary.error && !data && (
         <div className="gh-nav-error" title={summary.error}>
-          GitHub 정보를 불러오지 못했습니다
+          {t("github.nav.error.load")}
         </div>
       )}
     </div>

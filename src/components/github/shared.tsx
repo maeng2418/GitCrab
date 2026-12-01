@@ -8,6 +8,7 @@ import { useEvent } from "../../useEvent";
 import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
 import { CloseIcon, PanelIcon } from "../icons";
+import { t, type Key } from "../../i18n";
 
 export const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error: /, "");
 
@@ -64,7 +65,7 @@ export function StatePill({ kind, children }: { kind: "open" | "closed" | "merge
   return <span className={`gh-pill ${kind}`}>{children}</span>;
 }
 
-const ALERT_LABEL: Record<string, string> = { NOTE: "참고", TIP: "팁", IMPORTANT: "중요", WARNING: "경고", CAUTION: "주의" };
+const ALERT_LABEL: Record<string, Key> = { NOTE: "github.alert.label.note", TIP: "github.alert.label.tip", IMPORTANT: "github.alert.label.important", WARNING: "github.alert.label.warning", CAUTION: "github.alert.label.caution" };
 
 function inlines(nodes: Inline[]): ReactNode {
   return nodes.map((n, i) => {
@@ -123,7 +124,7 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
       case "quote":
         return (
           <blockquote key={i} className={b.alert ? `md-alert ${b.alert.toLowerCase()}` : undefined}>
-            {b.alert && <div className="md-alert-title">{ALERT_LABEL[b.alert]}</div>}
+            {b.alert && <div className="md-alert-title">{t(ALERT_LABEL[b.alert])}</div>}
             {blocks(b.blocks, tasks)}
           </blockquote>
         );
@@ -135,9 +136,9 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
             <li key={j} className={it.task === null ? undefined : "md-task"}>
               {it.task !== null &&
                 (tasks.onToggle ? (
-                  <input type="checkbox" className="md-task-box" checked={it.task} disabled={tasks.busy} aria-label={it.task ? "완료 해제" : "완료로 표시"} onChange={() => tasks.onToggle!(index)} />
+                  <input type="checkbox" className="md-task-box" checked={it.task} disabled={tasks.busy} aria-label={it.task ? t("github.task.aria.uncheck") : t("github.task.aria.check")} onChange={() => tasks.onToggle!(index)} />
                 ) : (
-                  <span className={`gh-check${it.task ? " on" : ""}`} role="img" aria-label={it.task ? "완료" : "미완료"}>
+                  <span className={`gh-check${it.task ? " on" : ""}`} role="img" aria-label={it.task ? t("github.task.aria.done") : t("github.task.aria.notDone")}>
                     {it.task ? "✓" : ""}
                   </span>
                 ))}
@@ -199,13 +200,13 @@ export const Body = memo(function Body({ text, onChange }: { text: string | null
       setError(errorText(e));
     });
   };
-  if (!tree.length) return <div className="gh-body dim">내용 없음</div>;
+  if (!tree.length) return <div className="gh-body dim">{t("github.body.empty")}</div>;
   return (
     <div className="gh-body md">
       {blocks(tree, { next: 0, onToggle: onChange ? toggle : undefined, busy: draft !== null })}
       {error && (
         <div className="gh-error" role="alert">
-          체크 상태를 저장하지 못했습니다: {error}
+          {t("github.body.error.saveTasks", { error })}
         </div>
       )}
     </div>
@@ -251,16 +252,16 @@ export function Composer(p: { placeholder: string; submitLabel: string; onSubmit
         </div>
       )}
       <div className="gh-composer-actions">
-        <span className="dim small">⌘Enter로 보내기</span>
+        <span className="dim small">{t("github.composer.help.submit")}</span>
         <span className="spacer" />
         {p.extra}
         {p.onCancel && (
           <button className="btn" onClick={p.onCancel}>
-            취소
+            {t("common.ui.action.cancel")}
           </button>
         )}
         <button className="btn primary" disabled={busy || (!body.trim() && !p.allowEmpty)} onClick={() => void submit()}>
-          {busy ? "보내는 중…" : p.submitLabel}
+          {busy ? t("github.composer.status.sending") : p.submitLabel}
         </button>
       </div>
     </div>
@@ -283,27 +284,27 @@ export function CommentCard(p: { login: string; time: string; body: string | nul
         <span className="spacer" />
         {p.canEdit && !editing && p.onEdit && (
           <button className="gh-link" onClick={() => setEditing(true)}>
-            편집
+            {t("github.comment.action.edit")}
           </button>
         )}
         {p.canEdit && p.onDelete &&
           (confirming ? (
             <>
               <button className="gh-link danger" onClick={() => guard(p.onDelete!())}>
-                삭제 확인
+                {t("github.comment.action.confirmDelete")}
               </button>
               <button className="gh-link" onClick={() => setConfirming(false)}>
-                취소
+                {t("common.ui.action.cancel")}
               </button>
             </>
           ) : (
             <button className="gh-link danger" onClick={() => setConfirming(true)}>
-              삭제
+              {t("common.ui.action.delete")}
             </button>
           ))}
       </div>
       {editing && p.onEdit ? (
-        <Composer placeholder="댓글 수정" submitLabel="저장" initial={p.body ?? ""} autoFocus onCancel={() => setEditing(false)} onSubmit={(body) => p.onEdit!(body).then(() => setEditing(false))} />
+        <Composer placeholder={t("github.comment.placeholder.edit")} submitLabel={t("common.ui.action.save")} initial={p.body ?? ""} autoFocus onCancel={() => setEditing(false)} onSubmit={(body) => p.onEdit!(body).then(() => setEditing(false))} />
       ) : (
         <Body text={p.body} onChange={p.onTasks ?? (p.canEdit ? p.onEdit : undefined)} />
       )}
@@ -408,9 +409,9 @@ function Picker({ spec, onClose }: { spec: PickerSpec; onClose: () => void }) {
         </div>
       )}
       {options === null && !error ? (
-        <div className="gh-picker-note dim">불러오는 중…</div>
+        <div className="gh-picker-note dim">{t("common.ui.status.loading")}</div>
       ) : shown.length === 0 ? (
-        <div className="gh-picker-note dim">{options?.length ? "일치하는 항목이 없습니다" : spec.empty}</div>
+        <div className="gh-picker-note dim">{options?.length ? t("github.picker.empty.noMatch") : spec.empty}</div>
       ) : (
         <ul className="gh-picker-list" id="gh-picker-list" role="listbox" aria-multiselectable ref={listRef}>
           {shown.map((name, i) => {
@@ -427,7 +428,7 @@ function Picker({ spec, onClose }: { spec: PickerSpec; onClose: () => void }) {
         </ul>
       )}
       <div className="gh-picker-foot dim">
-        {options ? `${shown.length}/${options.length}개` : ""} · ↑↓ 이동 · Enter 선택 · Esc 닫기
+        {options ? t("github.picker.status.count", { shown: shown.length, total: options.length }) : ""} · {t("github.picker.help.keys")}
       </div>
     </div>
   );
@@ -448,7 +449,7 @@ export function SideSection({ title, action, onAction, picker, children }: { tit
         <span>{title}</span>
         {action && (
           <button className="gh-link" aria-expanded={picker ? open : undefined} onClick={picker ? () => setOpen((v) => !v) : onAction}>
-            {picker && open ? "닫기" : action}
+            {picker && open ? t("common.ui.action.close") : action}
           </button>
         )}
       </div>
@@ -458,13 +459,13 @@ export function SideSection({ title, action, onAction, picker, children }: { tit
   );
 }
 
-export function Loading({ error, what }: { error: string | null; what: string }) {
+export function Loading({ error, loading, failed }: { error: string | null; /** Text while loading. */ loading: Key; /** Text when loading failed; takes `{error}`. */ failed: Key }) {
   return error ? (
     <div className="gh-empty gh-error" role="alert">
-      {what} 불러오지 못했습니다: {error}
+      {t(failed, { error })}
     </div>
   ) : (
-    <div className="gh-empty dim">{what} 불러오는 중…</div>
+    <div className="gh-empty dim">{t(loading)}</div>
   );
 }
 
@@ -475,7 +476,7 @@ export function ColumnResizer({ which }: { which: "ghList" | "ghSide" }) {
   return (
     <Resizer
       className="panel-resizer"
-      label={side ? "사이드바 너비" : "목록 너비"}
+      label={side ? t("github.columnResizer.label.side") : t("github.columnResizer.label.list")}
       value={prefs.layout[which]}
       min={side ? 180 : 260}
       max={side ? 480 : 720}
@@ -491,9 +492,9 @@ export function PanelToggle({ which, only }: { which: "list" | "side"; /** Rende
   const { prefs, update } = usePrefs();
   const open = prefs.ghPanels[which];
   if (open !== (only === "open")) return null;
-  const name = which === "list" ? "목록" : "사이드바";
+  const label = which === "list" ? (open ? t("github.panelToggle.tooltip.foldList") : t("github.panelToggle.tooltip.unfoldList")) : open ? t("github.panelToggle.tooltip.foldSide") : t("github.panelToggle.tooltip.unfoldSide");
   return (
-    <button className={`icon-btn gh-panel-toggle ${which}${open ? " on" : ""}`} aria-pressed={open} aria-label={`${name} ${open ? "접기" : "펼치기"}`} title={`${name} ${open ? "접기" : "펼치기"}`} onClick={() => update({ ghPanels: { ...prefs.ghPanels, [which]: !open } })}>
+    <button className={`icon-btn gh-panel-toggle ${which}${open ? " on" : ""}`} aria-pressed={open} aria-label={label} title={label} onClick={() => update({ ghPanels: { ...prefs.ghPanels, [which]: !open } })}>
       <PanelIcon size={15} />
     </button>
   );
@@ -513,7 +514,7 @@ export function CloseToGraph() {
   const { prefs } = usePrefs();
   if (prefs.ghPanels.list) return null;
   return (
-    <button className="icon-btn gh-panel-toggle" aria-label="그래프로 돌아가기" title="그래프로 돌아가기 (Esc)" onClick={close}>
+    <button className="icon-btn gh-panel-toggle" aria-label={t("github.closeToGraph.aria")} title={t("github.closeToGraph.tooltip")} onClick={close}>
       <CloseIcon size={14} />
     </button>
   );

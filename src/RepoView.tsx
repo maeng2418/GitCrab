@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
+import { t, type Key } from "./i18n";
 import { planRefresh, wipFlipped } from "./refreshPlan";
 import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, Refs, RemoteBranch, Stash, Status, Tag, Visibility, Fingerprint } from "./types";
 import { useEvent } from "./useEvent";
@@ -33,29 +34,51 @@ const EMPTY_ROWS: GraphRow[] = [];
 /** The line of git's output that says what went wrong. */
 export function fetchFailureReason(output: string): string {
   const lines = output.split("\n").map((l) => l.trim()).filter(Boolean);
-  return lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines[lines.length - 1] ?? "원인을 알 수 없습니다";
+  return lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines[lines.length - 1] ?? t("repo.autoFetch.error.unknown");
 }
 
 const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
-const OPERATION_LABEL: Record<Operation, string> = {
-  merge: "머지",
-  rebase: "리베이스",
-  "cherry-pick": "체리픽",
-  revert: "리버트",
+// One whole sentence per operation: word order and particles differ by language.
+const OPERATION_STATUS: Record<Operation, Key> = {
+  merge: "repo.operation.status.merge",
+  rebase: "repo.operation.status.rebase",
+  "cherry-pick": "repo.operation.status.cherryPick",
+  revert: "repo.operation.status.revert",
 };
 
-const BUSY_LABEL: Partial<Record<Action["type"], string>> = {
-  fetch: "Fetch 중",
-  pull: "Pull 중",
-  push: "Push 중",
-  merge: "머지 중",
-  rebase: "리베이스 중",
-  interactiveRebase: "리베이스 중",
-  discardAll: "변경 버리는 중",
-  checkout: "체크아웃 중",
-  checkoutRemote: "체크아웃 중",
-  deleteRemoteBranch: "원격 브랜치 삭제 중",
+/** A merge has no "continue": committing completes it. */
+const OPERATION_CONTINUE: Record<Exclude<Operation, "merge">, Key> = {
+  rebase: "repo.operation.action.continueRebase",
+  "cherry-pick": "repo.operation.action.continueCherryPick",
+  revert: "repo.operation.action.continueRevert",
+};
+
+const OPERATION_ABORT: Record<Operation, Key> = {
+  merge: "repo.operation.action.abortMerge",
+  rebase: "repo.operation.action.abortRebase",
+  "cherry-pick": "repo.operation.action.abortCherryPick",
+  revert: "repo.operation.action.abortRevert",
+};
+
+const OPERATION_ABORT_CONFIRM: Record<Operation, Key> = {
+  merge: "repo.operation.confirm.abortMerge",
+  rebase: "repo.operation.confirm.abortRebase",
+  "cherry-pick": "repo.operation.confirm.abortCherryPick",
+  revert: "repo.operation.confirm.abortRevert",
+};
+
+const BUSY_LABEL: Partial<Record<Action["type"], Key>> = {
+  fetch: "repo.busy.status.fetch",
+  pull: "repo.busy.status.pull",
+  push: "repo.busy.status.push",
+  merge: "repo.busy.status.merge",
+  rebase: "repo.busy.status.rebase",
+  interactiveRebase: "repo.busy.status.rebase",
+  discardAll: "repo.busy.status.discardAll",
+  checkout: "repo.busy.status.checkout",
+  checkoutRemote: "repo.busy.status.checkout",
+  deleteRemoteBranch: "repo.busy.status.deleteRemoteBranch",
 };
 
 interface Toast {
@@ -339,7 +362,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       } catch (e) {
         // One miss is usually another git client fetching at the same moment or a network blip;
         // the next round retries. Speak up only when it keeps failing, and say why.
-        if (++autoFetchFailures.current === 2) notify("warn", `자동 fetch가 계속 실패합니다: ${fetchFailureReason(errorText(e))}`);
+        if (++autoFetchFailures.current === 2) notify("warn", t("repo.autoFetch.error.repeated", { reason: fetchFailureReason(errorText(e)) }));
         return;
       }
       // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
@@ -350,7 +373,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
 
   const run = useCallback(
     async (action: Action, opts?: { silent?: boolean }): Promise<RunResult> => {
-      setBusy(BUSY_LABEL[action.type] ?? "작업 중");
+      setBusy(t(BUSY_LABEL[action.type] ?? "repo.busy.status.working"));
       try {
         const outcome = await api.action(repo, action);
         notify(outcome.conflicts ? "warn" : "info", outcome.message);
@@ -369,7 +392,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   );
 
   const runOp = useCallback(
-    async (op: () => Promise<unknown>, label = "작업 중", scope: "status" | "full" = "full") => {
+    async (op: () => Promise<unknown>, label = t("repo.busy.status.working"), scope: "status" | "full" = "full") => {
       setBusy(label);
       try {
         await op();
@@ -412,9 +435,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       head: graph?.head ?? null,
       run,
       dialogs,
-      copy: (text, what) => {
+      copy: (text, message) => {
         void navigator.clipboard.writeText(text);
-        notify("info", `${what} 복사됨`);
+        notify("info", message);
       },
       isSoloed: (r) => soloed.has(r),
       isHidden: (r) => hidden.has(r),
@@ -512,7 +535,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const jumpTo = useCallback(
     (sha: string) => {
       if (graph?.rows.some((r) => r.sha === sha)) selectRow(sha);
-      else notify("warn", "그래프에 보이지 않는 커밋입니다. Solo/숨김 설정이나 커밋 수 제한을 확인하세요.");
+      else notify("warn", t("repo.graph.message.commitHidden"));
     },
     [graph, selectRow, notify],
   );
@@ -521,10 +544,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     async (redo: boolean) => {
       if (busyRef.current) return;
       if (!(redo ? undoState.redo : undoState.undo)) {
-        notify("info", redo ? "다시 실행할 작업이 없습니다" : "실행 취소할 작업이 없습니다");
+        notify("info", redo ? t("repo.undo.message.nothingToRedo") : t("repo.undo.message.nothingToUndo"));
         return;
       }
-      setBusy(redo ? "다시 실행 중" : "실행 취소 중");
+      setBusy(redo ? t("repo.busy.status.redo") : t("repo.busy.status.undo"));
       try {
         notify("info", await (redo ? api.redo(repo) : api.undo(repo)));
       } catch (e) {
@@ -567,9 +590,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         if (stageAllFirst) await api.stageAll(repo);
         await api.commit(repo, message, { noVerify: prefs.skipHooks, stripComments: prefs.stripComments });
         setDiffTarget(null);
-      }, "커밋 중");
+      }, t("repo.busy.status.commit"));
       if (ok) {
-        notify("info", "커밋 완료");
+        notify("info", t("repo.commit.message.done"));
         if (prefs.pushAfterCommit) await run({ type: "push" });
       }
       return ok;
@@ -702,9 +725,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     if (!status) return;
     const n = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
     const ok = await dialogs.confirm({
-      title: `변경된 파일 ${n}개를 모두 버릴까요?`,
-      message: "staged·unstaged 변경과 새로 만든 파일이 전부 삭제됩니다. 이 작업은 되돌릴 수 없습니다. (.gitignore로 무시되는 파일은 남습니다.)",
-      confirmLabel: "모두 버리기",
+      title: t("repo.discardAll.confirm", { n }),
+      message: t("repo.discardAll.help"),
+      confirmLabel: t("repo.discardAll.action"),
       danger: true,
     });
     if (ok) {
@@ -713,7 +736,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     }
   });
   const onMergeTool = useEvent((path: string) => {
-    notify("info", "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.");
+    notify("info", t("repo.mergeTool.message.opening"));
     api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
   });
   const onOpenCommitFile = useEvent((file: FileChange) => {
@@ -773,18 +796,18 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       />
       {op && (
         <div className="op-banner" role="status">
-          <strong>{OPERATION_LABEL[op]} 진행 중</strong>
+          <strong>{t(OPERATION_STATUS[op])}</strong>
           <span>
             {status!.conflicted.length > 0
-              ? `충돌 파일 ${status!.conflicted.length}개를 해결하고 스테이징하세요.`
+              ? t("repo.operation.help.conflicts", { n: status!.conflicted.length })
               : op === "merge"
-                ? "충돌이 해결되었습니다. 커밋하면 머지가 완료됩니다."
-                : "충돌이 해결되었습니다. 계속 진행할 수 있습니다."}
+                ? t("repo.operation.help.resolvedMerge")
+                : t("repo.operation.help.resolved")}
           </span>
           <span className="spacer" />
           {op !== "merge" && (
             <button className="btn small primary" disabled={!!busy} onClick={() => void run({ type: "continueOperation" })}>
-              {OPERATION_LABEL[op]} 계속
+              {t(OPERATION_CONTINUE[op])}
             </button>
           )}
           <button
@@ -792,15 +815,15 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             disabled={!!busy}
             onClick={async () => {
               const ok = await dialogs.confirm({
-                title: `${OPERATION_LABEL[op]}를 중단할까요?`,
-                message: "작업 시작 전 상태로 돌아갑니다. 해결한 충돌 내용도 사라집니다.",
-                confirmLabel: `${OPERATION_LABEL[op]} 중단`,
+                title: t(OPERATION_ABORT_CONFIRM[op]),
+                message: t("repo.operation.help.abort"),
+                confirmLabel: t(OPERATION_ABORT[op]),
                 danger: true,
               });
               if (ok) await run({ type: "abortOperation" });
             }}
           >
-            {OPERATION_LABEL[op]} 중단
+            {t(OPERATION_ABORT[op])}
           </button>
         </div>
       )}
@@ -830,7 +853,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         {leftOpen && (
           <Resizer
             className="panel-resizer"
-            label="왼쪽 패널 너비"
+            label={t("repo.layout.aria.leftWidth")}
             value={prefs.layout.left}
             min={160}
             max={520}
@@ -861,7 +884,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                 Solo: <strong>{soloLabels.join(", ")}</strong>
               </span>
               <button className="btn small" onClick={() => saveVisibility({ ...visibility, solo: [] })}>
-                Solo 해제
+                {t("repo.solo.action.clear")}
               </button>
             </div>
           )}
@@ -912,7 +935,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         </div>
         <Resizer
           className="panel-resizer"
-          label="오른쪽 패널 너비"
+          label={t("repo.layout.aria.rightWidth")}
           value={prefs.layout.side}
           min={260}
           max={760}
@@ -953,7 +976,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             />
           ) : (
             <div className="panel">
-              <div className="empty">{graph ? "작업 트리가 깨끗합니다." : "불러오는 중…"}</div>
+              <div className="empty">{graph ? t("repo.workingTree.empty") : t("common.ui.status.loading")}</div>
             </div>
           )}
         </aside>

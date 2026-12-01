@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../i18n";
 import { NewRepoDialog } from "./NewRepoDialog";
 import { FolderIcon, PlusIcon, PullIcon } from "./icons";
 
@@ -20,16 +21,16 @@ export function NewTab({ recent, openRepos, onPick, onOpen, onRemove }: Props) {
   return (
     <div className="welcome">
       <h1>GitCrab</h1>
-      <p className="dim">저장소를 열어 그래프, 스테이징, 브랜치 작업을 시작하세요.</p>
+      <p className="dim">{t("repo.welcome.help")}</p>
       <div className="welcome-actions">
         <button className="btn primary" onClick={onPick} title="⌘O">
-          <FolderIcon size={15} /> 열기
+          <FolderIcon size={15} /> {t("repo.welcome.action.open")}
         </button>
         <button className="btn" onClick={() => setDialog("clone")}>
           <PullIcon size={15} /> Clone
         </button>
         <button className="btn" onClick={() => setDialog("create")}>
-          <PlusIcon size={15} /> 새로 만들기
+          <PlusIcon size={15} /> {t("repo.welcome.action.create")}
         </button>
       </div>
       {dialog && (
@@ -45,21 +46,21 @@ export function NewTab({ recent, openRepos, onPick, onOpen, onRemove }: Props) {
       )}
       {recent.length > 0 && (
         <div className="recent-box">
-          <input className="input" placeholder="최근 저장소 검색" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <input className="input" placeholder={t("repo.recent.placeholder")} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           <ul className="recent">
             {list.map((r) => (
               <li key={r} className="recent-row">
                 <button className="recent-item" onClick={() => onOpen(r)}>
                   <strong>{r.split("/").pop()}</strong>
                   <span className="dim mono small">{r}</span>
-                  {openRepos.has(r) && <span className="open-pill">열림</span>}
+                  {openRepos.has(r) && <span className="open-pill">{t("repo.recent.status.open")}</span>}
                 </button>
-                <button className="recent-remove" title="최근 목록에서 제거 (저장소는 그대로 둡니다)" aria-label={`${r.split("/").pop()} 최근 목록에서 제거`} onClick={() => onRemove(r)}>
+                <button className="recent-remove" title={t("repo.recent.tooltip.remove")} aria-label={t("repo.recent.aria.remove", { name: r.split("/").pop() ?? "" })} onClick={() => onRemove(r)}>
                   ×
                 </button>
               </li>
             ))}
-            {list.length === 0 && <li className="hint">일치하는 저장소가 없습니다</li>}
+            {list.length === 0 && <li className="hint">{t("repo.recent.empty")}</li>}
           </ul>
         </div>
       )}

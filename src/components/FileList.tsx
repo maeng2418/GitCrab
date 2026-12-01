@@ -6,6 +6,7 @@ import { countDiffStats, type DiffStats as Stats } from "../diffStats";
 import { DiffStats } from "./DiffStats";
 import { usePrefs } from "../prefs";
 import { ChevronDown, ChevronRight, ListIcon, SortIcon, TreeIcon } from "./icons";
+import { t } from "../i18n";
 
 export type FileListMode = "path" | "tree";
 
@@ -69,7 +70,7 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, sta
   const showRest = (total: number) =>
     total > limit && (
       <button className="link" onClick={() => setLimit(Infinity)}>
-        나머지 {(total - limit).toLocaleString()}개 표시
+        {t("commit.files.action.showRest", { n: (total - limit).toLocaleString() })}
       </button>
     );
   if (!tree)
@@ -113,7 +114,7 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, sta
             setToggled(new Set());
           }}
         >
-          {allOpen ? "모두 접기" : "모두 펼치기"}
+          {allOpen ? t("commit.files.action.collapseAll") : t("commit.files.action.expandAll")}
         </button>
       )}
       <ul>{rows.slice(0, limit).map(renderRow)}</ul>
@@ -129,13 +130,13 @@ export function FileListToolbar({ viewAll, onViewAll }: { viewAll?: boolean; onV
     <div className="file-toolbar">
       <button
         className="btn ghost small icon-only"
-        aria-label="정렬 순서 바꾸기"
-        title={prefs.fileSort === "asc" ? "이름 오름차순 (클릭: 내림차순)" : "이름 내림차순 (클릭: 오름차순)"}
+        aria-label={t("commit.files.aria.sort")}
+        title={prefs.fileSort === "asc" ? t("commit.files.tooltip.sortAsc") : t("commit.files.tooltip.sortDesc")}
         onClick={() => update({ fileSort: prefs.fileSort === "asc" ? "desc" : "asc" })}
       >
         <SortIcon desc={prefs.fileSort === "desc"} size={14} />
       </button>
-      <div className="seg" role="group" aria-label="파일 목록 보기 방식">
+      <div className="seg" role="group" aria-label={t("commit.files.aria.viewMode")}>
         {(["path", "tree"] as const).map((m) => (
           <button key={m} className={`btn small${prefs.fileListMode === m ? " on" : ""}`} aria-pressed={prefs.fileListMode === m} onClick={() => update({ fileListMode: m })}>
             {m === "path" ? <ListIcon /> : <TreeIcon />}
@@ -144,7 +145,7 @@ export function FileListToolbar({ viewAll, onViewAll }: { viewAll?: boolean; onV
         ))}
       </div>
       {onViewAll && (
-        <label className="check small" title="변경되지 않은 파일까지 커밋 시점의 전체 파일을 보여 줍니다">
+        <label className="check small" title={t("commit.files.tooltip.viewAll")}>
           <input type="checkbox" checked={!!viewAll} onChange={(e) => onViewAll(e.target.checked)} />
           View all files
         </label>

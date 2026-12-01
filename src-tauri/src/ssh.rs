@@ -1,6 +1,7 @@
 //! SSH key generation and public key lookup for Preferences > SSH.
 
 use crate::git::{GitError, GitResult};
+use crate::t;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -80,7 +81,7 @@ pub fn read_public_key(private: &Path) -> GitResult<String> {
     let pubkey = public_path(private);
     fs::read_to_string(&pubkey)
         .map(|s| s.trim().to_string())
-        .map_err(|_| GitError(format!("공개키 파일을 찾을 수 없습니다: {}", pubkey.display())))
+        .map_err(|_| GitError(t!("ssh.publicKey.error.notFound", path = pubkey.display())))
 }
 
 /// Runs `ssh-keygen` and returns the new public key. Never overwrites existing files.
@@ -88,13 +89,13 @@ pub fn generate(private: &Path, kind: &str, comment: &str, passphrase: &str) -> 
     let kind_args: &[&str] = match kind {
         "ed25519" => &["-t", "ed25519"],
         "rsa" => &["-t", "rsa", "-b", "4096"],
-        other => return Err(GitError(format!("지원하지 않는 키 종류입니다: {other}"))),
+        other => return Err(GitError(t!("ssh.key.error.unsupportedType", kind = other))),
     };
     if private.exists() || public_path(private).exists() {
-        return Err(GitError(format!("이미 같은 이름의 키가 있습니다: {}", private.display())));
+        return Err(GitError(t!("ssh.key.error.exists", path = private.display())));
     }
     if let Some(dir) = private.parent() {
-        fs::create_dir_all(dir).map_err(|e| GitError(format!("폴더를 만들 수 없습니다: {e}")))?;
+        fs::create_dir_all(dir).map_err(|e| GitError(t!("ssh.folder.error.create", error = e)))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -109,7 +110,7 @@ pub fn generate(private: &Path, kind: &str, comment: &str, passphrase: &str) -> 
         .arg(private)
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| GitError(format!("ssh-keygen을 실행할 수 없습니다: {e}")))?;
+        .map_err(|e| GitError(t!("ssh.keygen.error.spawn", error = e)))?;
     if !out.status.success() {
         return Err(GitError(String::from_utf8_lossy(&out.stderr).trim().to_string()));
     }

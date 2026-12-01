@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type RemoteRepo } from "../api";
 import { profileKey, useProfiles } from "../profiles";
+import { t } from "../i18n";
 import { BranchIcon, RemoteIcon } from "./icons";
 
 /** Cached per profile: each profile can list a different GitHub account. */
@@ -53,7 +54,7 @@ export function filterRepos(repos: RemoteRepo[], query: string): RemoteRepo[] {
   const terms = q.split(/\s+/).filter(Boolean);
   return repos.filter((r) => {
     const full = `${r.owner}/${r.name}`.toLowerCase();
-    return terms.every((t) => full.includes(t));
+    return terms.every((term) => full.includes(term));
   });
 }
 
@@ -90,7 +91,8 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<RemoteRepo | null>(null);
   const github = useGithubRepos(mode === "clone" && source === "github");
-  const who = github.login ? `GitHub ${github.login} 계정 ` : "GitHub ";
+  const account = github.login;
+  const total = github.repos.length.toLocaleString();
   const options = useMemo(() => (listOpen ? filterRepos(github.repos, picked ? "" : query) : []), [listOpen, github.repos, query, picked]);
   const cloneUrl = source === "github" ? (picked?.url ?? "") : url;
   // Virtual list: owner headings and repositories share one fixed row height.
@@ -140,7 +142,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   const ready = !!parent && !!folder && (!clone || !!cloneUrl.trim()) && !busy;
 
   const browse = async () => {
-    const dir = await open({ directory: true, defaultPath: parent || undefined, title: clone ? "Clone할 위치" : "저장소를 만들 위치" });
+    const dir = await open({ directory: true, defaultPath: parent || undefined, title: clone ? t("newRepo.location.title.clone") : t("newRepo.location.title.create") });
     if (typeof dir === "string") setParent(dir);
   };
   const submit = async () => {
@@ -163,19 +165,19 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
         className="dialog newrepo-dialog"
         role="dialog"
         aria-modal
-        aria-label={clone ? "저장소 Clone" : "새 저장소 만들기"}
+        aria-label={clone ? t("newRepo.dialog.title.clone") : t("newRepo.dialog.title.create")}
         onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <h3>{clone ? "저장소 Clone" : "새 저장소 만들기"}</h3>
+        <h3>{clone ? t("newRepo.dialog.title.clone") : t("newRepo.dialog.title.create")}</h3>
         {clone && (
-          <div className="clone-sources" role="tablist" aria-label="Clone 방식">
+          <div className="clone-sources" role="tablist" aria-label={t("newRepo.source.aria.tabs")}>
             {(
               [
-                ["url", "URL로 Clone"],
+                ["url", t("newRepo.source.option.url")],
                 ["github", "GitHub.com"],
               ] as const
             ).map(([id, label]) => (
@@ -198,11 +200,11 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
           </div>
         )}
         <label className="newrepo-field">
-          <span>{clone ? "Clone할 위치" : "만들 위치"}</span>
+          <span>{clone ? t("newRepo.location.label.clone") : t("newRepo.location.label.create")}</span>
           <span className="newrepo-row">
             <input className="input mono" value={parent} onChange={(e) => setParent(e.target.value)} placeholder="/Users/…" disabled={busy} />
             <button type="button" className="btn" onClick={() => void browse()} disabled={busy}>
-              찾아보기
+              {t("newRepo.location.action.browse")}
             </button>
           </span>
         </label>
@@ -215,7 +217,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                 autoFocus
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="git@github.com:org/repo.git 또는 https://…"
+                placeholder={t("newRepo.url.placeholder")}
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 disabled={busy}
@@ -223,7 +225,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
             </label>
           ) : (
             <div className="newrepo-field">
-              <label htmlFor="newrepo-url">Clone할 저장소</label>
+              <label htmlFor="newrepo-url">{t("newRepo.github.label.repository")}</label>
               <div className="repo-combo">
                 <input
                   id="newrepo-url"
@@ -234,7 +236,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                   aria-controls="newrepo-options"
                   autoComplete="off"
                   spellCheck={false}
-                  placeholder="저장소 이름 검색 (조직/이름)"
+                  placeholder={t("newRepo.github.placeholder.search")}
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
@@ -294,11 +296,11 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                             onMouseDown={() => pick(r)}
                             onMouseMove={() => i !== cursor && setCursor(i)}
                           >
-                            <span className="repo-vis" title={r.private ? "비공개" : "공개"}>
+                            <span className="repo-vis" title={r.private ? t("newRepo.github.tooltip.private") : t("newRepo.github.tooltip.public")}>
                               {r.private ? "🔒" : "○"}
                             </span>
                             <span className="repo-name">{r.name}</span>
-                            {r.archived && <span className="dim small">보관됨</span>}
+                            {r.archived && <span className="dim small">{t("newRepo.github.status.archived")}</span>}
                           </div>
                         );
                       })}
@@ -309,42 +311,48 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
               <span className="repo-status">
                 {github.state === "loading"
                   ? github.repos.length
-                    ? `${who}저장소 ${github.repos.length.toLocaleString()}개 (목록 새로 고치는 중…)`
-                    : "GitHub 저장소 목록 불러오는 중…"
+                    ? account
+                      ? t("newRepo.github.status.refreshingAccount", { account, total })
+                      : t("newRepo.github.status.refreshing", { total })
+                    : t("newRepo.github.status.loading")
                   : github.state === "ready"
                     ? options.length && query.trim() && !picked
-                      ? `${who}저장소 ${github.repos.length.toLocaleString()}개 중 ${options.length.toLocaleString()}개 일치`
-                      : `${who}저장소 ${github.repos.length.toLocaleString()}개에서 검색`
-                    : `GitHub 목록을 불러오지 못했습니다: ${github.state}`}
+                      ? account
+                        ? t("newRepo.github.status.matchedAccount", { account, total, matched: options.length.toLocaleString() })
+                        : t("newRepo.github.status.matched", { total, matched: options.length.toLocaleString() })
+                      : account
+                        ? t("newRepo.github.status.countAccount", { account, total })
+                        : t("newRepo.github.status.count", { total })
+                    : t("newRepo.github.error.load", { reason: github.state })}
               </span>
             </div>
           ))}
         <label className="newrepo-field">
-          <span>{clone ? "폴더 이름" : "저장소 이름"}</span>
+          <span>{clone ? t("newRepo.name.label.folder") : t("newRepo.name.label.repository")}</span>
           <input
             className="input mono"
             autoFocus={!clone}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={clone ? cloneFolderName(cloneUrl) || "저장소 이름에서 자동으로 정함" : "my-project"}
+            placeholder={clone ? cloneFolderName(cloneUrl) || t("newRepo.name.placeholder.auto") : "my-project"}
             disabled={busy}
           />
         </label>
         {!clone && (
           <label className="newrepo-field">
-            <span>기본 브랜치</span>
+            <span>{t("newRepo.branch.label.default")}</span>
             <input className="input mono" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" disabled={busy} />
           </label>
         )}
         {clone ? (
-          <label className="check" title="최신 커밋 하나만 받습니다 (git clone --depth 1). 빠르지만 과거 기록이 없습니다.">
+          <label className="check" title={t("newRepo.shallow.tooltip")}>
             <input type="checkbox" checked={shallow} onChange={(e) => setShallow(e.target.checked)} disabled={busy} />
-            Shallow Clone (최신 커밋만)
+            {t("newRepo.shallow.label")}
           </label>
         ) : (
           <label className="check">
             <input type="checkbox" checked={readme} onChange={(e) => setReadme(e.target.checked)} disabled={busy} />
-            README.md로 첫 커밋 만들기
+            {t("newRepo.readme.label")}
           </label>
         )}
         {parent && folder && (
@@ -355,10 +363,10 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
         {error && <p className="dialog-error">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>
-            취소
+            {t("common.ui.action.cancel")}
           </button>
           <button type="submit" className="btn primary" disabled={!ready}>
-            {busy ? (clone ? "Clone 중…" : "만드는 중…") : clone ? "Clone" : "만들기"}
+            {busy ? (clone ? t("newRepo.submit.status.cloning") : t("newRepo.submit.status.creating")) : clone ? "Clone" : t("newRepo.submit.action.create")}
           </button>
         </div>
       </form>

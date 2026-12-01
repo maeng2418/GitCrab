@@ -1,6 +1,13 @@
-const rtf = new Intl.RelativeTimeFormat("ko", { numeric: "auto" });
+import { language, type Key, type Lang } from "./i18n";
+
+const LOCALE: Record<Lang, string> = { ko: "ko-KR", en: "en-US", zh: "zh-CN", ja: "ja-JP" };
+
+// Reused: constructing a formatter per call is far slower than formatting. One per language.
+const rtfs: Partial<Record<Lang, Intl.RelativeTimeFormat>> = {};
+const relative = () => (rtfs[language()] ??= new Intl.RelativeTimeFormat(language(), { numeric: "auto" }));
 
 export function relativeTime(unixSeconds: number): string {
+  const rtf = relative();
   const diff = unixSeconds - Date.now() / 1000;
   const abs = Math.abs(diff);
   const steps: [number, Intl.RelativeTimeFormatUnit][] = [
@@ -19,18 +26,19 @@ export function relativeTime(unixSeconds: number): string {
   return rtf.format(Math.round(diff / (86400 * 365)), "year");
 }
 
-// Reused: constructing a formatter per call is far slower than formatting.
-const FULL_DATE = new Intl.DateTimeFormat("ko-KR", {
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "numeric",
-  minute: "numeric",
-  second: "numeric",
-});
+const fullDates: Partial<Record<Lang, Intl.DateTimeFormat>> = {};
+const fullDateFormat = () =>
+  (fullDates[language()] ??= new Intl.DateTimeFormat(LOCALE[language()], {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }));
 
 export function fullDate(unixSeconds: number): string {
-  return FULL_DATE.format(new Date(unixSeconds * 1000));
+  return fullDateFormat().format(new Date(unixSeconds * 1000));
 }
 
 export function splitPath(path: string): { dir: string; name: string } {
@@ -38,13 +46,14 @@ export function splitPath(path: string): { dir: string; name: string } {
   return i < 0 ? { dir: "", name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
 }
 
-export const STATUS_LABEL: Record<string, string> = {
-  M: "수정",
-  A: "추가",
-  D: "삭제",
-  R: "이름 변경",
-  C: "복사",
-  T: "타입 변경",
-  U: "충돌",
-  "?": "새 파일",
+/** Translation keys: show with `t(STATUS_LABEL[status])`. */
+export const STATUS_LABEL: Record<string, Key> = {
+  M: "repo.fileStatus.label.modified",
+  A: "repo.fileStatus.label.added",
+  D: "repo.fileStatus.label.deleted",
+  R: "repo.fileStatus.label.renamed",
+  C: "repo.fileStatus.label.copied",
+  T: "repo.fileStatus.label.typeChanged",
+  U: "repo.fileStatus.label.conflicted",
+  "?": "repo.fileStatus.label.untracked",
 };

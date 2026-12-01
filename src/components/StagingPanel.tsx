@@ -5,6 +5,7 @@ import type { FileChange, Status } from "../types";
 import { FileList, FileListToolbar } from "./FileList";
 import { FileStatusIcon } from "./DiffStats";
 import { TrashIcon } from "./icons";
+import { t } from "../i18n";
 
 const pathOf = (f: FileChange) => f.path;
 
@@ -140,20 +141,23 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
 
   const changeCount = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
   const isActive = (f: FileChange, staged: boolean) => activePath?.path === f.path && activePath.staged === staged;
+  // Row button texts: translated once per render, not per file row.
+  const markResolved = t("commit.staging.action.markResolved");
+  const mergeTool = t("commit.staging.action.mergeTool");
 
   return (
     <div className="panel staging">
       <div className="panel-title">
         <button
           className="btn small icon-only discard-all"
-          aria-label="모든 변경 버리기"
-          title="모든 변경 버리기 (staged·unstaged·새 파일 전부 삭제)"
+          aria-label={t("commit.staging.aria.discardAll")}
+          title={t("commit.staging.tooltip.discardAll")}
           disabled={busy || changeCount === 0 || !!status.operation}
           onClick={props.onDiscardAll}
         >
           <TrashIcon size={14} />
         </button>
-        <span className="staging-count">파일 {changeCount}개 변경</span>
+        <span className="staging-count">{t("commit.staging.status.changed", { n: changeCount })}</span>
         {branch && (
           <span className="branch-pill" title={branch}>
             ⎇ {branch}
@@ -165,9 +169,9 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
       {status.conflicted.length > 0 && (
         <section className="file-section conflicted">
           <header>
-            <span>충돌 ({status.conflicted.length})</span>
+            <span>{t("commit.staging.title.conflicts", { n: status.conflicted.length })}</span>
           </header>
-          <p className="hint">충돌을 해결한 뒤 파일을 스테이징하면 해결로 표시됩니다.</p>
+          <p className="hint">{t("commit.staging.help.conflicts")}</p>
           <FileList
             files={status.conflicted}
             pathOf={pathOf}
@@ -178,8 +182,8 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
                 depth={depth}
                 busy={busy}
                 active={isActive(f, false)}
-                actionLabel="해결됨으로 표시"
-                extra={{ label: "머지 도구", onClick: () => props.onMergeTool(f.path) }}
+                actionLabel={markResolved}
+                extra={{ label: mergeTool, onClick: () => props.onMergeTool(f.path) }}
                 onOpen={() => props.onOpenFile(f, false)}
                 onAction={() => props.onStage([f.path])}
               />
@@ -192,13 +196,13 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
         <header>
           <span>Unstaged ({status.unstaged.length})</span>
           <button className="btn small" disabled={busy || status.unstaged.length === 0} onClick={props.onStageAll} title="⌘⇧S">
-            모두 스테이징
+            {t("commit.staging.action.stageAll")}
           </button>
         </header>
         <FileList
           files={status.unstaged}
           pathOf={pathOf}
-          empty={<li className="hint">변경 없음</li>}
+          empty={<li className="hint">{t("commit.staging.empty.unstaged")}</li>}
           renderFile={(f, label, depth) => (
             <FileRow
               file={f}
@@ -218,13 +222,13 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
         <header>
           <span>Staged ({status.staged.length})</span>
           <button className="btn small" disabled={busy || status.staged.length === 0} onClick={props.onUnstageAll} title="⌘⇧U">
-            모두 언스테이징
+            {t("commit.staging.action.unstageAll")}
           </button>
         </header>
         <FileList
           files={status.staged}
           pathOf={pathOf}
-          empty={<li className="hint">스테이징된 파일 없음</li>}
+          empty={<li className="hint">{t("commit.staging.empty.staged")}</li>}
           renderFile={(f, label, depth) => (
             <FileRow
               file={f}
@@ -244,11 +248,11 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
         <div className="summary-row">
           <input
             className="input"
-            placeholder="커밋 요약"
+            placeholder={t("commit.box.placeholder.summary")}
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
             onKeyDown={onKeyDown}
-            aria-label="커밋 요약"
+            aria-label={t("commit.box.aria.summary")}
           />
           <span className={`counter${summary.length > SUMMARY_SOFT_LIMIT ? " over" : ""}`}>
             {SUMMARY_SOFT_LIMIT - summary.length}
@@ -256,24 +260,24 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
         </div>
         <textarea
           className="input"
-          placeholder="설명 (선택)"
+          placeholder={t("commit.box.placeholder.description")}
           rows={4}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           onKeyDown={onKeyDown}
-          aria-label="커밋 설명"
+          aria-label={t("commit.box.aria.description")}
         />
         <button className="btn primary" disabled={!canCommit} onClick={() => void submit(false)} title="⌘Enter">
           {status.operation === "merge"
-            ? "머지 커밋"
+            ? t("commit.box.action.mergeCommit")
             : status.staged.length > 0
-              ? `파일 ${status.staged.length}개 커밋`
-              : "스테이징된 파일 없음"}
+              ? t("commit.box.action.commitFiles", { n: status.staged.length })
+              : t("commit.box.status.nothingStaged")}
         </button>
         <p className="hint">
-          ⌘Enter 커밋 · ⌘⇧Enter 전체 스테이징 후 커밋
-          {prefs.pushAfterCommit && " · 커밋 후 자동 push"}
-          {prefs.skipHooks && " · hook 건너뜀"}
+          {t("commit.box.help.shortcuts")}
+          {prefs.pushAfterCommit && ` · ${t("commit.box.help.autoPush")}`}
+          {prefs.skipHooks && ` · ${t("commit.box.help.skipHooks")}`}
         </p>
       </section>
     </div>

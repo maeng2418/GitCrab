@@ -5,6 +5,7 @@ import { clearLocalIdentity, effectiveIdentity, IDENTITY_EVENT, identityApplied,
 import { authorColor, initials } from "../authors";
 import { useContextMenu, type MenuItem } from "./ContextMenu";
 import { ChevronDown } from "./icons";
+import { t } from "../i18n";
 
 interface Props {
   /** Repository of the active tab, or null on the new-tab page. */
@@ -49,33 +50,33 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
   const overridden = !!identity?.local;
 
   const menu = (): MenuItem[] => [
-    { label: "프로필 전환", disabled: true },
+    { label: t("profile.switcher.title"), disabled: true },
     ...profiles.map(
       (p): MenuItem => ({
-        label: p.label || p.email || "이름 없는 프로필",
+        label: p.label || p.email || t("profile.switcher.label.unnamed"),
         hint: p.email,
         checked: p.id === active?.id,
         onClick: () => run(switchProfile(p.id)),
       }),
     ),
     "separator",
-    ...(outOfSync && active ? [{ label: "~/.gitconfig에 이 프로필 작성자 다시 적용", onClick: () => run(writeGlobalIdentity(active)) }] : []),
-    ...(repo && overridden ? [{ label: `이 저장소 전용 작성자 해제 (${identity?.email})`, onClick: () => run(clearLocalIdentity(repo)) }] : []),
-    { label: "프로필 관리…", onClick: onManage },
+    ...(outOfSync && active ? [{ label: t("profile.switcher.action.reapply"), onClick: () => run(writeGlobalIdentity(active)) }] : []),
+    ...(repo && overridden ? [{ label: t("profile.switcher.action.clearOverride", { email: identity?.email ?? "" }), onClick: () => run(clearLocalIdentity(repo)) }] : []),
+    { label: t("profile.switcher.action.manage"), onClick: onManage },
   ];
 
-  const label = active?.label || active?.email || "프로필";
+  const label = active?.label || active?.email || t("profile.switcher.label.fallback");
   const notes = [
-    active ? `프로필: ${label}` : "",
-    identity?.email ? `커밋 작성자: ${identity.name} <${identity.email}>` : "작성자(user.name / user.email)가 설정되지 않았습니다",
-    overridden ? "이 저장소는 전용 작성자 설정이 있어 프로필과 다르게 커밋됩니다. 클릭해서 해제할 수 있습니다" : "",
-    outOfSync ? "~/.gitconfig의 작성자가 이 프로필과 다릅니다" : "",
+    active ? t("profile.switcher.tooltip.profile", { name: label }) : "",
+    identity?.email ? t("profile.switcher.tooltip.author", { name: identity.name, email: identity.email }) : t("profile.switcher.tooltip.noAuthor"),
+    overridden ? t("profile.switcher.tooltip.overridden") : "",
+    outOfSync ? t("profile.switcher.tooltip.outOfSync") : "",
   ];
   return (
     <button
       className={`tab-profile${outOfSync || overridden ? " warn" : ""}`}
       title={notes.filter(Boolean).join("\n")}
-      aria-label={`프로필: ${label}`}
+      aria-label={t("profile.switcher.aria.profile", { name: label })}
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         openMenu({ clientX: r.left, clientY: r.bottom + 2 }, menu());
@@ -84,7 +85,7 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
       <span className="tab-profile-avatar" style={{ background: active?.email ? authorColor(active.email, active.name) : "var(--bg-3)" }} aria-hidden>
         {initials(active?.label || active?.name || "?")}
       </span>
-      <span className="tab-profile-label">{overridden ? `${label} · 저장소 전용 작성자` : label}</span>
+      <span className="tab-profile-label">{overridden ? t("profile.switcher.status.overridden", { name: label }) : label}</span>
       <ChevronDown size={10} />
     </button>
   );
