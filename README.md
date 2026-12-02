@@ -27,7 +27,7 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 
 ## 다운로드
 
-**[최신 버전 받기 (Releases)](../../releases/latest)** — `GitCrab_0.1.3_aarch64.dmg`, Apple Silicon Mac용
+**[최신 버전 받기 (Releases)](../../releases/latest)** — `GitCrab_0.1.4_aarch64.dmg`, Apple Silicon Mac용
 
 1. `.dmg`를 열고 GitCrab을 Applications 폴더로 끌어다 놓습니다. `.dmg` 창 안에서 바로 실행하지 마세요.
 2. 앱이 Apple 공증을 받지 않아 처음 실행할 때 macOS가 막습니다. 터미널에서 아래 명령을 한 번 실행합니다.
