@@ -457,10 +457,10 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
         </Field>
         <Field label={t("prefs.graphCommitLimit.label")} help={t("prefs.graphCommitLimit.help")}>
           <NumberInput value={prefs.graphCommitLimit} min={100} max={50000} onChange={set("graphCommitLimit")} />
+          <Check checked={prefs.graphLazyLoad} onChange={set("graphLazyLoad")}>
+            {t("prefs.graphLazyLoad.option.on")}
+          </Check>
         </Field>
-        <Check checked={prefs.graphLazyLoad} onChange={set("graphLazyLoad")}>
-          {t("prefs.graphLazyLoad.option.on")}
-        </Check>
         <Field label={t("prefs.defaultPull.label")} help={t("prefs.defaultPull.help")}>
           <select className="input" value={prefs.defaultPull} onChange={(e) => update({ defaultPull: e.target.value as PullChoice })}>
             {(Object.keys(PULL_LABEL) as PullChoice[]).map((k) => (
