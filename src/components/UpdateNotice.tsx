@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { t } from "../i18n";
+import { usePrefs } from "../prefs";
+
+/** Fired with an `Update` when a check started elsewhere (Preferences) found one. */
+export const UPDATE_FOUND_EVENT = "gitcrab:update-found";
 
 const RECHECK_MS = 6 * 60 * 60 * 1000;
 
@@ -10,10 +14,12 @@ type Phase = { kind: "idle" } | { kind: "downloading"; percent: number | null } 
 const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
 /**
- * Card in the bottom-right corner when a newer release exists. Checks on launch and every six
- * hours; a failed check stays silent (offline, rate limit) and the next one tries again.
+ * Card in the bottom-right corner when a newer release exists. Unless turned off in Preferences,
+ * checks on launch and every six hours; a failed check stays silent (offline, rate limit) and the
+ * next one tries again.
  */
 export function UpdateNotice() {
+  const auto = usePrefs().prefs.autoUpdateCheck;
   const [update, setUpdate] = useState<Update | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   // "Later" hides this version until the next launch; a newer one shows again.
@@ -22,7 +28,7 @@ export function UpdateNotice() {
 
   useEffect(() => {
     // A dev build has no release to compare against.
-    if (import.meta.env.DEV) return;
+    if (import.meta.env.DEV || !auto) return;
     let alive = true;
     const run = () => {
       if (busy.current) return;
@@ -38,6 +44,15 @@ export function UpdateNotice() {
       alive = false;
       window.clearInterval(timer);
     };
+  }, [auto]);
+
+  // A check the user asked for shows the card even for a version they put off before.
+  useEffect(() => {
+    const onFound = (e: Event) => {
+      if (!busy.current) setUpdate((e as CustomEvent<Update>).detail);
+    };
+    window.addEventListener(UPDATE_FOUND_EVENT, onFound);
+    return () => window.removeEventListener(UPDATE_FOUND_EVENT, onFound);
   }, []);
 
   if (!update) return null;

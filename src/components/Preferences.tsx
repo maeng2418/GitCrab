@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { addProfile, clearLocalIdentity, IDENTITY_EVENT, removeProfile, setSyncGitConfig, switchProfile, updateProfile, useProfiles, writeGlobalIdentity, type Profile } from "../profiles";
 import { useDialogs } from "./Dialogs";
 import { GithubLogin } from "./GithubLogin";
+import { getVersion } from "@tauri-apps/api/app";
+import { check } from "@tauri-apps/plugin-updater";
+import { UPDATE_FOUND_EVENT } from "./UpdateNotice";
 import { open } from "@tauri-apps/plugin-dialog";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { api, type SshKey } from "../api";
@@ -32,6 +35,54 @@ function Field({ label, help, children }: { label: string; help?: ReactNode; chi
         {help && <p className="pref-help">{help}</p>}
       </div>
     </div>
+  );
+}
+
+type UpdateCheck = { kind: "idle" } | { kind: "checking" } | { kind: "latest" } | { kind: "found"; version: string } | { kind: "error"; reason: string };
+
+/** The app's version, whether it looks for new releases by itself, and a button to look now. */
+function UpdateField({ auto, onAuto }: { auto: boolean; onAuto: (on: boolean) => void }) {
+  const [version, setVersion] = useState("");
+  const [state, setState] = useState<UpdateCheck>({ kind: "idle" });
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => {});
+  }, []);
+
+  const checkNow = async () => {
+    setState({ kind: "checking" });
+    try {
+      const found = await check();
+      if (!found) return setState({ kind: "latest" });
+      // The card in the corner offers the install.
+      window.dispatchEvent(new CustomEvent(UPDATE_FOUND_EVENT, { detail: found }));
+      setState({ kind: "found", version: found.version });
+    } catch (e) {
+      setState({ kind: "error", reason: typeof e === "string" ? e : e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const status =
+    state.kind === "checking"
+      ? t("prefs.update.status.checking")
+      : state.kind === "latest"
+        ? t("prefs.update.status.latest", { version })
+        : state.kind === "found"
+          ? t("prefs.update.status.found", { version: state.version })
+          : state.kind === "error"
+            ? t("prefs.update.error.failed", { reason: state.reason })
+            : t("prefs.update.status.current", { version });
+  return (
+    <Field label={t("prefs.update.label")} help={t("prefs.update.help.auto")}>
+      <Check checked={auto} onChange={onAuto}>
+        {t("prefs.update.option.auto")}
+      </Check>
+      <button className="btn" disabled={state.kind === "checking"} onClick={() => void checkNow()}>
+        {t("prefs.update.action.check")}
+      </button>
+      <span className="pref-help" role="status">
+        {status}
+      </span>
+    </Field>
   );
 }
 
@@ -478,6 +529,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
         <Field label={t("prefs.defaultBranch.label")} help={t("prefs.defaultBranch.help")}>
           <CommitInput value={g("init.defaultBranch")} placeholder="main" onCommit={(v) => setGit("global", "init.defaultBranch", v || null)} mono />
         </Field>
+        <UpdateField auto={prefs.autoUpdateCheck} onAuto={set("autoUpdateCheck")} />
       </>
     ),
     profile: (

@@ -15,6 +15,8 @@ export interface Prefs {
   /** Load older commits automatically when the graph is scrolled to its end. */
   graphLazyLoad: boolean;
   rememberTabs: boolean;
+  /** Look for a new release on launch and every few hours. */
+  autoUpdateCheck: boolean;
   defaultPull: PullMode | "fetch";
   // SSH
   useSshAgent: boolean;
@@ -73,6 +75,7 @@ export const DEFAULT_PREFS: Prefs = {
   graphCommitLimit: 2000,
   graphLazyLoad: true,
   rememberTabs: true,
+  autoUpdateCheck: true,
   defaultPull: "merge",
   useSshAgent: true,
   sshPrivateKey: "",
