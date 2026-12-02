@@ -27,7 +27,7 @@ It does not reimplement Git in a library. It runs the `git` CLI installed on you
 
 ## Download
 
-**[Get the latest version (Releases)](../../releases/latest)** — `GitCrab_0.1.2_aarch64.dmg`, for Apple Silicon Macs
+**[Get the latest version (Releases)](../../releases/latest)** — `GitCrab_0.1.3_aarch64.dmg`, for Apple Silicon Macs
 
 1. Open the `.dmg` and drag GitCrab to the Applications folder. Don't run it from inside the `.dmg` window.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Run this once in a terminal:
