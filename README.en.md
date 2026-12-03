@@ -84,7 +84,7 @@ The screenshots show the Korean interface.
 
 - Keep several profiles, such as work and personal, and switch between them
 - Each profile has its own preferences, open tabs, recent repositories, SSH keys and GitHub account
-- Switching writes the profile's author to `user.name` / `user.email` in `~/.gitconfig`
+- Switching writes the profile's author (`user.name` / `user.email`) and SSH key (`core.sshCommand`) to `~/.gitconfig`, so git in the terminal uses the same author and key
 
 **GitHub: Pull Request · Issue · Actions**
 

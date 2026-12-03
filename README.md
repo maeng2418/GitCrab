@@ -82,7 +82,7 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 
 - 회사·개인처럼 프로필을 여러 개 두고 전환
 - 프로필마다 환경설정, 열어 둔 탭, 최근 저장소, SSH 키, GitHub 계정이 따로 저장됨
-- 전환하면 그 프로필의 작성자가 `~/.gitconfig`의 `user.name` / `user.email`에 기록됨
+- 전환하면 그 프로필의 작성자(`user.name` / `user.email`)와 SSH 키(`core.sshCommand`)가 `~/.gitconfig`에 기록되어, 터미널의 git도 같은 작성자와 키를 씀
 
 **GitHub: Pull Request · Issue · Actions**
 

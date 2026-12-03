@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { appAuthor, FLUSH_EVENT, IDENTITY_EVENT, profileKey, useProfiles } from "./profiles";
+import { appAuthor, FLUSH_EVENT, IDENTITY_EVENT, profileKey, useProfiles, writeGlobalSshKey } from "./profiles";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "./api";
 import { debounced } from "./debounce";
@@ -245,6 +245,13 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       .then(() => window.dispatchEvent(new Event(IDENTITY_EVENT)))
       .catch(() => {});
   }, [prefs.useSshAgent, prefs.sshPrivateKey, authorName, authorEmail]);
+
+  // With ~/.gitconfig synced, the profile's key is pinned there too, so a push from the terminal
+  // uses the same key as one from the app. Runs on launch as well, which is when a profile switch lands.
+  useEffect(() => {
+    const key = syncGitConfig && !prefs.useSshAgent ? prefs.sshPrivateKey.trim() || null : null;
+    writeGlobalSshKey(key).catch(() => {});
+  }, [syncGitConfig, prefs.useSshAgent, prefs.sshPrivateKey]);
 
   const value = useMemo(() => ({ prefs, update }), [prefs, update]);
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFirst, appAuthor, effectiveIdentity, identityChanges, initProfiles, type Profile } from "./profiles";
+import { activeFirst, appAuthor, effectiveIdentity, identityChanges, initProfiles, type Profile, sshPinChange } from "./profiles";
 
 const fakeStore = (data: Record<string, string> = {}) => ({
   data,
@@ -43,10 +43,18 @@ describe("profiles", () => {
     expect(identityChanges(home, { "user.name": "Old", "user.email": "kim@home.example" })).toEqual([["user.name", "Kim"]]);
     expect(identityChanges({ ...home, name: " ", email: "" }, { "user.name": "Old" })).toEqual([]);
   });
-  it("removes a key pin it wrote earlier, never a hand-written ssh command", () => {
-    const applied = { "user.name": "Kim", "user.email": "kim@home.example" };
-    expect(identityChanges(home, { ...applied, "core.sshCommand": "ssh -i '/k' -o IdentitiesOnly=yes" })).toEqual([["core.sshCommand", null]]);
-    expect(identityChanges(home, { ...applied, "core.sshCommand": "ssh -F ~/custom" })).toEqual([]);
+  it("pins the profile's SSH key globally and takes its own pin away again", () => {
+    const pin = (k: string) => `ssh -i '${k}' -o IdentitiesOnly=yes`;
+    expect(sshPinChange("/k/home", {})).toBe(pin("/k/home"));
+    expect(sshPinChange("/k/work", { "core.sshCommand": pin("/k/home") })).toBe(pin("/k/work"));
+    expect(sshPinChange("/k/home", { "core.sshCommand": pin("/k/home") })).toBeUndefined();
+    expect(sshPinChange(null, { "core.sshCommand": pin("/k/home") })).toBeNull();
+    expect(sshPinChange(null, {})).toBeUndefined();
+  });
+  it("never touches a hand-written ssh command, and skips a path it cannot quote", () => {
+    expect(sshPinChange("/k/home", { "core.sshCommand": "ssh -F ~/custom" })).toBeUndefined();
+    expect(sshPinChange(null, { "core.sshCommand": "ssh -F ~/custom" })).toBeUndefined();
+    expect(sshPinChange("/k/it's", {})).toBeUndefined();
   });
   it("lists the active profile first and keeps the rest in order", () => {
     const ids = (active: string) => activeFirst([{ ...home, id: "a" }, { ...home, id: "b" }, { ...home, id: "c" }], active).map((p) => p.id);

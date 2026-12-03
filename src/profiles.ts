@@ -131,16 +131,34 @@ export const IDENTITY_EVENT = "gitcrab:identity";
 
 const MANAGED_SSH = /^ssh -i '.*' -o IdentitiesOnly=yes$/;
 
-/** True for a key-pinning core.sshCommand written by an earlier GitCrab version. */
+/** True for a key-pinning core.sshCommand written by GitCrab. */
 export const isManagedSshCommand = (value: string | undefined) => !!value && MANAGED_SSH.test(value);
+
+/**
+ * The global core.sshCommand write that makes git outside the app (the terminal, editors) use the
+ * profile's SSH key: the value to set, null to unset, or undefined when nothing has to change.
+ * `key` is the key the profile pins, or null when it uses the SSH agent or ~/.gitconfig is not
+ * synced. A command the user wrote by hand is never replaced or removed.
+ */
+export function sshPinChange(key: string | null, global: Record<string, string>): string | null | undefined {
+  const current = global["core.sshCommand"];
+  if (current && !isManagedSshCommand(current)) return undefined;
+  // The backend accepts only a plainly quoted path.
+  const want = key && !/['\n\0]/.test(key) ? `ssh -i '${key}' -o IdentitiesOnly=yes` : null;
+  return want === (current ?? null) ? undefined : want;
+}
+
+/** Applies `sshPinChange` to ~/.gitconfig. */
+export async function writeGlobalSshKey(key: string | null): Promise<void> {
+  const change = sshPinChange(key, (await api.gitConfig(null)).global);
+  if (change !== undefined) await api.setGitConfig(null, "global", "core.sshCommand", change);
+}
 
 /** Global git config writes that make `profile` the author: [key, value | null (unset)]. Empty fields are left as they are. */
 export function identityChanges(profile: Profile, global: Record<string, string>): [string, string | null][] {
   const changes: [string, string | null][] = [];
   if (profile.name.trim() && profile.name.trim() !== global["user.name"]) changes.push(["user.name", profile.name.trim()]);
   if (profile.email.trim() && profile.email.trim() !== global["user.email"]) changes.push(["user.email", profile.email.trim()]);
-  // The SSH key is now a per-profile preference; drop the global pin older versions wrote.
-  if (isManagedSshCommand(global["core.sshCommand"])) changes.push(["core.sshCommand", null]);
   return changes;
 }
 

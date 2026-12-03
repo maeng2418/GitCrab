@@ -84,7 +84,7 @@ GitCrab 使用 Tauri 2（Rust）和 React 19 构建。安装包约 5 MB，安装
 
 - 可以建立多个配置文件（如公司、个人）并切换
 - 每个配置文件分别保存偏好设置、打开的标签页、最近的仓库、SSH 密钥和 GitHub 账号
-- 切换后，该配置文件的作者会写入 `~/.gitconfig` 的 `user.name` / `user.email`
+- 切换后，该配置文件的作者（`user.name` / `user.email`）和 SSH 密钥（`core.sshCommand`）会写入 `~/.gitconfig`，终端中的 git 也使用相同的作者和密钥
 
 **GitHub：Pull Request · Issue · Actions**
 

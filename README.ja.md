@@ -84,7 +84,7 @@ Git の動作をライブラリで実装し直さず、このコンピュータ�
 
 - 会社用・個人用のように複数のプロファイルを持ち、切り替えられます
 - プロファイルごとに環境設定、開いているタブ、最近のリポジトリ、SSH 鍵、GitHub アカウントを別々に保存します
-- 切り替えると、そのプロファイルの作成者が `~/.gitconfig` の `user.name` / `user.email` に書き込まれます
+- 切り替えると、そのプロファイルの作成者（`user.name` / `user.email`）と SSH 鍵（`core.sshCommand`）が `~/.gitconfig` に書き込まれ、ターミナルの git も同じ作成者と鍵を使います
 
 **GitHub: Pull Request · Issue · Actions**
 
