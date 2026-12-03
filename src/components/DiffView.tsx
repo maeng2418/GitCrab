@@ -3,6 +3,7 @@ import { countRender } from "../renderCount";
 import { capHunks, MAX_DIFF_LINES } from "../diffLimit";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
 import { toSplitRows } from "../diffSplit";
+import { highlightHunk, languageOf, type Highlighted } from "../highlight";
 import { usePrefs } from "../prefs";
 import { FileStatusIcon } from "./DiffStats";
 import { t } from "../i18n";
@@ -12,7 +13,14 @@ const MODE_KEY = "gitcrab.diffMode";
 
 const sign = (line: DiffLine) => (line.kind === "add" ? "+" : line.kind === "del" ? "−" : "");
 
-const UnifiedLines = memo(function UnifiedLines({ hunk }: { hunk: Hunk }) {
+/** A line's text: highlighted HTML (escaped by highlight.js) when there is some, else plain. */
+function Code({ line, hl }: { line: DiffLine; hl: Highlighted | null }) {
+  const html = hl?.get(line);
+  return html === undefined ? line.text : <span dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+const UnifiedLines = memo(function UnifiedLines({ hunk, lang }: { hunk: Hunk; lang: string | null }) {
+  const hl = highlightHunk(hunk, lang);
   return (
     <table className="hunk-lines mono">
       <tbody>
@@ -21,7 +29,9 @@ const UnifiedLines = memo(function UnifiedLines({ hunk }: { hunk: Hunk }) {
             <td className="ln">{line.oldNo ?? ""}</td>
             <td className="ln">{line.newNo ?? ""}</td>
             <td className="sign">{sign(line)}</td>
-            <td className="code">{line.text}</td>
+            <td className="code">
+              <Code line={line} hl={hl} />
+            </td>
           </tr>
         ))}
       </tbody>
@@ -30,7 +40,7 @@ const UnifiedLines = memo(function UnifiedLines({ hunk }: { hunk: Hunk }) {
 });
 
 /** One side of a split row; an empty cell keeps the two columns aligned. */
-function SplitHalf({ line, side }: { line: DiffLine | null; side: "old" | "new" }) {
+function SplitHalf({ line, side, hl }: { line: DiffLine | null; side: "old" | "new"; hl: Highlighted | null }) {
   // `side-*` lets a drag select text on one side only (see the mousedown handler on the body).
   const at = `side-${side}`;
   if (!line) {
@@ -55,13 +65,14 @@ function SplitHalf({ line, side }: { line: DiffLine | null; side: "old" | "new" 
       <td className={`ln ${at} ${changed ? line.kind : ""}`}>{side === "old" ? line.oldNo : line.newNo}</td>
       <td className={`code ${at} ${changed ? line.kind : ""}`}>
         <span className="sign">{sign(line)}</span>
-        {line.text}
+        <Code line={line} hl={hl} />
       </td>
     </>
   );
 }
 
-const SplitLines = memo(function SplitLines({ hunk }: { hunk: Hunk }) {
+const SplitLines = memo(function SplitLines({ hunk, lang }: { hunk: Hunk; lang: string | null }) {
+  const hl = highlightHunk(hunk, lang);
   return (
     <table className="hunk-lines split mono">
       <colgroup>
@@ -73,8 +84,8 @@ const SplitLines = memo(function SplitLines({ hunk }: { hunk: Hunk }) {
       <tbody>
         {toSplitRows(hunk).map((row, i) => (
           <tr key={i} className="line">
-            <SplitHalf line={row.left} side="old" />
-            <SplitHalf line={row.right} side="new" />
+            <SplitHalf line={row.left} side="old" hl={hl} />
+            <SplitHalf line={row.right} side="new" hl={hl} />
           </tr>
         ))}
       </tbody>
@@ -103,6 +114,7 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
   const hunkActions = isWorking && file.status !== "?" && onHunk;
   const hunkLabel = staged ? t("diff.hunk.action.unstage") : t("diff.hunk.action.stage");
   const { prefs } = usePrefs();
+  const lang = useMemo(() => languageOf(file.path), [file.path]);
   const [mode, setMode] = useState<ViewMode>(() => (localStorage.getItem(MODE_KEY) === "split" ? "split" : "hunk"));
   const changeMode = (m: ViewMode) => {
     localStorage.setItem(MODE_KEY, m);
@@ -181,9 +193,9 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
               )}
             </div>
             {hunk.lines.length === 0 && shown.hidden > 0 ? null : mode === "split" ? (
-              <SplitLines hunk={hunk} />
+              <SplitLines hunk={hunk} lang={lang} />
             ) : (
-              <UnifiedLines hunk={hunk} />
+              <UnifiedLines hunk={hunk} lang={lang} />
             )}
           </section>
         ))}

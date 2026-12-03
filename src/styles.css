@@ -29,6 +29,16 @@
   --pop-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), 0 2px 6px rgba(0, 0, 0, 0.25);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Syntax colours for diffs. */
+  --hl-keyword: #6cb0f5;
+  --hl-string: #d99a7c;
+  --hl-number: #b8d7a3;
+  --hl-comment: #7f8b99;
+  --hl-function: #e3d58c;
+  --hl-type: #56c8b4;
+  --hl-variable: #9cdcfe;
+  --hl-tag: #6cb0f5;
+  --hl-meta: #c792ea;
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
   font-size: 13px;
@@ -624,6 +634,15 @@ button {
   --tip-bg: #1c2230;
   --tip-fg: #f7f8fb;
   --pop-shadow: 0 10px 28px rgba(28, 34, 48, 0.16), 0 2px 6px rgba(28, 34, 48, 0.1);
+  --hl-keyword: #0b55c4;
+  --hl-string: #a3391f;
+  --hl-number: #1a7a4c;
+  --hl-comment: #6b7385;
+  --hl-function: #7a5a00;
+  --hl-type: #0f7c74;
+  --hl-variable: #1f5f99;
+  --hl-tag: #0b55c4;
+  --hl-meta: #8a3fb0;
   color-scheme: light;
 }
 :root[data-theme="light"] .btn.primary {
@@ -4187,6 +4206,70 @@ span.gh-nav-fold {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
+/* ---------- Diff syntax highlighting (highlight.js token classes) ---------- */
+.hunk-lines .hljs-keyword,
+.hunk-lines .hljs-literal,
+.hunk-lines .hljs-built_in,
+.hunk-lines .hljs-selector-tag,
+.hunk-lines .hljs-doctag {
+  color: var(--hl-keyword);
+}
+.hunk-lines .hljs-string,
+.hunk-lines .hljs-regexp,
+.hunk-lines .hljs-char,
+.hunk-lines .hljs-link,
+.hunk-lines .hljs-addition {
+  color: var(--hl-string);
+}
+.hunk-lines .hljs-number,
+.hunk-lines .hljs-symbol,
+.hunk-lines .hljs-bullet {
+  color: var(--hl-number);
+}
+.hunk-lines .hljs-comment,
+.hunk-lines .hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+.hunk-lines .hljs-title,
+.hunk-lines .hljs-section,
+.hunk-lines .hljs-selector-id,
+.hunk-lines .hljs-selector-class {
+  color: var(--hl-function);
+}
+.hunk-lines .hljs-type,
+.hunk-lines .hljs-title.class_,
+.hunk-lines .hljs-selector-pseudo,
+.hunk-lines .hljs-selector-attr {
+  color: var(--hl-type);
+}
+.hunk-lines .hljs-attr,
+.hunk-lines .hljs-attribute,
+.hunk-lines .hljs-property,
+.hunk-lines .hljs-variable,
+.hunk-lines .hljs-template-variable,
+.hunk-lines .hljs-params {
+  color: var(--hl-variable);
+}
+.hunk-lines .hljs-tag,
+.hunk-lines .hljs-name {
+  color: var(--hl-tag);
+}
+.hunk-lines .hljs-meta,
+.hunk-lines .hljs-deletion {
+  color: var(--hl-meta);
+}
+/* Interpolations and markup inside a string go back to the text colour. */
+.hunk-lines .hljs-subst {
+  color: var(--text);
+}
+.hunk-lines .hljs-strong {
+  font-weight: 600;
+}
+.hunk-lines .hljs-emphasis {
+  font-style: italic;
+}
+
 /* The line "파일에서 보기" jumped to */
 .gh-patch-line.focused {
   box-shadow: inset 3px 0 0 var(--accent);
