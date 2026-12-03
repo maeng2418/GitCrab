@@ -4453,6 +4453,37 @@ span.gh-nav-fold {
   line-height: 1.5;
 }
 
+/* Graph: floating button back to the checked-out commit */
+.graph-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.graph-locate {
+  position: absolute;
+  right: 24px;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg-3);
+  color: var(--text);
+  box-shadow: var(--pop-shadow);
+  cursor: pointer;
+}
+.graph-locate:hover {
+  border-color: var(--accent-2);
+  background: color-mix(in srgb, var(--bg-3) 80%, var(--accent-2));
+}
+
 /* File rows in Path mode: name, then the folder dimmed; the folder is cut first */
 .file-label {
   display: flex;

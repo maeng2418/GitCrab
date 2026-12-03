@@ -6,7 +6,7 @@ import { fullDate, relativeTime } from "../format";
 import { DEFAULT_PREFS, usePrefs, type Prefs } from "../prefs";
 import { Resizer } from "./Resizer";
 import { groupRefs, remoteName, type ChipGroup } from "../refGroups";
-import { GearIcon, HeadIcon, LocalIcon, RemoteIcon, TagIcon } from "./icons";
+import { GearIcon, HeadIcon, LocalIcon, LocateIcon, RemoteIcon, TagIcon } from "./icons";
 import { useContextMenu } from "./ContextMenu";
 import { DiffStats } from "./DiffStats";
 import { countDiffStats, type DiffStats as Stats } from "../diffStats";
@@ -372,6 +372,15 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
     // Only when the selection moves: a refresh or loading older commits must not yank the scroll back.
   }, [selected]);
 
+  // Floating button: selects the checked-out commit and brings its row to the middle of the view.
+  const headIndex = useMemo(() => (head ? rows.findIndex((r) => r.sha === head) : -1), [rows, head]);
+  const goToHead = () => {
+    const el = scrollRef.current;
+    if (!el || !head || headIndex < 0) return;
+    onSelect(head);
+    el.scrollTop = Math.max(0, headIndex * ROW_HEIGHT - (el.clientHeight - ROW_HEIGHT) / 2);
+  };
+
   // Lazy loading: near the end of a truncated graph, ask for older commits (once per length).
   const commitCount = rows.length - (rows[0]?.isWip ? 1 : 0);
   const askedAt = useRef(0);
@@ -453,41 +462,48 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
           <GearIcon size={13} />
         </button>
       </div>
-      <div className="graph-scroll" ref={scrollRef} onScroll={onScroll}>
-        {rows.length === 0 && <div className="empty">{t("graph.list.empty")}</div>}
-        <div style={{ height: rows.length * ROW_HEIGHT, position: "relative" }}>
-          {rows.slice(range.start, range.end).map((row, i) => {
-            const index = range.start + i;
-            const mine = !row.isWip && isMine(me, row.email, row.author);
-            const others = !row.isWip && !mine && prefs.dimOthers;
-            return (
-              <GraphRowView
-                key={row.sha}
-                row={row}
-                top={index * ROW_HEIGHT}
-                selected={row.sha === selected}
-                linked={row.sha === linked}
-                isHead={row.sha === head}
-                mine={mine}
-                dimmed={others}
-                match={matches ? (matches.has(row.sha) ? "match" : "search-miss") : ""}
-                cols={colsKey}
-                graphWidth={cellWidth}
-                lane={lane}
-                avatars={prefs.graphAvatars}
-                relativeDates={prefs.relativeDates}
-                minute={minute}
-                wipSummary={row.isWip ? wipSummary : ""}
-                wipStats={row.isWip ? wipStats : null}
-                text={rowText}
-                onSelect={onSelect}
-                onContextMenu={onRowContextMenu}
-                onRefDoubleClick={onRefDoubleClick}
-                onWipSummary={onWipSummary}
-              />
-            );
-          })}
+      <div className="graph-body">
+        <div className="graph-scroll" ref={scrollRef} onScroll={onScroll}>
+          {rows.length === 0 && <div className="empty">{t("graph.list.empty")}</div>}
+          <div style={{ height: rows.length * ROW_HEIGHT, position: "relative" }}>
+            {rows.slice(range.start, range.end).map((row, i) => {
+              const index = range.start + i;
+              const mine = !row.isWip && isMine(me, row.email, row.author);
+              const others = !row.isWip && !mine && prefs.dimOthers;
+              return (
+                <GraphRowView
+                  key={row.sha}
+                  row={row}
+                  top={index * ROW_HEIGHT}
+                  selected={row.sha === selected}
+                  linked={row.sha === linked}
+                  isHead={row.sha === head}
+                  mine={mine}
+                  dimmed={others}
+                  match={matches ? (matches.has(row.sha) ? "match" : "search-miss") : ""}
+                  cols={colsKey}
+                  graphWidth={cellWidth}
+                  lane={lane}
+                  avatars={prefs.graphAvatars}
+                  relativeDates={prefs.relativeDates}
+                  minute={minute}
+                  wipSummary={row.isWip ? wipSummary : ""}
+                  wipStats={row.isWip ? wipStats : null}
+                  text={rowText}
+                  onSelect={onSelect}
+                  onContextMenu={onRowContextMenu}
+                  onRefDoubleClick={onRefDoubleClick}
+                  onWipSummary={onWipSummary}
+                />
+              );
+            })}
+          </div>
         </div>
+        {headIndex >= 0 && (
+          <button className="graph-locate" onClick={goToHead} title={t("graph.locate.tooltip.head")} aria-label={t("graph.locate.tooltip.head")}>
+            <LocateIcon size={18} />
+          </button>
+        )}
       </div>
       {truncated && (
         <div className="truncated">

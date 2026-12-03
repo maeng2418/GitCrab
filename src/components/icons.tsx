@@ -52,6 +52,14 @@ export const StashIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** Crosshair: bring the current position into view. */
+export const LocateIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="4" />
+    <path d="M8 1.5v2.5M8 12v2.5M1.5 8H4M12 8h2.5" />
+  </Svg>
+);
+
 export const HeadIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M3 8.5 6.5 12 13 4.5" />

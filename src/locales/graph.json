@@ -54,5 +54,6 @@
   "graph.branchList.tooltip.solo": { "ko": "이 브랜치만 보기 (Solo)", "en": "Show only this branch (Solo)", "zh": "仅显示此分支 (Solo)", "ja": "このブランチだけ表示 (Solo)" },
   "graph.branchList.tooltip.unsolo": { "ko": "Solo 해제", "en": "Turn off Solo", "zh": "取消 Solo", "ja": "Solo を解除" },
   "graph.branchList.tooltip.show": { "ko": "그래프에 표시", "en": "Show in graph", "zh": "在图表中显示", "ja": "グラフに表示" },
-  "graph.branchList.tooltip.hide": { "ko": "그래프에서 숨기기", "en": "Hide from graph", "zh": "从图表中隐藏", "ja": "グラフで非表示" }
+  "graph.branchList.tooltip.hide": { "ko": "그래프에서 숨기기", "en": "Hide from graph", "zh": "从图表中隐藏", "ja": "グラフで非表示" },
+  "graph.locate.tooltip.head": { "ko": "현재 브랜치로 이동", "en": "Go to the current branch", "zh": "跳转到当前分支", "ja": "現在のブランチへ移動" }
 }
