@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { countRender } from "../renderCount";
 import { capHunks, MAX_DIFF_LINES } from "../diffLimit";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
+import { changeMarks } from "../diffMarks";
 import { toSplitRows } from "../diffSplit";
 import { highlightHunk, languageOf, type Highlighted } from "../highlight";
 import { usePrefs } from "../prefs";
@@ -90,6 +91,63 @@ const SplitLines = memo(function SplitLines({ hunk, lang }: { hunk: Hunk; lang: 
         ))}
       </tbody>
     </table>
+  );
+});
+
+/**
+ * The strip beside the diff: where the changes are in the whole diff (deletions left, additions
+ * right) and which part is on screen. Click or drag to go there.
+ */
+const Overview = memo(function Overview({ hunks, split, body }: { hunks: Hunk[]; split: boolean; body: React.RefObject<HTMLDivElement | null> }) {
+  const { total, marks } = useMemo(() => changeMarks(hunks, split), [hunks, split]);
+  const view = useRef<HTMLDivElement>(null);
+
+  // The viewport box follows scrolling without re-rendering the diff.
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const sync = () => {
+      const v = view.current;
+      if (!v) return;
+      const h = el.scrollHeight || 1;
+      v.style.top = `${(el.scrollTop / h) * 100}%`;
+      v.style.height = `${Math.min(1, el.clientHeight / h) * 100}%`;
+    };
+    sync();
+    el.addEventListener("scroll", sync, { passive: true });
+    // Content height changes as hunks load, wrap or switch view mode.
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    for (const child of el.children) ro.observe(child);
+    return () => {
+      el.removeEventListener("scroll", sync);
+      ro.disconnect();
+    };
+  }, [body, hunks, split]);
+
+  const go = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = body.current;
+    if (!el) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    el.scrollTop = ((e.clientY - box.top) / box.height) * el.scrollHeight - el.clientHeight / 2;
+  };
+
+  if (total === 0) return null;
+  return (
+    <div
+      className="diff-overview"
+      aria-hidden
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        go(e);
+      }}
+      onPointerMove={(e) => e.buttons === 1 && go(e)}
+    >
+      {marks.map((m) => (
+        <i key={`${m.kind}${m.start}`} className={m.kind} style={{ top: `${(m.start / total) * 100}%`, height: `${(m.len / total) * 100}%` }} />
+      ))}
+      <div ref={view} className="diff-overview-view" />
+    </div>
   );
 });
 
@@ -199,6 +257,7 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, fu
           ✕
         </button>
       </div>
+      <div className="diff-main">
       <div
         ref={bodyRef}
         className={`diff-body${prefs.wordWrap ? "" : " nowrap"}${prefs.showLineNumbers ? "" : " no-ln"}`}
@@ -237,6 +296,8 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, fu
             {t("diff.body.action.showRest", { n: shown.hidden.toLocaleString() })}
           </button>
         )}
+      </div>
+      <Overview hunks={shown.hunks} split={mode === "split"} body={bodyRef} />
       </div>
     </div>
   );
