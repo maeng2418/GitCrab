@@ -27,7 +27,7 @@ It does not reimplement Git in a library. It runs the `git` CLI installed on you
 
 ## Download
 
-**[Get the latest version (Releases)](../../releases/latest)** — `GitCrab_0.1.4_aarch64.dmg`, for Apple Silicon Macs
+**[Get the latest version (Releases)](../../releases/latest)** — `GitCrab_0.1.5_aarch64.dmg`, for Apple Silicon Macs
 
 1. Open the `.dmg` and drag GitCrab to the Applications folder. Don't run it from inside the `.dmg` window.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Run this once in a terminal:
@@ -39,6 +39,8 @@ It does not reimplement Git in a library. It runs the `git` CLI installed on you
 3. Open GitCrab from the Applications folder.
 
 If you open it before running the command, macOS may say "“GitCrab” is damaged and can't be opened." The file is not damaged: click **Cancel** and run step 2. Don't click "Move to Trash".
+
+From 0.1.2 the app tells you about new versions. It checks on launch and every six hours; when there is one, click "Update and restart" in the notice in the bottom-right corner and the app installs it and reopens. In Preferences > General > Updates you can check at once or turn the automatic check off. The install steps above are needed only the first time.
 
 `git` must be installed. There is no build for Intel Macs; build it yourself as described in [Build and install](#build-and-install).
 
