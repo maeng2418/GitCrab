@@ -287,8 +287,11 @@ button {
 .ref-chip.remote {
   color: var(--dim);
 }
+/* The checked-out branch is filled with its lane colour; the others are outlined. */
 .ref-chip.head {
   font-weight: 700;
+  background: var(--chip, var(--accent-2));
+  color: #10131a;
 }
 .ref-more {
   font-size: 11px;
@@ -1417,7 +1420,7 @@ button {
   flex: none;
 }
 .ref-chip.head .ref-icons {
-  color: var(--accent-2);
+  color: inherit;
 }
 .ref-name {
   overflow: hidden;
@@ -1657,6 +1660,9 @@ body.resizing {
 }
 .ref-chip:hover {
   background: color-mix(in srgb, var(--bg-3) 80%, var(--accent-2));
+}
+.ref-chip.head:hover {
+  background: color-mix(in srgb, var(--chip, var(--accent-2)) 85%, #fff);
 }
 .ref-more {
   padding: 0 3px;

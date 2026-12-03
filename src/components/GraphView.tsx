@@ -110,7 +110,7 @@ function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: RowText; 
     <>
       <span
         className={`ref-chip${first.tag ? " tag" : first.local ? " local" : " remote"}${first.isHead ? " head" : ""}`}
-        style={{ borderColor: laneColor(row.color) }}
+        style={{ borderColor: laneColor(row.color), ["--chip" as string]: laneColor(row.color) }}
         title={`${groups.map((g) => describe(g, text)).join("\n")}\n${text.checkoutHint}`}
         onDoubleClick={(e) => {
           e.stopPropagation();
