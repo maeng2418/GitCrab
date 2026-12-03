@@ -50,8 +50,9 @@ export const api = {
   rebasePlan: (repo: string, base: string) => invoke<RebasePlan>("get_rebase_plan", { repo, base }),
   undo: (repo: string) => invoke<string>("undo_last", { repo }),
   redo: (repo: string) => invoke<string>("redo_last", { repo }),
-  workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean) =>
-    invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked }),
+  /** `full` asks for the whole file around the changes instead of a few lines of context. */
+  workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean, full: boolean) =>
+    invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked, full }),
   stage: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
   unstage: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
   stageAll: (repo: string) => invoke<void>("stage_all", { repo }),
@@ -61,8 +62,8 @@ export const api = {
   commit: (repo: string, message: string, options: { noVerify: boolean; stripComments: boolean }) =>
     invoke<void>("commit", { repo, message, options }),
   commitDetail: (repo: string, sha: string) => invoke<CommitDetail>("get_commit", { repo, sha }),
-  commitDiff: (repo: string, sha: string, path: string, origPath: string | null) =>
-    invoke<FileDiff>("get_commit_diff", { repo, sha, path, origPath }),
+  commitDiff: (repo: string, sha: string, path: string, origPath: string | null, full: boolean) =>
+    invoke<FileDiff>("get_commit_diff", { repo, sha, path, origPath, full }),
   commitTree: (repo: string, sha: string) => invoke<string[]>("get_commit_tree", { repo, sha }),
   fileAt: (repo: string, sha: string, path: string) => invoke<FileDiff>("get_file_at", { repo, sha, path }),
   setRuntimeSettings: (settings: { useSshAgent: boolean; sshPrivateKey: string | null; authorName: string | null; authorEmail: string | null }) =>

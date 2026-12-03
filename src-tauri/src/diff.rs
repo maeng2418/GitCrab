@@ -116,8 +116,16 @@ impl FileDiff {
 
 const DIFF_FLAGS: [&str; 3] = ["--no-ext-diff", "--no-color", "--find-renames"];
 
+/// Context so large that the diff shows the whole file around its changes.
+const FULL_CONTEXT: &str = "--unified=1000000";
+
 /// Diff of a work tree file. `staged` selects index vs HEAD; otherwise work tree vs index.
 pub fn working_file(repo: &Path, path: &str, staged: bool, untracked: bool) -> GitResult<FileDiff> {
+    working_file_with(repo, path, staged, untracked, false)
+}
+
+/// `working_file`; `full` shows the whole file instead of a few lines around each change.
+pub fn working_file_with(repo: &Path, path: &str, staged: bool, untracked: bool, full: bool) -> GitResult<FileDiff> {
     if untracked {
         let raw = git::run_diff_no_index(repo, &["diff", "--no-index", "--no-color", "--", "/dev/null", path])?;
         return Ok(parse(&raw));
@@ -127,6 +135,9 @@ pub fn working_file(repo: &Path, path: &str, staged: bool, untracked: bool) -> G
         args.push("--cached");
     }
     args.extend(DIFF_FLAGS);
+    if full {
+        args.push(FULL_CONTEXT);
+    }
     args.extend(["--", path]);
     Ok(parse(&git::run_bytes(repo, &args, None)?))
 }
@@ -209,10 +220,13 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
     })
 }
 
-pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>) -> GitResult<FileDiff> {
+pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>, full: bool) -> GitResult<FileDiff> {
     let base = commit_base(repo, sha)?;
     let mut args = vec!["diff"];
     args.extend(DIFF_FLAGS);
+    if full {
+        args.push(FULL_CONTEXT);
+    }
     args.extend([base.as_str(), sha, "--", path]);
     if let Some(o) = orig_path {
         args.push(o);

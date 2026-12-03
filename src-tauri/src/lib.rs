@@ -207,8 +207,8 @@ async fn redo_last(repo: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn get_working_diff(repo: String, path: String, staged: bool, untracked: bool) -> Result<diff::FileDiff, String> {
-    blocking(move || diff::working_file(&PathBuf::from(repo), &path, staged, untracked)).await
+async fn get_working_diff(repo: String, path: String, staged: bool, untracked: bool, full: Option<bool>) -> Result<diff::FileDiff, String> {
+    blocking(move || diff::working_file_with(&PathBuf::from(repo), &path, staged, untracked, full.unwrap_or(false))).await
 }
 
 #[tauri::command]
@@ -289,8 +289,9 @@ async fn get_commit_diff(
     sha: String,
     path: String,
     orig_path: Option<String>,
+    full: Option<bool>,
 ) -> Result<diff::FileDiff, String> {
-    blocking(move || diff::commit_file(&PathBuf::from(repo), &sha, &path, orig_path.as_deref())).await
+    blocking(move || diff::commit_file(&PathBuf::from(repo), &sha, &path, orig_path.as_deref(), full.unwrap_or(false))).await
 }
 
 #[tauri::command]
@@ -695,6 +696,10 @@ mod integration {
         fs::write(p.join("f.txt"), &edited).unwrap();
         let d = diff::working_file(p, "f.txt", false, false).unwrap();
         assert_eq!(d.hunks.len(), 2);
+        // The whole-file view is one hunk with every line of the file.
+        let whole = diff::working_file_with(p, "f.txt", false, false, true).unwrap();
+        assert_eq!(whole.hunks.len(), 1);
+        assert_eq!(whole.hunks[0].lines.iter().filter(|l| l.new_no.is_some()).count(), 30);
 
         diff::apply_hunk(p, "f.txt", 1, false).unwrap();
         let staged = diff::working_file(p, "f.txt", true, false).unwrap();

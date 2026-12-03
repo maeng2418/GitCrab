@@ -159,6 +159,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
+  // Whole file around the changes (the default), or only a few lines of context. Kept across diffs and restarts.
+  const [diffFull, setDiffFull] = useState(() => localStorage.getItem("gitcrab.diffRange") !== "changes");
   const [busy, setBusy] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [visibility, setVisibility] = useState<Visibility>(() => loadVisibility(repo));
@@ -488,7 +490,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     // A commit's per-file diff never changes for a given sha; working-tree diffs and whole-file views
     // (status "", full file contents) are never cached.
     const cacheKey =
-      diffTarget.kind === "commit" && diffTarget.file.status !== "" ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}` : null;
+      diffTarget.kind === "commit" && diffTarget.file.status !== ""
+        ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}\n${diffFull ? "full" : ""}`
+        : null;
     const hit = cacheKey !== null ? commitDiffCache.current.get(cacheKey) : undefined;
     if (hit) {
       setDiff(hit);
@@ -499,10 +503,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     setDiffLoading(true);
     const req =
       diffTarget.kind === "working"
-        ? api.workingDiff(repo, diffTarget.file.path, diffTarget.staged, diffTarget.file.status === "?")
+        ? api.workingDiff(repo, diffTarget.file.path, diffTarget.staged, diffTarget.file.status === "?", diffFull)
         : diffTarget.file.status === ""
           ? api.fileAt(repo, diffTarget.sha, diffTarget.file.path)
-          : api.commitDiff(repo, diffTarget.sha, diffTarget.file.path, diffTarget.file.origPath);
+          : api.commitDiff(repo, diffTarget.sha, diffTarget.file.path, diffTarget.file.origPath, diffFull);
     req
       .then((d) => {
         if (cacheKey !== null) commitDiffCache.current.set(cacheKey, d);
@@ -513,7 +517,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => {
       stale = true;
     };
-  }, [repo, diffTarget, diffEpoch, notify]);
+  }, [repo, diffTarget, diffEpoch, diffFull, notify]);
 
   // When staging moves a file between lists, follow it or close the diff.
   useEffect(() => {
@@ -703,6 +707,10 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const onLoadMore = useEvent(() => loadMore());
   const onWipSummary = useEvent((summary: string) => setDraft((d) => ({ ...d, summary })));
   const onCloseDiff = useEvent(() => setDiffTarget(null));
+  const onDiffFull = useEvent((full: boolean) => {
+    localStorage.setItem("gitcrab.diffRange", full ? "full" : "changes");
+    setDiffFull(full);
+  });
   const onExternal = useEvent(() => {
     if (!diffTarget) return;
     api
@@ -915,6 +923,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               diff={diff}
               loading={diffLoading}
               busy={!!busy}
+              full={diffFull}
+              onFull={onDiffFull}
               onClose={onCloseDiff}
               onExternal={onExternal}
               onHunk={diffTarget.kind === "working" ? onHunk : undefined}

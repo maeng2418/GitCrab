@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { countRender } from "../renderCount";
 import { capHunks, MAX_DIFF_LINES } from "../diffLimit";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
@@ -98,6 +98,9 @@ interface Props {
   diff: FileDiff | null;
   loading: boolean;
   busy: boolean;
+  /** Whole file around the changes, instead of a few lines of context. */
+  full: boolean;
+  onFull: (full: boolean) => void;
   onClose: () => void;
   onHunk?: (index: number) => void;
   onFile?: () => void;
@@ -105,13 +108,16 @@ interface Props {
   onExternal?: () => void;
 }
 
-export const DiffView = memo(function DiffView({ target, diff, loading, busy, onClose, onHunk, onFile, onExternal }: Props) {
+export const DiffView = memo(function DiffView({ target, diff, loading, busy, full, onFull, onClose, onHunk, onFile, onExternal }: Props) {
   countRender("DiffView");
   const { file } = target;
   const isWorking = target.kind === "working";
   const staged = isWorking && target.staged;
   // Untracked files have no index entry to patch, so only whole-file staging applies.
-  const hunkActions = isWorking && file.status !== "?" && onHunk;
+  // An untracked file and an unchanged file ("View all files") are whole already.
+  const canFull = file.status !== "?" && file.status !== "";
+  // Hunks are staged by their index in the normal diff, which the whole-file diff does not share.
+  const hunkActions = isWorking && file.status !== "?" && !full && onHunk;
   const hunkLabel = staged ? t("diff.hunk.action.unstage") : t("diff.hunk.action.stage");
   const { prefs } = usePrefs();
   const lang = useMemo(() => languageOf(file.path), [file.path]);
@@ -134,6 +140,22 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
     [diff, showAll],
   );
 
+  // A newly opened diff starts at its first change (whole-file view) or at the top, not where the
+  // previous file was scrolled to. Once per view: a refetch of the same file must not move it.
+  // The diff still held when the view changes belongs to the previous one, so it is skipped.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const viewKey = `${targetKey}|${full}`;
+  const [view, setView] = useState<{ key: string; stale: FileDiff | null }>({ key: viewKey, stale: null });
+  if (view.key !== viewKey) setView({ key: viewKey, stale: diff });
+  const placedKey = useRef<string | null>(null);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || !diff || diff === view.stale || placedKey.current === view.key) return;
+    placedKey.current = view.key;
+    body.scrollTop = 0;
+    if (full && canFull) body.querySelector("tr.add, tr.del, td.add, td.del")?.scrollIntoView({ block: "center" });
+  }, [diff, view, full, canFull]);
+
   return (
     <div className="diff">
       <div className="diff-header">
@@ -145,6 +167,16 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
         {isWorking && <span className="diff-scope">{staged ? t("diff.header.status.staged") : t("diff.header.status.workingTree")}</span>}
         {!isWorking && !file.status && <span className="diff-scope">{t("diff.header.status.unchanged")}</span>}
         <span className="spacer" />
+        {canFull && (
+          <div className="seg" role="group" aria-label={t("diff.header.aria.range")}>
+            <button className={`btn small${full ? "" : " on"}`} aria-pressed={!full} onClick={() => onFull(false)}>
+              {t("diff.header.action.changes")}
+            </button>
+            <button className={`btn small${full ? " on" : ""}`} aria-pressed={full} onClick={() => onFull(true)}>
+              {t("diff.header.action.wholeFile")}
+            </button>
+          </div>
+        )}
         <div className="seg" role="group" aria-label={t("diff.header.aria.viewMode")}>
           <button className={`btn small${mode === "hunk" ? " on" : ""}`} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
             Hunk
@@ -168,6 +200,7 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, on
         </button>
       </div>
       <div
+        ref={bodyRef}
         className={`diff-body${prefs.wordWrap ? "" : " nowrap"}${prefs.showLineNumbers ? "" : " no-ln"}`}
         // Split view: a drag selects only the side it started on. Set on the element directly so the
         // memoised rows do not re-render.
