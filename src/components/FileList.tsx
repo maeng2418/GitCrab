@@ -123,6 +123,19 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, sta
   );
 }
 
+/**
+ * A file's label: the name first, then its folder dimmed, so names line up and stay readable
+ * when the row is narrow. The folder gives way first; `dir` is empty in tree mode.
+ */
+export function FileLabel({ dir, name }: { dir: string; name: string }) {
+  return (
+    <span className="file-name file-label">
+      <span className="file-label-name">{name}</span>
+      {dir && <span className="file-label-dir">{dir.replace(/\/$/, "")}</span>}
+    </span>
+  );
+}
+
 /** Sort / Path / Tree / View all files controls above a file list. */
 export function FileListToolbar({ viewAll, onViewAll }: { viewAll?: boolean; onViewAll?: (v: boolean) => void }) {
   const { prefs, update } = usePrefs();

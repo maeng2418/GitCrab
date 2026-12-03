@@ -7,7 +7,7 @@ import { fullDate } from "../format";
 import { authorColor, initials } from "../authors";
 import { countDiffStats } from "../diffStats";
 import { DiffStats, FileStatusIcon } from "./DiffStats";
-import { FileList, FileListToolbar } from "./FileList";
+import { FileLabel, FileList, FileListToolbar } from "./FileList";
 import { Resizer } from "./Resizer";
 import { EditorIcon } from "./icons";
 import { t, tn } from "../i18n";
@@ -266,10 +266,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
               title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
             >
               <FileStatusIcon status={f.status} />
-              <span className="file-name">
-                <span className="dim">{dir}</span>
-                {name}
-              </span>
+              <FileLabel dir={dir} name={name} />
             </li>
           )}
         />

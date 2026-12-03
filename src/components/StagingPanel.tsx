@@ -2,7 +2,7 @@ import { memo, useEffect } from "react";
 import { countRender } from "../renderCount";
 import { usePrefs } from "../prefs";
 import type { FileChange, Status } from "../types";
-import { FileList, FileListToolbar } from "./FileList";
+import { FileLabel, FileList, FileListToolbar } from "./FileList";
 import { FileStatusIcon } from "./DiffStats";
 import { TrashIcon } from "./icons";
 import { t } from "../i18n";
@@ -36,10 +36,7 @@ function FileRow({
   return (
     <li className={`file-row${active ? " active" : ""}`} style={depth ? { paddingLeft: 10 + depth * 14 } : undefined} onClick={onOpen} title={file.path}>
       <FileStatusIcon status={file.status} />
-      <span className="file-name">
-        <span className="dim">{dir}</span>
-        {name}
-      </span>
+      <FileLabel dir={dir} name={name} />
       {extra && (
         <button
           className="btn small row-action"

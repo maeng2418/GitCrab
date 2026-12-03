@@ -4446,3 +4446,25 @@ span.gh-nav-fold {
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* File rows in Path mode: name, then the folder dimmed; the folder is cut first */
+.file-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.file-label-name,
+.file-label-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-label-name {
+  flex: 0 1 auto;
+}
+.file-label-dir {
+  flex: 1 1 0;
+  color: var(--dim);
+  font-size: 12px;
+}
