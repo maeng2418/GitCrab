@@ -609,12 +609,19 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [repo, prefs.editorCommand, prefs.terminalApp, notify],
   );
 
-  const toggleLeft = useCallback(() => {
+  // An open diff takes the left panel's room; closing it brings the panel back unless the user had
+  // closed it themselves. Toggling while a diff shows only lasts for that diff.
+  const diffShowing = !!diffTarget && !(ghRoute && gh);
+  const [leftOverDiff, setLeftOverDiff] = useState(false);
+  if (!diffShowing && leftOverDiff) setLeftOverDiff(false);
+  const leftShown = diffShowing ? leftOverDiff : leftOpen;
+  const toggleLeft = useEvent(() => {
+    if (diffShowing) return setLeftOverDiff((o) => !o);
     setLeftOpen((o) => {
       localStorage.setItem("gitcrab.leftPanel", o ? "closed" : "open");
       return !o;
     });
-  }, []);
+  });
 
   // Find-in-graph (Cmd/Ctrl+F): the graph must be showing, so an open diff is closed.
   const openSearch = useCallback(() => {
@@ -652,7 +659,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         openSearch();
       } else if (mod && e.altKey && e.code === "KeyF") {
         e.preventDefault();
-        if (!leftOpen) toggleLeft();
+        if (!leftShown) toggleLeft();
         window.setTimeout(() => filterRef.current?.focus(), 0);
       } else if (e.key === "Escape" && diffTarget && !typing) {
         setDiffTarget(null);
@@ -666,7 +673,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, graph, selected, diffTarget, stageAll, unstageAll, selectRow, f, current, run, prefs.autoPrune, toggleLeft, leftOpen, openSearch]);
+  }, [active, graph, selected, diffTarget, stageAll, unstageAll, selectRow, f, current, run, prefs.autoPrune, toggleLeft, leftShown, openSearch]);
 
   // Stable callbacks for the memoized panels: identity never changes, the latest closure is always called.
   const rowMenu = useEvent((e: React.MouseEvent, row: GraphRow) => {
@@ -774,7 +781,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         showLabels={prefs.showToolbarLabels}
         defaultPull={prefs.defaultPull}
         stashCount={refs?.stashes.length ?? 0}
-        leftOpen={leftOpen}
+        leftOpen={leftShown}
         onToggleLeft={toggleLeft}
         undoLabel={undoState.undo}
         redoLabel={undoState.redo}
@@ -829,7 +836,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         </div>
       )}
       <main className="main" style={{ ["--left-w" as string]: `${prefs.layout.left}px`, ["--side-w" as string]: `${prefs.layout.side}px` }}>
-        {leftOpen && (
+        {leftShown && (
           <LeftPanel
             ref={filterRef}
             refs={refs}
@@ -851,7 +858,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             github={githubNav}
           />
         )}
-        {leftOpen && (
+        {leftShown && (
           <Resizer
             className="panel-resizer"
             label={t("repo.layout.aria.leftWidth")}
