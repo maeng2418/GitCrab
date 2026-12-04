@@ -11,6 +11,7 @@ import { CommitSearch } from "./components/CommitSearch";
 import { searchRows } from "./commitSearch";
 import { StagingPanel, templateDraft, type CommitDraft } from "./components/StagingPanel";
 import { CommitPanel } from "./components/CommitPanel";
+import { ConflictView } from "./components/ConflictView";
 import { DiffView } from "./components/DiffView";
 import { LeftPanel } from "./components/LeftPanel";
 import { Resizer } from "./components/Resizer";
@@ -487,6 +488,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       setDiff(null);
       return;
     }
+    // Conflicted files open in the conflict editor, which reads the file itself.
+    if (diffTarget.kind === "working" && diffTarget.file.status === "U") {
+      setDiff(null);
+      setDiffLoading(false);
+      return;
+    }
     // A commit's per-file diff never changes for a given sha; working-tree diffs and whole-file views
     // (status "", full file contents) are never cached.
     const cacheKey =
@@ -523,6 +530,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   useEffect(() => {
     if (!status || diffTarget?.kind !== "working") return;
     const { file, staged } = diffTarget;
+    // A conflicted file is in neither list until it is resolved.
+    const conflicted = status.conflicted.find((x) => x.path === file.path);
+    if (conflicted) {
+      if (file.status !== "U" || staged) setDiffTarget({ kind: "working", file: conflicted, staged: false });
+      return;
+    }
     const here = (staged ? status.staged : status.unstaged).find((x) => x.path === file.path);
     if (here) {
       if (here.status !== file.status) setDiffTarget({ kind: "working", file: here, staged });
@@ -755,6 +768,18 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     notify("info", t("repo.mergeTool.message.opening"));
     api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
   });
+  const onConflictMergeTool = useEvent(() => {
+    if (diffTarget) onMergeTool(diffTarget.file.path);
+  });
+  const onConfirmRestore = useEvent(() =>
+    dialogs.confirm({
+      title: t("repo.restoreConflict.confirm"),
+      message: t("repo.restoreConflict.help"),
+      confirmLabel: t("repo.restoreConflict.action"),
+      danger: true,
+    }),
+  );
+  const onToastError = useEvent((message: string) => notify("error", message));
   const onOpenCommitFile = useEvent((file: FileChange) => {
     if (selected) setDiffTarget({ kind: "commit", sha: selected, file });
   });
@@ -917,7 +942,20 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               focusKey={search.focusKey}
             />
           )}
-          {diffTarget ? (
+          {diffTarget?.kind === "working" && diffTarget.file.status === "U" ? (
+            <ConflictView
+              key={diffTarget.file.path}
+              repo={repo}
+              file={diffTarget.file}
+              epoch={diffEpoch}
+              busy={!!busy}
+              onClose={onCloseDiff}
+              onResolved={onFile}
+              onMergeTool={onConflictMergeTool}
+              onConfirmRestore={onConfirmRestore}
+              onError={onToastError}
+            />
+          ) : diffTarget ? (
             <DiffView
               target={diffTarget}
               diff={diff}

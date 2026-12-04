@@ -120,6 +120,10 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("diff.commit.error.unreadable", "커밋을 읽을 수 없습니다: {sha}", "Could not read the commit: {sha}", "无法读取提交：{sha}", "コミットを読み取れません: {sha}"),
     ("diff.hunk.label.unchanged", "@@ -1,{n} +1,{n} @@ (변경 없음)", "@@ -1,{n} +1,{n} @@ (no changes)", "@@ -1,{n} +1,{n} @@ (无更改)", "@@ -1,{n} +1,{n} @@ (変更なし)"),
     // status (working tree and commit, status.rs)
+    ("status.file.error.outside", "저장소 밖의 경로입니다: {path}", "The path is outside the repository: {path}", "路径位于仓库之外：{path}", "リポジトリの外のパスです: {path}"),
+    ("status.file.error.read", "파일을 읽을 수 없습니다: {path} ({error})", "Could not read the file: {path} ({error})", "无法读取文件：{path}（{error}）", "ファイルを読み取れません: {path}（{error}）"),
+    ("status.file.error.write", "파일을 저장할 수 없습니다: {path} ({error})", "Could not save the file: {path} ({error})", "无法保存文件：{path}（{error}）", "ファイルを保存できません: {path}（{error}）"),
+    ("status.file.error.notText", "텍스트 파일이 아니라 편집할 수 없습니다: {path}", "Not a text file, so it cannot be edited: {path}", "不是文本文件，无法编辑：{path}", "テキストファイルではないため編集できません: {path}"),
     ("status.commit.error.emptyMessage", "커밋 메시지가 비어 있습니다", "The commit message is empty", "提交信息为空", "コミットメッセージが空です"),
     // newrepo (clone, init and the GitHub repository list, newrepo.rs)
     ("newrepo.folder.error.invalidName", "폴더 이름으로 쓸 수 없습니다: {name}", "Not a valid folder name: {name}", "不能用作文件夹名称：{name}", "フォルダ名として使用できません: {name}"),

@@ -53,6 +53,11 @@ export const api = {
   /** `full` asks for the whole file around the changes instead of a few lines of context. */
   workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean, full: boolean) =>
     invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked, full }),
+  /** Text of a work tree file (conflict editor). Fails for files that are not UTF-8 text. */
+  readWorkingFile: (repo: string, path: string) => invoke<string>("read_working_file", { repo, path }),
+  writeWorkingFile: (repo: string, path: string, text: string) => invoke<void>("write_working_file", { repo, path, text }),
+  /** Writes the conflict markers of an unmerged file again. */
+  restoreConflict: (repo: string, path: string) => invoke<void>("restore_conflict", { repo, path }),
   stage: (repo: string, paths: string[]) => invoke<void>("stage_files", { repo, paths }),
   unstage: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
   stageAll: (repo: string) => invoke<void>("stage_all", { repo }),

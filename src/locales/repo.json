@@ -70,6 +70,9 @@
   "repo.discardAll.confirm": { "ko": "변경된 파일 {n}개를 모두 버릴까요?", "en": "Discard all changes ({n} changed files)?", "zh": "要丢弃全部 {n} 个已更改的文件吗？", "ja": "変更されたファイル {n} 件をすべて破棄しますか？" },
   "repo.discardAll.help": { "ko": "staged·unstaged 변경과 새로 만든 파일이 전부 삭제됩니다. 이 작업은 되돌릴 수 없습니다. (.gitignore로 무시되는 파일은 남습니다.)", "en": "Staged and unstaged changes and newly created files are all deleted. This cannot be undone. (Files ignored by .gitignore are kept.)", "zh": "staged、unstaged 的更改以及新建的文件将全部删除。此操作无法撤销。（被 .gitignore 忽略的文件会保留。）", "ja": "staged・unstaged の変更と新しく作成したファイルがすべて削除されます。この操作は元に戻せません。(.gitignore で無視されるファイルは残ります。)" },
   "repo.discardAll.action": { "ko": "모두 버리기", "en": "Discard all", "zh": "全部丢弃", "ja": "すべて破棄" },
+  "repo.restoreConflict.confirm": { "ko": "충돌을 다시 만들까요?", "en": "Restore the conflict?", "zh": "要恢复冲突吗？", "ja": "コンフリクトを復元しますか？" },
+  "repo.restoreConflict.help": { "ko": "이 파일에서 지금까지 해결한 내용이 사라지고 충돌 표시가 다시 들어갑니다.", "en": "What you resolved in this file so far is lost and the conflict markers are written again.", "zh": "此文件中目前已解决的内容将丢失，并重新写入冲突标记。", "ja": "このファイルでこれまでに解決した内容が失われ、コンフリクトマーカーが書き直されます。" },
+  "repo.restoreConflict.action": { "ko": "다시 만들기", "en": "Restore", "zh": "恢复", "ja": "復元" },
   "repo.mergeTool.message.opening": { "ko": "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.", "en": "Opening the merge tool… Save and close it to mark the file as resolved.", "zh": "正在打开合并工具… 保存并关闭后将标记为已解决。", "ja": "マージツールを開いています… 保存して閉じると解決済みになります。" },
 
   "repo.operation.status.merge": { "ko": "머지 진행 중", "en": "Merge in progress", "zh": "正在进行合并", "ja": "マージ進行中" },

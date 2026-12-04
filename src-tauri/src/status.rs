@@ -151,6 +151,31 @@ pub fn unstage_all(repo: &Path) -> GitResult<()> {
     }
 }
 
+/// Resolves a path from git (relative to the work tree), refusing anything that points outside it.
+fn work_path(repo: &Path, path: &str) -> GitResult<std::path::PathBuf> {
+    let rel = Path::new(path);
+    if path.is_empty() || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return Err(git::GitError(t!("status.file.error.outside", path = path)));
+    }
+    Ok(repo.join(rel))
+}
+
+/// Text of a work tree file, for the conflict editor.
+pub fn read_text(repo: &Path, path: &str) -> GitResult<String> {
+    let bytes = std::fs::read(work_path(repo, path)?).map_err(|e| git::GitError(t!("status.file.error.read", path = path, error = e)))?;
+    String::from_utf8(bytes).map_err(|_| git::GitError(t!("status.file.error.notText", path = path)))
+}
+
+pub fn write_text(repo: &Path, path: &str, text: &str) -> GitResult<()> {
+    std::fs::write(work_path(repo, path)?, text).map_err(|e| git::GitError(t!("status.file.error.write", path = path, error = e)))
+}
+
+/// Writes the conflict markers of an unmerged file again, dropping what was resolved so far.
+pub fn restore_conflict(repo: &Path, path: &str) -> GitResult<()> {
+    work_path(repo, path)?;
+    git::run(repo, &["checkout", "--merge", "--", path]).map(|_| ())
+}
+
 #[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitOptions {

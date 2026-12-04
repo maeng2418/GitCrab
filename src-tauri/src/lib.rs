@@ -212,6 +212,21 @@ async fn get_working_diff(repo: String, path: String, staged: bool, untracked: b
 }
 
 #[tauri::command]
+async fn read_working_file(repo: String, path: String) -> Result<String, String> {
+    blocking(move || status::read_text(&PathBuf::from(repo), &path)).await
+}
+
+#[tauri::command]
+async fn write_working_file(repo: String, path: String, text: String) -> Result<(), String> {
+    blocking(move || status::write_text(&PathBuf::from(repo), &path, &text)).await
+}
+
+#[tauri::command]
+async fn restore_conflict(repo: String, path: String) -> Result<(), String> {
+    blocking(move || status::restore_conflict(&PathBuf::from(repo), &path)).await
+}
+
+#[tauri::command]
 async fn stage_files(repo: String, paths: Vec<String>) -> Result<(), String> {
     blocking(move || status::stage(&PathBuf::from(repo), &paths)).await
 }
@@ -398,6 +413,9 @@ pub fn run() {
             undo_last,
             redo_last,
             get_working_diff,
+            read_working_file,
+            write_working_file,
+            restore_conflict,
             stage_files,
             unstage_files,
             stage_all,
@@ -623,6 +641,47 @@ mod integration {
         // A stale list (commit not in range) is rejected.
         let err = rebase::run(p, &base, &[step(StepKind::Pick, 0, None)]).unwrap_err();
         assert!(err.0.contains("맞지 않습니다"));
+    }
+
+    #[test]
+    fn conflict_file_is_edited_and_restored() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::write(p.join("c.txt"), "base\n").unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "base").unwrap();
+        sh(p, &["checkout", "-q", "-b", "other"]);
+        fs::write(p.join("c.txt"), "theirs\n").unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "theirs").unwrap();
+        sh(p, &["checkout", "-q", "main"]);
+        fs::write(p.join("c.txt"), "ours\n").unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, "ours").unwrap();
+        assert!(actions::execute(p, Action::Merge { target: "other".into() }).unwrap().conflicts);
+
+        let marked = status::read_text(p, "c.txt").unwrap();
+        assert!(marked.starts_with("<<<<<<< ") && marked.contains("\n=======\ntheirs\n"));
+        status::write_text(p, "c.txt", "resolved\n").unwrap();
+        assert_eq!(fs::read_to_string(p.join("c.txt")).unwrap(), "resolved\n");
+        // Still unmerged until staged, so the markers can be written again (git labels the sides ours/theirs).
+        status::restore_conflict(p, "c.txt").unwrap();
+        assert_eq!(status::read_text(p, "c.txt").unwrap(), "<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n");
+
+        status::write_text(p, "c.txt", "resolved\n").unwrap();
+        status::stage(p, &["c.txt".into()]).unwrap();
+        let s = status::load(p).unwrap();
+        assert!(s.conflicted.is_empty());
+        assert_eq!(s.staged[0].path, "c.txt");
+
+        // Paths that leave the work tree are refused.
+        for bad in ["../x", "/etc/hosts", "a/../../x", ""] {
+            assert!(status::read_text(p, bad).is_err(), "{bad}");
+            assert!(status::write_text(p, bad, "x").is_err(), "{bad}");
+        }
+        fs::write(p.join("bin"), [0xff, 0xfe, 0x00]).unwrap();
+        assert!(status::read_text(p, "bin").is_err());
     }
 
     #[test]
