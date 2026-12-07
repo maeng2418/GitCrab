@@ -25,6 +25,7 @@ import type { Identity } from "./authors";
 import { appAuthor, effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
 import { canonicalRepo, githubRepo, type Gh } from "./github";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
+import { failuresBeforeWarning, fetchRound, WAKE_SETTLE_MS } from "./autoFetch";
 import { GH_REFRESH } from "./components/github/shared";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
@@ -355,25 +356,51 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   useEffect(() => {
     autoFetchFailures.current = 0;
   }, [repo]);
-  // Auto-fetch (Preferences > General). Silent unless it fails.
+  // Auto-fetch (Preferences > General). Silent unless it keeps failing. One timer chain, so a slow
+  // fetch is never joined by a second one (see autoFetch.ts for the decisions).
+  const hasRemotes = !!refs?.remoteNames.length;
   useEffect(() => {
     if (!active || prefs.autoFetchMinutes <= 0) return;
-    const id = window.setInterval(async () => {
-      if (busyRef.current || !refs?.remoteNames.length) return;
-      try {
-        await api.action(repo, { type: "fetch", prune: prefs.autoPrune });
-        autoFetchFailures.current = 0;
-      } catch (e) {
-        // One miss is usually another git client fetching at the same moment or a network blip;
-        // the next round retries. Speak up only when it keeps failing, and say why.
-        if (++autoFetchFailures.current === 2) notify("warn", t("repo.autoFetch.error.repeated", { reason: fetchFailureReason(errorText(e)) }));
+    const every = prefs.autoFetchMinutes * 60_000;
+    let stopped = false;
+    let timer: number | undefined;
+    let due = 0;
+    const schedule = (delay: number) => {
+      if (stopped) return;
+      due = Date.now() + delay;
+      timer = window.setTimeout(tick, delay);
+    };
+    let settled = false;
+    async function tick() {
+      const round = fetchRound({ lateMs: Date.now() - due, settled, online: navigator.onLine, busy: !!busyRef.current, hasRemotes });
+      if (round === "settle") {
+        settled = true;
+        schedule(WAKE_SETTLE_MS);
         return;
       }
-      // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
-      syncIfChanged().catch(() => {});
-    }, prefs.autoFetchMinutes * 60_000);
-    return () => window.clearInterval(id);
-  }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, refs?.remoteNames.length, syncIfChanged, notify]);
+      settled = false;
+      if (round === "fetch") {
+        try {
+          await api.action(repo, { type: "fetch", prune: prefs.autoPrune, background: true });
+          autoFetchFailures.current = 0;
+          // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
+          if (!stopped) syncIfChanged().catch(() => {});
+        } catch (e) {
+          // One miss is usually another git client fetching at the same moment or a network blip;
+          // the next round retries. Speak up only when it keeps failing, and say why.
+          const output = errorText(e);
+          if (!stopped && ++autoFetchFailures.current === failuresBeforeWarning(output))
+            notify("warn", t("repo.autoFetch.error.repeated", { reason: fetchFailureReason(output) }));
+        }
+      }
+      schedule(every);
+    }
+    schedule(every);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, hasRemotes, syncIfChanged, notify]);
 
   const run = useCallback(
     async (action: Action, opts?: { silent?: boolean }): Promise<RunResult> => {

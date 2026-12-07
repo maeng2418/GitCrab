@@ -139,7 +139,8 @@ export type Action =
   | { type: "reset"; target: string; mode: ResetMode }
   | { type: "createTag"; name: string; target: string; message: string | null }
   | { type: "deleteTag"; name: string }
-  | { type: "fetch"; prune: boolean }
+  /** `background`: the auto-fetch; gives up on a stalled connection instead of waiting for it. */
+  | { type: "fetch"; prune: boolean; background?: boolean }
   | { type: "pull"; mode: PullMode }
   | { type: "push" }
   | { type: "stashSave"; message: string | null }

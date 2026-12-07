@@ -47,6 +47,9 @@ pub enum Action {
     Fetch {
         #[serde(default)]
         prune: bool,
+        /// The auto-fetch: nobody is waiting for it, so a stalled connection is dropped early.
+        #[serde(default)]
+        background: bool,
     },
     Pull { mode: PullMode },
     Push,
@@ -99,6 +102,20 @@ pub fn rename_flag(repo: &Path, old: &str, new: &str) -> &'static str {
 
 fn local_exists(repo: &Path, name: &str) -> bool {
     git::run(repo, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{name}")]).is_ok()
+}
+
+/// A stalled HTTP transfer (under 1 kB/s for 20 s) fails the background fetch instead of holding it
+/// until the system's TCP timeout; the next round retries.
+fn fetch_args(prune: bool, background: bool) -> Vec<&'static str> {
+    let mut args = Vec::new();
+    if background {
+        args.extend(["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20"]);
+    }
+    args.extend(["fetch", "--all"]);
+    if prune {
+        args.push("--prune");
+    }
+    args
 }
 
 /// Runs a command that may stop on conflicts. If git leaves an operation in
@@ -200,12 +217,8 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             git::run(repo, &["tag", "-d", &name])?;
             ok(t!("actions.tag.message.deleted", name = name))
         }
-        Fetch { prune } => {
-            let mut args = vec!["fetch", "--all"];
-            if prune {
-                args.push("--prune");
-            }
-            git::run(repo, &args)?;
+        Fetch { prune, background } => {
+            git::run(repo, &fetch_args(prune, background))?;
             ok(t!("actions.fetch.message.done"))
         }
         Pull { mode } => {
@@ -275,5 +288,17 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             git::run(repo, &["clean", "-fdq"])?;
             ok(t!("actions.discard.message.done"))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_fetch_gives_up_on_a_stalled_connection() {
+        assert_eq!(fetch_args(false, false), ["fetch", "--all"]);
+        assert_eq!(fetch_args(true, false), ["fetch", "--all", "--prune"]);
+        assert_eq!(fetch_args(true, true), ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "fetch", "--all", "--prune"]);
     }
 }
