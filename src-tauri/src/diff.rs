@@ -158,6 +158,21 @@ pub fn apply_hunk(repo: &Path, path: &str, index: usize, unstage: bool) -> GitRe
     git::run_with_stdin(repo, &args, &patch).map(|_| ())
 }
 
+/// Raw bytes of an image for the diff view. `rev`: None = work tree file, Some("") = index,
+/// Some(sha) = that commit.
+pub fn image_bytes(repo: &Path, path: &str, rev: Option<&str>) -> GitResult<Vec<u8>> {
+    const MAX_IMAGE: usize = 10 * 1024 * 1024;
+    let bytes = match rev {
+        None => std::fs::read(crate::status::work_path(repo, path)?)
+            .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?,
+        Some(r) => git::run_bytes(repo, &["show", &format!("{r}:{path}")], None)?,
+    };
+    if bytes.len() > MAX_IMAGE {
+        return Err(GitError(t!("diff.image.error.tooLarge")));
+    }
+    Ok(bytes)
+}
+
 fn empty_tree(repo: &Path) -> GitResult<String> {
     Ok(git::run(repo, &["hash-object", "-t", "tree", "/dev/null"])?.trim().to_string())
 }

@@ -119,6 +119,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("diff.hunk.error.changed", "hunk가 변경되었습니다. 새로고침 후 다시 시도하세요", "The hunk has changed. Refresh and try again", "hunk 已发生变化。请刷新后重试", "hunk が変更されました。更新してからもう一度お試しください"),
     ("diff.hunk.error.binary", "바이너리 파일은 hunk 단위로 스테이징할 수 없습니다", "Binary files cannot be staged by hunk", "二进制文件无法按 hunk 暂存", "バイナリファイルは hunk 単位でステージできません"),
     ("diff.commit.error.unreadable", "커밋을 읽을 수 없습니다: {sha}", "Could not read the commit: {sha}", "无法读取提交：{sha}", "コミットを読み取れません: {sha}"),
+    ("diff.image.error.tooLarge", "이미지가 너무 커서 표시할 수 없습니다 (10MB 초과)", "The image is too large to display (over 10 MB)", "图片过大，无法显示（超过 10 MB）", "画像が大きすぎて表示できません（10 MB 超）"),
     ("diff.hunk.label.unchanged", "@@ -1,{n} +1,{n} @@ (변경 없음)", "@@ -1,{n} +1,{n} @@ (no changes)", "@@ -1,{n} +1,{n} @@ (无更改)", "@@ -1,{n} +1,{n} @@ (変更なし)"),
     // status (working tree and commit, status.rs)
     ("status.file.error.outside", "저장소 밖의 경로입니다: {path}", "The path is outside the repository: {path}", "路径位于仓库之外：{path}", "リポジトリの外のパスです: {path}"),

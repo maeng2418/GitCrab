@@ -7,6 +7,7 @@ import { toSplitRows } from "../diffSplit";
 import { highlightHunk, languageOf, type Highlighted } from "../highlight";
 import { usePrefs } from "../prefs";
 import { FileStatusIcon } from "./DiffStats";
+import { ImageDiff, imageMime } from "./ImageDiff";
 import { t } from "../i18n";
 
 type ViewMode = "hunk" | "split";
@@ -152,7 +153,10 @@ const Overview = memo(function Overview({ hunks, split, body }: { hunks: Hunk[];
 });
 
 interface Props {
+  repo: string;
   target: DiffTarget;
+  /** Bumped when the work tree changes, so image diffs refetch like text diffs. */
+  epoch: number;
   diff: FileDiff | null;
   loading: boolean;
   busy: boolean;
@@ -166,7 +170,7 @@ interface Props {
   onExternal?: () => void;
 }
 
-export const DiffView = memo(function DiffView({ target, diff, loading, busy, full, onFull, onClose, onHunk, onFile, onExternal }: Props) {
+export const DiffView = memo(function DiffView({ repo, target, epoch, diff, loading, busy, full, onFull, onClose, onHunk, onFile, onExternal }: Props) {
   countRender("DiffView");
   const { file } = target;
   const isWorking = target.kind === "working";
@@ -225,7 +229,7 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, fu
         {isWorking && <span className="diff-scope">{staged ? t("diff.header.status.staged") : t("diff.header.status.workingTree")}</span>}
         {!isWorking && !file.status && <span className="diff-scope">{t("diff.header.status.unchanged")}</span>}
         <span className="spacer" />
-        {canFull && (
+        {canFull && !diff?.binary && (
           <div className="seg" role="group" aria-label={t("diff.header.aria.range")}>
             <button className={`btn small${full ? "" : " on"}`} aria-pressed={!full} onClick={() => onFull(false)}>
               {t("diff.header.action.changes")}
@@ -235,14 +239,16 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, fu
             </button>
           </div>
         )}
-        <div className="seg" role="group" aria-label={t("diff.header.aria.viewMode")}>
-          <button className={`btn small${mode === "hunk" ? " on" : ""}`} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
-            Hunk
-          </button>
-          <button className={`btn small${mode === "split" ? " on" : ""}`} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
-            Split
-          </button>
-        </div>
+        {!diff?.binary && (
+          <div className="seg" role="group" aria-label={t("diff.header.aria.viewMode")}>
+            <button className={`btn small${mode === "hunk" ? " on" : ""}`} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
+              Hunk
+            </button>
+            <button className={`btn small${mode === "split" ? " on" : ""}`} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
+              Split
+            </button>
+          </div>
+        )}
         {onExternal && file.status !== "?" && file.status !== "" && (
           <button className="btn" onClick={onExternal} title={t("diff.header.tooltip.external")}>
             {t("diff.header.action.external")}
@@ -271,7 +277,12 @@ export const DiffView = memo(function DiffView({ target, diff, loading, busy, fu
         style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}
       >
         {loading && !diff && <div className="empty">{t("common.ui.status.loading")}</div>}
-        {diff?.binary && <div className="empty">{t("diff.body.empty.binary")}</div>}
+        {diff?.binary &&
+          (imageMime(file.path) ? (
+            <ImageDiff repo={repo} target={target} epoch={epoch} />
+          ) : (
+            <div className="empty">{t("diff.body.empty.binary")}</div>
+          ))}
         {diff && !diff.binary && diff.hunks.length === 0 && <div className="empty">{t("diff.body.empty.noChanges")}</div>}
         {/* Order and count are preserved by capHunks, so hi is the original hunk index. */}
         {shown.hunks.map((hunk, hi) => (

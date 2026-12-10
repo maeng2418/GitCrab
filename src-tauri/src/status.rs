@@ -152,7 +152,7 @@ pub fn unstage_all(repo: &Path) -> GitResult<()> {
 }
 
 /// Resolves a path from git (relative to the work tree), refusing anything that points outside it.
-fn work_path(repo: &Path, path: &str) -> GitResult<std::path::PathBuf> {
+pub(crate) fn work_path(repo: &Path, path: &str) -> GitResult<std::path::PathBuf> {
     let rel = Path::new(path);
     if path.is_empty() || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
         return Err(git::GitError(t!("status.file.error.outside", path = path)));

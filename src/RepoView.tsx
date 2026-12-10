@@ -984,7 +984,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             />
           ) : diffTarget ? (
             <DiffView
+              repo={repo}
               target={diffTarget}
+              epoch={diffEpoch}
               diff={diff}
               loading={diffLoading}
               busy={!!busy}

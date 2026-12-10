@@ -16,6 +16,9 @@
   "diff.body.empty.noChanges": { "ko": "표시할 변경이 없습니다.", "en": "No changes to show.", "zh": "没有可显示的更改。", "ja": "表示する変更はありません。" },
   "diff.body.action.showRest": { "ko": "나머지 {n}줄 표시", "en": "Show the remaining {n} lines", "zh": "显示其余 {n} 行", "ja": "残り {n} 行を表示" },
 
+  "diff.image.label.old": { "ko": "이전", "en": "Before", "zh": "之前", "ja": "変更前" },
+  "diff.image.label.new": { "ko": "현재", "en": "After", "zh": "之后", "ja": "変更後" },
+
   "diff.hunk.action.unstage": { "ko": "Hunk 언스테이징", "en": "Unstage hunk", "zh": "取消暂存 Hunk", "ja": "Hunk をステージ解除" },
   "diff.hunk.action.stage": { "ko": "Hunk 스테이징", "en": "Stage hunk", "zh": "暂存 Hunk", "ja": "Hunk をステージ" },
 

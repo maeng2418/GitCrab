@@ -211,6 +211,13 @@ async fn get_working_diff(repo: String, path: String, staged: bool, untracked: b
     blocking(move || diff::working_file_with(&PathBuf::from(repo), &path, staged, untracked, full.unwrap_or(false))).await
 }
 
+/// Image bytes as a raw IPC response (no base64 round trip). See [`diff::image_bytes`] for `rev`.
+#[tauri::command]
+async fn get_file_image(repo: String, path: String, rev: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let bytes = blocking(move || diff::image_bytes(&PathBuf::from(repo), &path, rev.as_deref())).await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 #[tauri::command]
 async fn read_working_file(repo: String, path: String) -> Result<String, String> {
     blocking(move || status::read_text(&PathBuf::from(repo), &path)).await
@@ -423,6 +430,7 @@ pub fn run() {
             undo_last,
             redo_last,
             get_working_diff,
+            get_file_image,
             read_working_file,
             write_working_file,
             restore_conflict,
@@ -524,6 +532,24 @@ mod integration {
         let detail = diff::commit_detail(p, &g.rows[0].sha).unwrap();
         assert_eq!(detail.message, "first\n\nbody");
         assert_eq!(detail.files[0].status, "A");
+    }
+
+    #[test]
+    fn image_bytes_reads_work_tree_index_and_commit() {
+        let dir = init();
+        let p = dir.path();
+        let v1: Vec<u8> = vec![0x89, b'P', b'N', b'G', 0, 1, 2, 3];
+        fs::write(p.join("i.png"), &v1).unwrap();
+        sh(p, &["add", "i.png"]);
+        assert_eq!(diff::image_bytes(p, "i.png", Some("")).unwrap(), v1);
+        sh(p, &["commit", "-qm", "pic"]);
+        let sha = git::run(p, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        let mut v2 = v1.clone();
+        v2.push(9);
+        fs::write(p.join("i.png"), &v2).unwrap();
+        assert_eq!(diff::image_bytes(p, "i.png", None).unwrap(), v2);
+        assert_eq!(diff::image_bytes(p, "i.png", Some(&sha)).unwrap(), v1);
+        assert!(diff::image_bytes(p, "../outside.png", None).is_err());
     }
 
     #[test]

@@ -58,6 +58,8 @@ export const api = {
   /** `full` asks for the whole file around the changes instead of a few lines of context. */
   workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean, full: boolean) =>
     invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked, full }),
+  /** Raw bytes of an image. `rev`: null = work tree file, "" = index, a sha = that commit. */
+  fileImage: (repo: string, path: string, rev: string | null) => invoke<ArrayBuffer>("get_file_image", { repo, path, rev }),
   /** Text of a work tree file (conflict editor). Fails for files that are not UTF-8 text. */
   readWorkingFile: (repo: string, path: string) => invoke<string>("read_working_file", { repo, path }),
   writeWorkingFile: (repo: string, path: string, text: string) => invoke<void>("write_working_file", { repo, path, text }),
