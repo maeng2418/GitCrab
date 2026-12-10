@@ -17,6 +17,11 @@ export interface SshKey {
   inConfig: boolean;
 }
 
+export interface EditorApp {
+  name: string;
+  command: string;
+}
+
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
   cloneRepo: (url: string, parent: string, name: string | null, shallow: boolean) => invoke<string>("clone_repo", { url, parent, name, shallow }),
@@ -79,4 +84,6 @@ export const api = {
     invoke<void>("set_git_config", { repo, scope, key, value }),
   openExternal: (repo: string, kind: "editor" | "terminal" | "folder", command?: string) =>
     invoke<void>("open_external", { repo, kind, command }),
+  detectEditors: () => invoke<EditorApp[]>("detect_editors"),
+  resolveEditorApp: (path: string) => invoke<string>("resolve_editor_app", { path }),
 };

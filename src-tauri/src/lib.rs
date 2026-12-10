@@ -282,6 +282,16 @@ async fn set_git_config(repo: Option<String>, scope: String, key: String, value:
 }
 
 #[tauri::command]
+async fn detect_editors() -> Result<Vec<external::EditorApp>, String> {
+    blocking(|| Ok(external::detect_editors())).await
+}
+
+#[tauri::command]
+async fn resolve_editor_app(path: String) -> Result<String, String> {
+    blocking(move || external::command_for_app(&PathBuf::from(path)).map_err(git::GitError)).await
+}
+
+#[tauri::command]
 fn open_external(repo: String, kind: String, command: Option<String>) -> Result<(), String> {
     let path = PathBuf::from(repo);
     let command = command.unwrap_or_default();
@@ -427,6 +437,8 @@ pub fn run() {
             get_git_config,
             set_git_config,
             open_external,
+            detect_editors,
+            resolve_editor_app,
             get_commit,
             get_commit_diff,
             get_commit_tree,

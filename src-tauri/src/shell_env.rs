@@ -65,6 +65,11 @@ pub fn find(program: &str) -> Option<PathBuf> {
     find_in(path(), program)
 }
 
+/// Whether `program` — a name on the user's PATH or a file path — can be executed.
+pub fn exists(program: &str) -> bool {
+    if program.contains('/') { is_executable(Path::new(program)) } else { find(program).is_some() }
+}
+
 fn find_in(path: &str, program: &str) -> Option<PathBuf> {
     path.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join(program)).find(|p| is_executable(p))
 }

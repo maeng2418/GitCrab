@@ -112,6 +112,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     // external (external tools, external.rs)
     ("external.tool.error.spawn", "실행 실패: {error}", "Failed to launch: {error}", "运行失败：{error}", "実行に失敗しました: {error}"),
     ("external.editor.error.notSet", "Preferences > External Tools에서 에디터 명령을 설정하세요", "Set an editor command in Preferences > External Tools", "请在 Preferences > External Tools 中设置编辑器命令", "Preferences > External Tools でエディタのコマンドを設定してください"),
+    ("external.editor.error.notFound", "에디터 명령을 찾을 수 없습니다: {command}. Preferences > External Tools에서 에디터 앱을 선택하세요", "Editor command not found: {command}. Pick an editor app in Preferences > External Tools", "找不到编辑器命令：{command}。请在 Preferences > External Tools 中选择编辑器应用", "エディタコマンドが見つかりません: {command}。Preferences > External Tools でエディタアプリを選択してください"),
     ("external.tool.error.invalidName", "도구 이름이 올바르지 않습니다: {tool}", "Invalid tool name: {tool}", "工具名称无效：{tool}", "ツール名が正しくありません: {tool}"),
     ("external.tool.error.failed", "외부 도구 실행에 실패했습니다", "The external tool failed", "外部工具运行失败", "外部ツールの実行に失敗しました"),
     // diff (diffs and hunk staging, diff.rs)

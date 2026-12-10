@@ -2,13 +2,25 @@
 
 use crate::git;
 use crate::t;
-use serde::Deserialize;
-use std::path::Path;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn spawn(cmd: &mut Command) -> Result<(), String> {
     cmd.spawn().map(|_| ()).map_err(|e| t!("external.tool.error.spawn", error = e))
+}
+
+/// The first word of a shell command, unquoted; None when quotes are unbalanced.
+fn first_token(command: &str) -> Option<String> {
+    let command = command.trim();
+    match command.chars().next()? {
+        q @ ('\'' | '"') => {
+            let end = command[1..].find(q)?;
+            Some(command[1..1 + end].to_string())
+        }
+        _ => command.split_whitespace().next().map(String::from),
+    }
 }
 
 /// Opens `path` with a user-configured editor command (e.g. `code`, `cursor`, `idea --wait`).
@@ -19,7 +31,88 @@ pub fn open_in_editor(path: &Path, command: &str) -> Result<(), String> {
     if command.is_empty() {
         return Err(t!("external.editor.error.notSet"));
     }
-    spawn(crate::shell_env::sh(&format!("{command} \"$1\"")).arg(path))
+    // sh would fail silently after a successful spawn; report a missing program up front.
+    if let Some(program) = first_token(command) {
+        if !crate::shell_env::exists(&program) {
+            return Err(t!("external.editor.error.notFound", command = program));
+        }
+    }
+    let mut cmd = crate::shell_env::sh(&format!("{command} \"$1\""));
+    cmd.arg(path);
+    run_checked(cmd)
+}
+
+/// An editor found on this machine; `command` opens a repository path given as its argument.
+#[derive(Debug, Clone, Serialize)]
+pub struct EditorApp {
+    pub name: String,
+    pub command: String,
+}
+
+/// (display name, CLI name, CLI inside the macOS app bundle).
+const EDITORS: &[(&str, &str, &str)] = &[
+    ("Visual Studio Code", "code", "Contents/Resources/app/bin/code"),
+    ("Cursor", "cursor", "Contents/Resources/app/bin/cursor"),
+    ("VSCodium", "codium", "Contents/Resources/app/bin/codium"),
+    ("Windsurf", "windsurf", "Contents/Resources/app/bin/windsurf"),
+    ("Zed", "zed", "Contents/MacOS/cli"),
+    ("Sublime Text", "subl", "Contents/SharedSupport/bin/subl"),
+    ("IntelliJ IDEA", "idea", "Contents/MacOS/idea"),
+    ("IntelliJ IDEA CE", "idea", "Contents/MacOS/idea"),
+];
+
+/// Editors installed here: a CLI on the user's PATH, else the CLI bundled in the macOS app.
+pub fn detect_editors() -> Vec<EditorApp> {
+    let mut out: Vec<EditorApp> = Vec::new();
+    for &(name, cli, bundle_cli) in EDITORS {
+        if out.iter().any(|e| e.command == cli) {
+            continue;
+        }
+        if crate::shell_env::find(cli).is_some() {
+            out.push(EditorApp { name: name.into(), command: cli.into() });
+            continue;
+        }
+        if !cfg!(target_os = "macos") {
+            continue;
+        }
+        let mut app_dirs = vec![PathBuf::from("/Applications")];
+        if let Ok(home) = std::env::var("HOME") {
+            app_dirs.push(Path::new(&home).join("Applications"));
+        }
+        for dir in app_dirs {
+            let bundled = dir.join(format!("{name}.app")).join(bundle_cli);
+            let bundled = bundled.to_string_lossy().to_string();
+            if crate::shell_env::exists(&bundled) {
+                // Quoted so the spaces in "Visual Studio Code.app" survive /bin/sh.
+                out.push(EditorApp { name: name.into(), command: git::shell_quote(&bundled) });
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// The command that opens a repository in the app or program the user picked in a file dialog.
+/// A macOS .app bundle uses its bundled CLI when it has one, else `open -a`.
+pub fn command_for_app(path: &Path) -> Result<String, String> {
+    let display = path.to_string_lossy().to_string();
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("app")) {
+        if !path.is_dir() {
+            return Err(t!("external.editor.error.notFound", command = display));
+        }
+        for &(_, _, bundle_cli) in EDITORS {
+            let cli = path.join(bundle_cli);
+            let cli = cli.to_string_lossy();
+            if crate::shell_env::exists(&cli) {
+                return Ok(git::shell_quote(&cli));
+            }
+        }
+        return Ok(format!("open -a {}", git::shell_quote(&display)));
+    }
+    if !crate::shell_env::exists(&display) {
+        return Err(t!("external.editor.error.notFound", command = display));
+    }
+    Ok(git::shell_quote(&display))
 }
 
 /// Opens a terminal application at `path` (macOS `open -a`, Linux/Windows fallbacks).
@@ -81,7 +174,14 @@ fn tool_args(merge: bool, tool: &str) -> Result<(Vec<String>, Vec<String>), Stri
 fn launch(repo: &Path, args: &[String]) -> Result<(), String> {
     // base_command carries the user's PATH, where diff and merge tools are found.
     let mut cmd = git::base_command(repo);
-    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    cmd.args(args);
+    run_checked(cmd)
+}
+
+/// Runs `cmd`, reporting early failures (bad command, missing tool); a child still
+/// running after a grace period is reaped in the background.
+fn run_checked(mut cmd: Command) -> Result<(), String> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| t!("external.tool.error.spawn", error = e))?;
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(1500) {
@@ -163,5 +263,43 @@ mod tests {
         assert!(m[1].starts_with("mergetool.vscode.cmd=code --wait --merge"));
         assert!(m.ends_with(&["mergetool".into(), "-y".into(), "--tool=vscode".into(), "--".into(), "c.txt".into()]));
         assert!(merge_args("x; rm -rf /", "c").is_err());
+    }
+
+    #[test]
+    fn parses_the_program_of_a_command() {
+        assert_eq!(first_token("code").as_deref(), Some("code"));
+        assert_eq!(first_token("idea --wait").as_deref(), Some("idea"));
+        assert_eq!(first_token("'/Applications/Visual Studio Code.app/bin/code' --wait").as_deref(), Some("/Applications/Visual Studio Code.app/bin/code"));
+        assert_eq!(first_token("\"/path with space/tool\" x").as_deref(), Some("/path with space/tool"));
+        assert_eq!(first_token("'unclosed"), None);
+        assert_eq!(first_token("  "), None);
+    }
+
+    #[test]
+    fn reports_a_missing_editor_command() {
+        let err = open_in_editor(Path::new("."), "gitcrab-no-such-editor").unwrap_err();
+        assert!(err.contains("gitcrab-no-such-editor"));
+    }
+
+    #[test]
+    fn resolves_a_picked_app_to_a_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("My Editor.app");
+        let cli = app.join("Contents/Resources/app/bin/code");
+        std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+        std::fs::write(&cli, "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let cmd = command_for_app(&app).unwrap();
+        assert!(cmd.starts_with('\'') && cmd.contains("My Editor.app") && cmd.contains("bin/code"));
+
+        let unknown = dir.path().join("Unknown.app");
+        std::fs::create_dir_all(&unknown).unwrap();
+        assert!(command_for_app(&unknown).unwrap().starts_with("open -a '"));
+
+        assert!(command_for_app(&dir.path().join("missing")).is_err());
     }
 }

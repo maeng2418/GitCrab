@@ -7,7 +7,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { UPDATE_FOUND_EVENT } from "./UpdateNotice";
 import { open } from "@tauri-apps/plugin-dialog";
 import { homeDir, join } from "@tauri-apps/api/path";
-import { api, type SshKey } from "../api";
+import { api, type EditorApp, type SshKey } from "../api";
 import { DEFAULT_PREFS, ZOOM_LEVELS, usePrefs, type Prefs } from "../prefs";
 import type { GitConfig } from "../types";
 import { LANGUAGES, t, tn } from "../i18n";
@@ -153,6 +153,49 @@ function ToolSelect({ value, onChange, configured }: { value: string; onChange: 
       </select>
       {!known && <CommitInput value={value} onCommit={onChange} mono placeholder={t("prefs.toolSelect.placeholder.custom")} />}
     </div>
+  );
+}
+
+/** Label for a command outside the detected list: the app or program name from its path. */
+function editorLabel(command: string): string {
+  const quoted = command.match(/'([^']+)'/);
+  const token = quoted ? quoted[1] : command.split(/\s+/)[0];
+  return (token.split("/").pop() || token).replace(/\.app$/i, "");
+}
+
+/** Picks an installed editor; Browse… opens a file dialog to choose any app. */
+function EditorSelect({ value, onChange, onError }: { value: string; onChange: (v: string) => void; onError: (msg: string) => void }) {
+  const [editors, setEditors] = useState<EditorApp[]>([]);
+  useEffect(() => {
+    api.detectEditors().then(setEditors).catch(() => {});
+  }, []);
+  const known = editors.some((e) => e.command === value);
+  const browse = async () => {
+    const mac = /Mac/.test(navigator.platform);
+    const picked = await open({
+      title: t("prefs.editorApp.title.pick"),
+      directory: false,
+      multiple: false,
+      // Without the .app filter macOS treats bundles as folders and won't let one be picked.
+      ...(mac ? { defaultPath: "/Applications", filters: [{ name: "Application", extensions: ["app"] }] } : {}),
+    });
+    if (typeof picked !== "string") return;
+    try {
+      onChange(await api.resolveEditorApp(picked));
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+  return (
+    <select className="input" value={value || "__browse"} onChange={(e) => (e.target.value === "__browse" ? void browse() : onChange(e.target.value))}>
+      {editors.map((ed) => (
+        <option key={ed.command} value={ed.command}>
+          {ed.name}
+        </option>
+      ))}
+      {!known && value && <option value={value}>{editorLabel(value)}</option>}
+      <option value="__browse">{t("prefs.file.action.browse")}</option>
+    </select>
   );
 }
 
@@ -835,8 +878,8 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     ),
     tools: (
       <>
-        <Field label={t("prefs.editorCommand.label")} help={t("prefs.editorCommand.help")}>
-          <CommitInput value={prefs.editorCommand} placeholder="code" onCommit={(v) => update({ editorCommand: v })} mono />
+        <Field label={t("prefs.editorApp.label")} help={t("prefs.editorApp.help")}>
+          <EditorSelect value={prefs.editorCommand} onChange={(v) => update({ editorCommand: v })} onError={onError} />
         </Field>
         <Field label={t("prefs.terminalApp.label")} help={t("prefs.terminalApp.help")}>
           <CommitInput value={prefs.terminalApp} placeholder="Terminal" onCommit={(v) => update({ terminalApp: v })} />
