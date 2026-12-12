@@ -90,19 +90,22 @@ pub fn parse_refs(raw: &str, remote_names: &[String]) -> Refs {
             if name.ends_with("/HEAD") {
                 continue;
             }
-            // Remote names may contain '/', so match against the configured remotes.
-            let remote = remote_names
-                .iter()
-                .filter(|r| name.starts_with(&format!("{r}/")))
-                .max_by_key(|r| r.len())
-                .cloned()
-                .unwrap_or_else(|| name.split('/').next().unwrap_or("").to_string());
-            refs.remotes.push(RemoteBranch {
-                branch: name[remote.len() + 1..].to_string(),
-                name: name.into(),
-                remote,
-                sha: obj.into(),
-            });
+            let (remote, branch) = match name.split_once('/') {
+                Some((first, _)) => {
+                    // Remote names may contain '/', so match against the configured remotes.
+                    let remote = remote_names
+                        .iter()
+                        .filter(|r| name.starts_with(&format!("{r}/")))
+                        .max_by_key(|r| r.len())
+                        .cloned()
+                        .unwrap_or_else(|| first.to_string());
+                    (remote.clone(), name[remote.len() + 1..].to_string())
+                }
+                // Fetch artifacts like refs/remotes/pr-19 sit directly under refs/remotes/
+                // and belong to no remote; keep them under an empty group instead of slicing.
+                None => (String::new(), name.to_string()),
+            };
+            refs.remotes.push(RemoteBranch { branch, name: name.into(), remote, sha: obj.into() });
         } else if let Some(name) = full.strip_prefix("refs/tags/") {
             let sha = if peeled.is_empty() { obj } else { peeled };
             refs.tags.push(Tag { name: name.into(), sha: sha.into() });
@@ -165,6 +168,16 @@ mod tests {
         assert_eq!(refs.remotes[0].remote, "team/eu");
         assert_eq!(refs.remotes[0].branch, "feat/x");
         assert_eq!(refs.tags[0].sha, "c3", "annotated tag peeled");
+    }
+
+    #[test]
+    fn remote_ref_without_a_slash_belongs_to_no_remote() {
+        let raw = "refs/remotes/pr-19\x1fa1\x1f\x1f\x1f\x1f ";
+        let refs = parse_refs(raw, &["origin".into()]);
+        assert_eq!(refs.remotes.len(), 1);
+        assert_eq!(refs.remotes[0].name, "pr-19");
+        assert_eq!(refs.remotes[0].branch, "pr-19");
+        assert!(refs.remotes[0].remote.is_empty());
     }
 
     #[test]

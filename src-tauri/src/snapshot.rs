@@ -3,6 +3,7 @@
 
 use crate::git::{self, GitResult};
 use crate::graph::{self, Visibility};
+use crate::t;
 use crate::{refs, status, undo};
 use serde::Serialize;
 use std::collections::hash_map::DefaultHasher;
@@ -42,14 +43,23 @@ fn fp<T: Serialize>(v: &T) -> String {
     format!("{:016x}", h.finish())
 }
 
-fn join<T>(h: thread::ScopedJoinHandle<'_, T>) -> T {
-    h.join().expect("git worker thread panicked")
+/// A worker panic becomes a normal git error carrying the panic message, so the
+/// frontend shows it instead of the whole command task dying.
+fn join<T>(h: thread::ScopedJoinHandle<'_, T>) -> GitResult<T> {
+    h.join().map_err(|payload| {
+        let msg = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or("unknown panic");
+        git::GitError(t!("git.worker.error.panic", message = msg))
+    })
 }
 
 /// `passive` loads the status without touching the index (for background polling).
 pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -> GitResult<RepoState> {
     // Status, refs and the log are independent git calls, so run them side by side.
-    let (status, branch_refs, head, early_log) = thread::scope(|s| {
+    let (status, branch_refs, head_log) = thread::scope(|s| {
         let a = s.spawn(|| if passive { status::load_passive(repo) } else { status::load(repo) });
         let b = s.spawn(|| (git::current_branch(repo), refs::load(repo)));
         let c = s.spawn(|| {
@@ -58,11 +68,12 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -
                 .then(|| graph::fetch_log(repo, limit, visibility, true));
             (head, log)
         });
-        let (head, log) = join(c);
-        (join(a), join(b), head, log)
+        // Join every worker even when one failed: a panic left unjoined escapes the scope.
+        (join(a), join(b), join(c))
     });
-    let status = status?;
-    let (branch, refs) = branch_refs;
+    let (head, early_log) = head_log?;
+    let status = status??;
+    let (branch, refs) = branch_refs?;
     let refs = refs?;
 
     let labels = graph::labels(&refs, branch.as_deref());
@@ -104,11 +115,42 @@ pub fn fingerprint(repo: &Path) -> GitResult<Fingerprint> {
         });
         (join(a), join(b))
     });
-    Ok(Fingerprint { status: fp(&status?), refs: refs_part? })
+    Ok(Fingerprint { status: fp(&status??), refs: refs_part?? })
 }
 
 pub fn status_state(repo: &Path, passive: bool) -> GitResult<StatusState> {
     let status = if passive { status::load_passive(repo)? } else { status::load(repo)? };
     let fingerprint = fp(&status);
     Ok(StatusState { status, fingerprint })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fetched PR head sitting directly under refs/remotes/ (no slash in the
+    /// name) must not kill the snapshot workers.
+    #[test]
+    fn loads_repo_with_slashless_remote_ref() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(["-c", "user.name=t", "-c", "user.email=t@x"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["init", "-q"]);
+        std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "init"]);
+        git(&["update-ref", "refs/remotes/pr-19", "HEAD"]);
+        let state = load(repo, 100, &Visibility::default(), false).unwrap();
+        assert!(state.refs.remotes.iter().any(|r| r.name == "pr-19"));
+    }
+
 }
