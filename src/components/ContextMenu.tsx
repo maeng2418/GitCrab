@@ -66,13 +66,15 @@ function MenuList({ items, x, y, onDone }: { items: MenuItem[]; x: number; y: nu
               item.onClick?.();
             }}
           >
-            {item.checked !== undefined && <span className="ctx-check" aria-hidden>{item.checked ? "✓" : ""}</span>}
+            {item.checked !== undefined && (
+              <span className="ctx-check" aria-hidden>
+                {item.checked ? "✓" : ""}
+              </span>
+            )}
             <span className="ctx-label">{item.label}</span>
             {item.hint && <span className="ctx-hint">{item.hint}</span>}
             {item.submenu && <span className="ctx-arrow">›</span>}
-            {item.submenu && openSub === i && (
-              <SubMenu items={item.submenu} anchor={ref} index={i} onDone={onDone} />
-            )}
+            {item.submenu && openSub === i && <SubMenu items={item.submenu} anchor={ref} index={i} onDone={onDone} />}
           </li>
         ),
       )}

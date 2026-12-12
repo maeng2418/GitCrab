@@ -21,7 +21,10 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
   const [config, setConfig] = useState<GitConfig | null>(null);
 
   const reload = useCallback(() => {
-    api.gitConfig(repo).then(setConfig).catch(() => setConfig(null));
+    api
+      .gitConfig(repo)
+      .then(setConfig)
+      .catch(() => setConfig(null));
   }, [repo]);
   useEffect(() => {
     reload();
@@ -52,14 +55,12 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
 
   const menu = (): MenuItem[] => [
     { label: t("profile.switcher.title"), disabled: true },
-    ...profiles.map(
-      (p): MenuItem => ({
-        label: p.label || p.email || t("profile.switcher.label.unnamed"),
-        hint: p.email,
-        checked: p.id === active?.id,
-        onClick: () => run(switchProfile(p.id)),
-      }),
-    ),
+    ...profiles.map((p): MenuItem => ({
+      label: p.label || p.email || t("profile.switcher.label.unnamed"),
+      hint: p.email,
+      checked: p.id === active?.id,
+      onClick: () => run(switchProfile(p.id)),
+    })),
     "separator",
     ...(outOfSync && active ? [{ label: t("profile.switcher.action.reapply"), onClick: () => run(writeGlobalIdentity(active)) }] : []),
     ...(repo && overridden ? [{ label: t("profile.switcher.action.clearOverride", { email: identity?.email ?? "" }), onClick: () => run(clearLocalIdentity(repo)) }] : []),

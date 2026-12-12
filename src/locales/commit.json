@@ -1,5 +1,10 @@
 {
-  "commit.wipBanner.status.changed": { "ko": "작업 디렉터리에 변경된 파일 {n}개", "en": "{n} changed files in the working directory", "zh": "工作目录中有 {n} 个文件已更改", "ja": "作業ディレクトリに変更されたファイルが {n} 件あります" },
+  "commit.wipBanner.status.changed": {
+    "ko": "작업 디렉터리에 변경된 파일 {n}개",
+    "en": "{n} changed files in the working directory",
+    "zh": "工作目录中有 {n} 个文件已更改",
+    "ja": "作業ディレクトリに変更されたファイルが {n} 件あります"
+  },
   "commit.wipBanner.action.view": { "ko": "변경 보기", "en": "View changes", "zh": "查看更改", "ja": "変更を表示" },
 
   "commit.detail.action.copySha": { "ko": "SHA 복사", "en": "Copy SHA", "zh": "复制 SHA", "ja": "SHA をコピー" },
@@ -10,21 +15,46 @@
   "commit.detail.empty.parents": { "ko": "없음", "en": "none", "zh": "无", "ja": "なし" },
   "commit.detail.tooltip.goToParent": { "ko": "{sha} 로 이동", "en": "Go to {sha}", "zh": "转到 {sha}", "ja": "{sha} に移動" },
   "commit.detail.status.allFiles": { "ko": "전체 파일 {n}개", "en": "{n} files in total", "zh": "共 {n} 个文件", "ja": "全 {n} ファイル" },
-  "commit.detail.help.mergeCommit": { "ko": "머지 커밋: 첫 번째 부모와 비교한 변경입니다.", "en": "Merge commit: changes compared with the first parent.", "zh": "合并提交：显示与第一个父提交相比的更改。", "ja": "マージコミット: 最初の親と比較した変更です。" },
+  "commit.detail.help.mergeCommit": {
+    "ko": "머지 커밋: 첫 번째 부모와 비교한 변경입니다.",
+    "en": "Merge commit: changes compared with the first parent.",
+    "zh": "合并提交：显示与第一个父提交相比的更改。",
+    "ja": "マージコミット: 最初の親と比較した変更です。"
+  },
 
   "commit.reword.aria.summary": { "ko": "커밋 요약", "en": "Commit summary", "zh": "提交摘要", "ja": "コミットの要約" },
   "commit.reword.placeholder.description": { "ko": "설명 (선택)", "en": "Description (optional)", "zh": "描述（可选）", "ja": "説明（任意）" },
   "commit.reword.aria.description": { "ko": "커밋 설명", "en": "Commit description", "zh": "提交描述", "ja": "コミットの説明" },
-  "commit.reword.tooltip.doubleClick": { "ko": "더블클릭하여 커밋 메시지 수정", "en": "Double-click to edit the commit message", "zh": "双击以编辑提交消息", "ja": "ダブルクリックでコミットメッセージを編集" },
+  "commit.reword.tooltip.doubleClick": {
+    "ko": "더블클릭하여 커밋 메시지 수정",
+    "en": "Double-click to edit the commit message",
+    "zh": "双击以编辑提交消息",
+    "ja": "ダブルクリックでコミットメッセージを編集"
+  },
   "commit.reword.action.start": { "ko": "커밋 메시지 수정", "en": "Edit commit message", "zh": "编辑提交消息", "ja": "コミットメッセージを編集" },
-  "commit.reword.help.rebase": { "ko": "이 메시지를 수정하면 커밋 {n}개가 리베이스됩니다. 이미 push한 커밋이면 force push가 필요합니다.", "en": "Editing this message rebases {n} commits. Commits that are already pushed will need a force push.", "zh": "修改此消息将变基 {n} 个提交。如果提交已 push，则需要 force push。", "ja": "このメッセージを編集すると {n} 件のコミットがリベースされます。push 済みのコミットの場合は force push が必要です。" },
+  "commit.reword.help.rebase": {
+    "ko": "이 메시지를 수정하면 커밋 {n}개가 리베이스됩니다. 이미 push한 커밋이면 force push가 필요합니다.",
+    "en": "Editing this message rebases {n} commits. Commits that are already pushed will need a force push.",
+    "zh": "修改此消息将变基 {n} 个提交。如果提交已 push，则需要 force push。",
+    "ja": "このメッセージを編集すると {n} 件のコミットがリベースされます。push 済みのコミットの場合は force push が必要です。"
+  },
   "commit.reword.action.submit": { "ko": "메시지 수정", "en": "Update message", "zh": "修改消息", "ja": "メッセージを更新" },
 
   "commit.staging.aria.discardAll": { "ko": "모든 변경 버리기", "en": "Discard all changes", "zh": "丢弃所有更改", "ja": "すべての変更を破棄" },
-  "commit.staging.tooltip.discardAll": { "ko": "모든 변경 버리기 (staged·unstaged·새 파일 전부 삭제)", "en": "Discard all changes (removes staged, unstaged and new files)", "zh": "丢弃所有更改（删除全部 staged、unstaged 和新文件）", "ja": "すべての変更を破棄（staged・unstaged・新規ファイルをすべて削除）" },
+  "commit.staging.tooltip.discardAll": {
+    "ko": "모든 변경 버리기 (staged·unstaged·새 파일 전부 삭제)",
+    "en": "Discard all changes (removes staged, unstaged and new files)",
+    "zh": "丢弃所有更改（删除全部 staged、unstaged 和新文件）",
+    "ja": "すべての変更を破棄（staged・unstaged・新規ファイルをすべて削除）"
+  },
   "commit.staging.status.changed": { "ko": "파일 {n}개 변경", "en": "{n} files changed", "zh": "{n} 个文件已更改", "ja": "{n} ファイルを変更" },
   "commit.staging.title.conflicts": { "ko": "충돌 ({n})", "en": "Conflicts ({n})", "zh": "冲突 ({n})", "ja": "コンフリクト ({n})" },
-  "commit.staging.help.conflicts": { "ko": "충돌을 해결한 뒤 파일을 스테이징하면 해결로 표시됩니다.", "en": "Resolve the conflict, then stage the file to mark it as resolved.", "zh": "解决冲突后暂存文件，即可标记为已解决。", "ja": "コンフリクトを解決してからファイルをステージすると、解決済みになります。" },
+  "commit.staging.help.conflicts": {
+    "ko": "충돌을 해결한 뒤 파일을 스테이징하면 해결로 표시됩니다.",
+    "en": "Resolve the conflict, then stage the file to mark it as resolved.",
+    "zh": "解决冲突后暂存文件，即可标记为已解决。",
+    "ja": "コンフリクトを解決してからファイルをステージすると、解決済みになります。"
+  },
   "commit.staging.action.markResolved": { "ko": "해결됨으로 표시", "en": "Mark as resolved", "zh": "标记为已解决", "ja": "解決済みにする" },
   "commit.staging.action.mergeTool": { "ko": "머지 도구", "en": "Merge tool", "zh": "合并工具", "ja": "マージツール" },
   "commit.staging.action.stageAll": { "ko": "모두 스테이징", "en": "Stage all", "zh": "全部暂存", "ja": "すべてステージ" },
@@ -33,10 +63,25 @@
   "commit.staging.empty.staged": { "ko": "스테이징된 파일 없음", "en": "No staged files", "zh": "没有已暂存的文件", "ja": "ステージ済みのファイルなし" },
 
   "commit.files.aria.sort": { "ko": "정렬 순서 바꾸기", "en": "Change sort order", "zh": "更改排序顺序", "ja": "並び順を切り替え" },
-  "commit.files.tooltip.sortAsc": { "ko": "이름 오름차순 (클릭: 내림차순)", "en": "Name ascending (click: descending)", "zh": "按名称升序（点击：降序）", "ja": "名前の昇順（クリック: 降順）" },
-  "commit.files.tooltip.sortDesc": { "ko": "이름 내림차순 (클릭: 오름차순)", "en": "Name descending (click: ascending)", "zh": "按名称降序（点击：升序）", "ja": "名前の降順（クリック: 昇順）" },
+  "commit.files.tooltip.sortAsc": {
+    "ko": "이름 오름차순 (클릭: 내림차순)",
+    "en": "Name ascending (click: descending)",
+    "zh": "按名称升序（点击：降序）",
+    "ja": "名前の昇順（クリック: 降順）"
+  },
+  "commit.files.tooltip.sortDesc": {
+    "ko": "이름 내림차순 (클릭: 오름차순)",
+    "en": "Name descending (click: ascending)",
+    "zh": "按名称降序（点击：升序）",
+    "ja": "名前の降順（クリック: 昇順）"
+  },
   "commit.files.aria.viewMode": { "ko": "파일 목록 보기 방식", "en": "File list view", "zh": "文件列表视图", "ja": "ファイル一覧の表示方法" },
-  "commit.files.tooltip.viewAll": { "ko": "변경되지 않은 파일까지 커밋 시점의 전체 파일을 보여 줍니다", "en": "Shows every file as of this commit, including unchanged ones", "zh": "显示该提交时的全部文件，包括未更改的文件", "ja": "変更されていないファイルも含め、コミット時点のすべてのファイルを表示します" },
+  "commit.files.tooltip.viewAll": {
+    "ko": "변경되지 않은 파일까지 커밋 시점의 전체 파일을 보여 줍니다",
+    "en": "Shows every file as of this commit, including unchanged ones",
+    "zh": "显示该提交时的全部文件，包括未更改的文件",
+    "ja": "変更されていないファイルも含め、コミット時点のすべてのファイルを表示します"
+  },
   "commit.files.action.collapseAll": { "ko": "모두 접기", "en": "Collapse all", "zh": "全部折叠", "ja": "すべて折りたたむ" },
   "commit.files.action.expandAll": { "ko": "모두 펼치기", "en": "Expand all", "zh": "全部展开", "ja": "すべて展開" },
   "commit.files.action.showRest": { "ko": "나머지 {n}개 표시", "en": "Show the remaining {n}", "zh": "显示其余 {n} 个", "ja": "残り {n} 件を表示" },
@@ -48,7 +93,12 @@
   "commit.box.action.mergeCommit": { "ko": "머지 커밋", "en": "Commit merge", "zh": "提交合并", "ja": "マージをコミット" },
   "commit.box.action.commitFiles": { "ko": "파일 {n}개 커밋", "en": "Commit {n} files", "zh": "提交 {n} 个文件", "ja": "{n} ファイルをコミット" },
   "commit.box.status.nothingStaged": { "ko": "스테이징된 파일 없음", "en": "No staged files", "zh": "没有已暂存的文件", "ja": "ステージ済みのファイルなし" },
-  "commit.box.help.shortcuts": { "ko": "⌘Enter 커밋 · ⌘⇧Enter 전체 스테이징 후 커밋", "en": "⌘Enter commit · ⌘⇧Enter stage all and commit", "zh": "⌘Enter 提交 · ⌘⇧Enter 全部暂存后提交", "ja": "⌘Enter コミット · ⌘⇧Enter すべてステージしてコミット" },
+  "commit.box.help.shortcuts": {
+    "ko": "⌘Enter 커밋 · ⌘⇧Enter 전체 스테이징 후 커밋",
+    "en": "⌘Enter commit · ⌘⇧Enter stage all and commit",
+    "zh": "⌘Enter 提交 · ⌘⇧Enter 全部暂存后提交",
+    "ja": "⌘Enter コミット · ⌘⇧Enter すべてステージしてコミット"
+  },
   "commit.box.help.autoPush": { "ko": "커밋 후 자동 push", "en": "auto push after commit", "zh": "提交后自动 push", "ja": "コミット後に自動 push" },
   "commit.box.help.skipHooks": { "ko": "hook 건너뜀", "en": "hooks skipped", "zh": "跳过 hook", "ja": "hook をスキップ" }
 }

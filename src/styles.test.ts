@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 describe("styles.css", () => {
   // A lost "}" makes every later rule a nested rule of the open one, so those rules silently stop applying.
   it("closes every block before the next top-level rule", () => {
-    const lines = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, "")).split("\n");
+    const lines = readFileSync("src/styles.css", "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ""))
+      .split("\n");
     const problems: string[] = [];
     let depth = 0;
     let atRule = 0;

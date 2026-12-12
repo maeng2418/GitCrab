@@ -45,8 +45,12 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
       .milestones()
       .then((list) =>
         openMenu({ clientX: r.left, clientY: r.bottom + 2 }, [
-          ...(list.length ? list.map((m) => ({ label: m.title, checked: it.milestone?.number === m.number, onClick: () => void act(() => api.updateIssue(number, { milestone: m.number })) })) : [{ label: t("issue.milestone.empty"), disabled: true }]),
-          ...(it.milestone ? ["separator" as const, { label: t("issue.milestone.action.clear"), onClick: () => void act(() => api.updateIssue(number, { milestone: null })) }] : []),
+          ...(list.length
+            ? list.map((m) => ({ label: m.title, checked: it.milestone?.number === m.number, onClick: () => void act(() => api.updateIssue(number, { milestone: m.number })) }))
+            : [{ label: t("issue.milestone.empty"), disabled: true }]),
+          ...(it.milestone
+            ? ["separator" as const, { label: t("issue.milestone.action.clear"), onClick: () => void act(() => api.updateIssue(number, { milestone: null })) }]
+            : []),
         ]),
       )
       .catch((err) => onError(errorText(err)));
@@ -55,74 +59,88 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
   return (
     <div className="gh-detail split">
       <div className="gh-detail-col">
-      <header className="gh-detail-head">
-        <div className="gh-title-row">
-          <PanelToggle which="list" only="closed" />
-          <StatePill kind={it.state}>{it.state === "open" ? "Open" : "Closed"}</StatePill>
-          <h2>
-            {it.title} <span className="dim">#{it.number}</span>
-          </h2>
-          {it.user.login === me && (
-            <button className="btn" onClick={() => setEditing((v) => !v)}>
-              {editing ? t("issue.detail.action.cancelEdit") : t("issue.detail.action.edit")}
+        <header className="gh-detail-head">
+          <div className="gh-title-row">
+            <PanelToggle which="list" only="closed" />
+            <StatePill kind={it.state}>{it.state === "open" ? "Open" : "Closed"}</StatePill>
+            <h2>
+              {it.title} <span className="dim">#{it.number}</span>
+            </h2>
+            {it.user.login === me && (
+              <button className="btn" onClick={() => setEditing((v) => !v)}>
+                {editing ? t("issue.detail.action.cancelEdit") : t("issue.detail.action.edit")}
+              </button>
+            )}
+            <button className="btn" onClick={() => onOpenUrl(it.html_url)}>
+              {t("issue.detail.action.openInBrowser")}
             </button>
-          )}
-          <button className="btn" onClick={() => onOpenUrl(it.html_url)}>
-            {t("issue.detail.action.openInBrowser")}
-          </button>
-          <PanelToggle which="side" only="closed" />
-          <CloseToGraph />
-        </div>
-        <div className="dim small">
-          {tn("issue.detail.status.openedBy", { user: <strong className="gh-strong">{it.user.login}</strong> })} · {t("issue.detail.status.commentCount", { n: it.comments })}{it.locked ? ` · ${t("issue.detail.status.locked")}` : ""}
-        </div>
-      </header>
-      <div className="gh-detail-body">
-        <div className="gh-main">
-          {editing ? (
-            <EditTitleBody title={it.title} body={it.body ?? ""} onCancel={() => setEditing(false)} onSave={(title, body) => api.updateIssue(number, { title, body }).then(() => (setEditing(false), reloadAll()))} />
-          ) : (
-            <CommentCard login={it.user.login} time={it.created_at} body={it.body} canEdit={false} onTasks={(body) => api.updateIssue(number, { body }).then(issue.reload)} />
-          )}
-          {!comments.data && <Loading error={comments.error} loading="issue.comments.status.loading" failed="issue.comments.error.load" />}
-          {comments.data?.map((c) => (
-            <CommentCard key={c.id} login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === me} onEdit={(body) => api.editComment(c.id, body).then(comments.reload)} onDelete={() => api.deleteComment(c.id).then(reloadAll)} />
-          ))}
-          <Composer
-            placeholder={t("issue.composer.placeholder")}
-            submitLabel={t("issue.composer.action.submit")}
-            onSubmit={(body) => api.addComment(number, body).then(reloadAll)}
-            extra={
-              it.state === "open" ? (
-                <button className="btn" disabled={busy} onClick={close}>
-                  {t("issue.composer.action.close")}
-                </button>
-              ) : (
-                <button className="btn" disabled={busy} onClick={() => void act(() => api.updateIssue(number, { state: "open" }))}>
-                  {t("issue.composer.action.reopen")}
-                </button>
-              )
-            }
-          />
-        </div>
-      </div>
-      </div>
-        {panels.side && <ColumnResizer which="ghSide" />}
-        <aside className="gh-side" hidden={!panels.side}>
-          <div className="gh-side-top">
-            <PanelToggle which="side" only="open" />
-            <span>{t("issue.sidebar.title")}</span>
+            <PanelToggle which="side" only="closed" />
+            <CloseToGraph />
           </div>
-          <IssueSidebar api={api} issue={it} onChanged={reloadAll} />
-          <SideSection title={t("issue.milestone.title")} action={t("issue.milestone.action.set")} onAction={pickMilestone}>
-            {it.milestone ? <div>{it.milestone.title}</div> : <div className="dim">{t("issue.milestone.status.none")}</div>}
-          </SideSection>
-          <SideSection title={t("issue.conversation.title")}>
-            <button className="btn" disabled={busy} onClick={() => void act(() => api.lock(number, !it.locked))}>
-              {it.locked ? t("issue.conversation.action.unlock") : t("issue.conversation.action.lock")}
-            </button>
-          </SideSection>
-        </aside>
+          <div className="dim small">
+            {tn("issue.detail.status.openedBy", { user: <strong className="gh-strong">{it.user.login}</strong> })} · {t("issue.detail.status.commentCount", { n: it.comments })}
+            {it.locked ? ` · ${t("issue.detail.status.locked")}` : ""}
+          </div>
+        </header>
+        <div className="gh-detail-body">
+          <div className="gh-main">
+            {editing ? (
+              <EditTitleBody
+                title={it.title}
+                body={it.body ?? ""}
+                onCancel={() => setEditing(false)}
+                onSave={(title, body) => api.updateIssue(number, { title, body }).then(() => (setEditing(false), reloadAll()))}
+              />
+            ) : (
+              <CommentCard login={it.user.login} time={it.created_at} body={it.body} canEdit={false} onTasks={(body) => api.updateIssue(number, { body }).then(issue.reload)} />
+            )}
+            {!comments.data && <Loading error={comments.error} loading="issue.comments.status.loading" failed="issue.comments.error.load" />}
+            {comments.data?.map((c) => (
+              <CommentCard
+                key={c.id}
+                login={c.user.login}
+                time={c.created_at}
+                body={c.body}
+                canEdit={c.user.login === me}
+                onEdit={(body) => api.editComment(c.id, body).then(comments.reload)}
+                onDelete={() => api.deleteComment(c.id).then(reloadAll)}
+              />
+            ))}
+            <Composer
+              placeholder={t("issue.composer.placeholder")}
+              submitLabel={t("issue.composer.action.submit")}
+              onSubmit={(body) => api.addComment(number, body).then(reloadAll)}
+              extra={
+                it.state === "open" ? (
+                  <button className="btn" disabled={busy} onClick={close}>
+                    {t("issue.composer.action.close")}
+                  </button>
+                ) : (
+                  <button className="btn" disabled={busy} onClick={() => void act(() => api.updateIssue(number, { state: "open" }))}>
+                    {t("issue.composer.action.reopen")}
+                  </button>
+                )
+              }
+            />
+          </div>
+        </div>
+      </div>
+      {panels.side && <ColumnResizer which="ghSide" />}
+      <aside className="gh-side" hidden={!panels.side}>
+        <div className="gh-side-top">
+          <PanelToggle which="side" only="open" />
+          <span>{t("issue.sidebar.title")}</span>
+        </div>
+        <IssueSidebar api={api} issue={it} onChanged={reloadAll} />
+        <SideSection title={t("issue.milestone.title")} action={t("issue.milestone.action.set")} onAction={pickMilestone}>
+          {it.milestone ? <div>{it.milestone.title}</div> : <div className="dim">{t("issue.milestone.status.none")}</div>}
+        </SideSection>
+        <SideSection title={t("issue.conversation.title")}>
+          <button className="btn" disabled={busy} onClick={() => void act(() => api.lock(number, !it.locked))}>
+            {it.locked ? t("issue.conversation.action.unlock") : t("issue.conversation.action.lock")}
+          </button>
+        </SideSection>
+      </aside>
     </div>
   );
 }
@@ -152,7 +170,11 @@ export function NewIssue(p: { api: GithubApi; onCreated: (number: number) => voi
               rows={8}
               allowEmpty
               onCancel={p.onCancel}
-              onSubmit={(body) => (title.trim() ? p.api.createIssue({ title: title.trim(), body }).then((i) => p.onCreated(i.number)) : Promise.reject(new Error(t("issue.newIssue.error.titleRequired"))))}
+              onSubmit={(body) =>
+                title.trim()
+                  ? p.api.createIssue({ title: title.trim(), body }).then((i) => p.onCreated(i.number))
+                  : Promise.reject(new Error(t("issue.newIssue.error.titleRequired")))
+              }
             />
           </div>
         </div>

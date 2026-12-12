@@ -128,7 +128,14 @@ export interface GhThread {
 export type MergeMethod = "merge" | "squash" | "rebase";
 export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 
-async function call<T>(gh: Gh, method: string, path: string, body?: unknown, accept?: string, /** Return the body as text even without a text media type. */ raw = false): Promise<T> {
+async function call<T>(
+  gh: Gh,
+  method: string,
+  path: string,
+  body?: unknown,
+  accept?: string,
+  /** Return the body as text even without a text media type. */ raw = false,
+): Promise<T> {
   const text = await invoke<string>("github_api", {
     account: gh.account,
     method,
@@ -143,7 +150,7 @@ async function call<T>(gh: Gh, method: string, path: string, body?: unknown, acc
 /** Every GitHub request the app makes, bound to one repository. */
 export function github(gh: Gh) {
   const r = `repos/${gh.owner}/${gh.name}`;
-  const get = <T,>(path: string) => call<T>(gh, "GET", path);
+  const get = <T>(path: string) => call<T>(gh, "GET", path);
   return {
     viewer: () => get<GhUser>("user"),
     repo: () => get<{ default_branch: string; allow_squash_merge: boolean; allow_merge_commit: boolean; allow_rebase_merge: boolean }>(r),
@@ -155,12 +162,22 @@ export function github(gh: Gh) {
       type Node = { number: number; title: string; author: { login: string } | null; isDraft?: boolean };
       const none = { total_count: 0, workflow_runs: [] as GhRun[] };
       const [res, running, recent] = await Promise.all([
-        call<{ data: { repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } } }>(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name } }),
+        call<{ data: { repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } } }>(gh, "POST", "graphql", {
+          query,
+          variables: { o: gh.owner, r: gh.name },
+        }),
         get<{ total_count: number }>(`${r}/actions/runs?status=in_progress&per_page=1`).catch(() => none),
         get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=20`).catch(() => none),
       ]);
       const repo = res.data.repository;
-      return { pulls: repo.pullRequests.nodes, pullCount: repo.pullRequests.totalCount, issues: repo.issues.nodes, issueCount: repo.issues.totalCount, runs: recent.workflow_runs, running: running.total_count };
+      return {
+        pulls: repo.pullRequests.nodes,
+        pullCount: repo.pullRequests.totalCount,
+        issues: repo.issues.nodes,
+        issueCount: repo.issues.totalCount,
+        runs: recent.workflow_runs,
+        running: running.total_count,
+      };
     },
 
     // Pull requests
@@ -176,7 +193,8 @@ export function github(gh: Gh) {
     reviews: (n: number) => get<GhReview[]>(`${r}/pulls/${n}/reviews?per_page=100`),
     submitReview: (n: number, event: ReviewEvent, body: string) => call<GhReview>(gh, "POST", `${r}/pulls/${n}/reviews`, { event, body }),
     reviewComments: (n: number) => get<GhReviewComment[]>(`${r}/pulls/${n}/comments?per_page=100`),
-    addReviewComment: (n: number, c: { body: string; commit_id: string; path: string; line: number; side: "LEFT" | "RIGHT" }) => call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments`, c),
+    addReviewComment: (n: number, c: { body: string; commit_id: string; path: string; line: number; side: "LEFT" | "RIGHT" }) =>
+      call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments`, c),
     replyReviewComment: (n: number, to: number, body: string) => call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments/${to}/replies`, { body }),
     editReviewComment: (id: number, body: string) => call<GhReviewComment>(gh, "PATCH", `${r}/pulls/comments/${id}`, { body }),
     deleteReviewComment: (id: number) => call<null>(gh, "DELETE", `${r}/pulls/comments/${id}`),
@@ -194,12 +212,9 @@ export function github(gh: Gh) {
     /** Review threads with their resolved state (only GraphQL exposes it). */
     threads: async (n: number): Promise<GhThread[]> => {
       const query = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`;
-      const res = await call<{ data: { repository: { pullRequest: { reviewThreads: { nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[] } } } } }>(
-        gh,
-        "POST",
-        "graphql",
-        { query, variables: { o: gh.owner, r: gh.name, n } },
-      );
+      const res = await call<{
+        data: { repository: { pullRequest: { reviewThreads: { nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[] } } } };
+      }>(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name, n } });
       return res.data.repository.pullRequest.reviewThreads.nodes.map((t) => ({ id: t.id, isResolved: t.isResolved, rootId: t.comments.nodes[0]?.databaseId ?? 0 }));
     },
     setThreadResolved: (id: string, resolved: boolean) =>
@@ -236,7 +251,8 @@ export function github(gh: Gh) {
     cancelRun: (id: number) => call<null>(gh, "POST", `${r}/actions/runs/${id}/cancel`),
     rerun: (id: number, failedOnly: boolean) => call<null>(gh, "POST", `${r}/actions/runs/${id}/${failedOnly ? "rerun-failed-jobs" : "rerun"}`),
     /** Raw text of a file on a ref, used to read a workflow's declared inputs. */
-    fileText: (path: string, ref: string) => call<string>(gh, "GET", `${r}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, undefined, "application/vnd.github.raw"),
+    fileText: (path: string, ref: string) =>
+      call<string>(gh, "GET", `${r}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, undefined, "application/vnd.github.raw"),
   };
 }
 
@@ -359,7 +375,10 @@ export function duration(start: string | null, end: string | null, now = Date.no
  * Why a pull request cannot be merged right now, in the user's terms, or null when it can.
  * `state` is the API's `mergeable_state`; `decision` is the review decision that explains "blocked".
  */
-export function mergeBlocker(pr: { state: string; merged: boolean; draft?: boolean; mergeable: boolean | null; mergeable_state: string; base: { ref: string } }, decision: string | null): string | null {
+export function mergeBlocker(
+  pr: { state: string; merged: boolean; draft?: boolean; mergeable: boolean | null; mergeable_state: string; base: { ref: string } },
+  decision: string | null,
+): string | null {
   if (pr.merged) return t("pull.mergeBlocker.message.merged");
   if (pr.state !== "open") return t("pull.mergeBlocker.message.closed");
   if (pr.draft || pr.mergeable_state === "draft") return t("pull.mergeBlocker.message.draft");

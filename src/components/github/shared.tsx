@@ -65,7 +65,13 @@ export function StatePill({ kind, children }: { kind: "open" | "closed" | "merge
   return <span className={`gh-pill ${kind}`}>{children}</span>;
 }
 
-const ALERT_LABEL: Record<string, Key> = { NOTE: "github.alert.label.note", TIP: "github.alert.label.tip", IMPORTANT: "github.alert.label.important", WARNING: "github.alert.label.warning", CAUTION: "github.alert.label.caution" };
+const ALERT_LABEL: Record<string, Key> = {
+  NOTE: "github.alert.label.note",
+  TIP: "github.alert.label.tip",
+  IMPORTANT: "github.alert.label.important",
+  WARNING: "github.alert.label.warning",
+  CAUTION: "github.alert.label.caution",
+};
 
 function inlines(nodes: Inline[]): ReactNode {
   return nodes.map((n, i) => {
@@ -136,7 +142,14 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
             <li key={j} className={it.task === null ? undefined : "md-task"}>
               {it.task !== null &&
                 (tasks.onToggle ? (
-                  <input type="checkbox" className="md-task-box" checked={it.task} disabled={tasks.busy} aria-label={it.task ? t("github.task.aria.uncheck") : t("github.task.aria.check")} onChange={() => tasks.onToggle!(index)} />
+                  <input
+                    type="checkbox"
+                    className="md-task-box"
+                    checked={it.task}
+                    disabled={tasks.busy}
+                    aria-label={it.task ? t("github.task.aria.uncheck") : t("github.task.aria.check")}
+                    onChange={() => tasks.onToggle!(index)}
+                  />
                 ) : (
                   <span className={`gh-check${it.task ? " on" : ""}`} role="img" aria-label={it.task ? t("github.task.aria.done") : t("github.task.aria.notDone")}>
                     {it.task ? "✓" : ""}
@@ -182,7 +195,13 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
 }
 
 /** Comment text rendered as GitHub-flavoured Markdown. Built from React elements: HTML in the text is never executed. */
-export const Body = memo(function Body({ text, onChange }: { text: string | null; /** Saves the text after a task checkbox was toggled; omit for read-only text. */ onChange?: (text: string) => Promise<unknown> }) {
+export const Body = memo(function Body({
+  text,
+  onChange,
+}: {
+  text: string | null;
+  /** Saves the text after a task checkbox was toggled; omit for read-only text. */ onChange?: (text: string) => Promise<unknown>;
+}) {
   // Shown at once while the save is on its way; dropped when the saved text arrives.
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -214,7 +233,17 @@ export const Body = memo(function Body({ text, onChange }: { text: string | null
 });
 
 /** Text box with a submit button; clears itself after a successful submit. */
-export function Composer(p: { placeholder: string; submitLabel: string; onSubmit: (body: string) => Promise<unknown>; rows?: number; extra?: ReactNode; autoFocus?: boolean; onCancel?: () => void; initial?: string; /** Lets an empty text through (a description is optional). */ allowEmpty?: boolean }) {
+export function Composer(p: {
+  placeholder: string;
+  submitLabel: string;
+  onSubmit: (body: string) => Promise<unknown>;
+  rows?: number;
+  extra?: ReactNode;
+  autoFocus?: boolean;
+  onCancel?: () => void;
+  initial?: string;
+  /** Lets an empty text through (a description is optional). */ allowEmpty?: boolean;
+}) {
   const [body, setBody] = useState(p.initial ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -269,7 +298,17 @@ export function Composer(p: { placeholder: string; submitLabel: string; onSubmit
 }
 
 /** One comment with edit and delete for its author. */
-export function CommentCard(p: { login: string; time: string; body: string | null; note?: ReactNode; canEdit: boolean; onEdit?: (body: string) => Promise<unknown>; onDelete?: () => Promise<unknown>; bare?: boolean; /** Saves the text after a task checkbox toggle when there is no `onEdit` (a pull request or issue body). */ onTasks?: (body: string) => Promise<unknown> }) {
+export function CommentCard(p: {
+  login: string;
+  time: string;
+  body: string | null;
+  note?: ReactNode;
+  canEdit: boolean;
+  onEdit?: (body: string) => Promise<unknown>;
+  onDelete?: () => Promise<unknown>;
+  bare?: boolean;
+  /** Saves the text after a task checkbox toggle when there is no `onEdit` (a pull request or issue body). */ onTasks?: (body: string) => Promise<unknown>;
+}) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -287,7 +326,8 @@ export function CommentCard(p: { login: string; time: string; body: string | nul
             {t("github.comment.action.edit")}
           </button>
         )}
-        {p.canEdit && p.onDelete &&
+        {p.canEdit &&
+          p.onDelete &&
           (confirming ? (
             <>
               <button className="gh-link danger" onClick={() => guard(p.onDelete!())}>
@@ -304,7 +344,14 @@ export function CommentCard(p: { login: string; time: string; body: string | nul
           ))}
       </div>
       {editing && p.onEdit ? (
-        <Composer placeholder={t("github.comment.placeholder.edit")} submitLabel={t("common.ui.action.save")} initial={p.body ?? ""} autoFocus onCancel={() => setEditing(false)} onSubmit={(body) => p.onEdit!(body).then(() => setEditing(false))} />
+        <Composer
+          placeholder={t("github.comment.placeholder.edit")}
+          submitLabel={t("common.ui.action.save")}
+          initial={p.body ?? ""}
+          autoFocus
+          onCancel={() => setEditing(false)}
+          onSubmit={(body) => p.onEdit!(body).then(() => setEditing(false))}
+        />
       ) : (
         <Body text={p.body} onChange={p.onTasks ?? (p.canEdit ? p.onEdit : undefined)} />
       )}
@@ -417,7 +464,15 @@ function Picker({ spec, onClose }: { spec: PickerSpec; onClose: () => void }) {
           {shown.map((name, i) => {
             const on = chosen.includes(name);
             return (
-              <li key={name} role="option" aria-selected={on} className={`gh-picker-option${i === active ? " active" : ""}${pending === name ? " pending" : ""}`} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle(name)}>
+              <li
+                key={name}
+                role="option"
+                aria-selected={on}
+                className={`gh-picker-option${i === active ? " active" : ""}${pending === name ? " pending" : ""}`}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => toggle(name)}
+              >
                 <span className={`gh-check${on ? " on" : ""}`} aria-hidden>
                   {on ? "✓" : ""}
                 </span>
@@ -434,7 +489,19 @@ function Picker({ spec, onClose }: { spec: PickerSpec; onClose: () => void }) {
   );
 }
 
-export function SideSection({ title, action, onAction, picker, children }: { title: string; action?: string; onAction?: (e: React.MouseEvent<HTMLButtonElement>) => void; /** Makes the action open an autocomplete picker inside the section. */ picker?: PickerSpec; children: ReactNode }) {
+export function SideSection({
+  title,
+  action,
+  onAction,
+  picker,
+  children,
+}: {
+  title: string;
+  action?: string;
+  onAction?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Makes the action open an autocomplete picker inside the section. */ picker?: PickerSpec;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -459,7 +526,15 @@ export function SideSection({ title, action, onAction, picker, children }: { tit
   );
 }
 
-export function Loading({ error, loading, failed }: { error: string | null; /** Text while loading. */ loading: Key; /** Text when loading failed; takes `{error}`. */ failed: Key }) {
+export function Loading({
+  error,
+  loading,
+  failed,
+}: {
+  error: string | null;
+  /** Text while loading. */ loading: Key;
+  /** Text when loading failed; takes `{error}`. */ failed: Key;
+}) {
   return error ? (
     <div className="gh-empty gh-error" role="alert">
       {t(failed, { error })}
@@ -488,13 +563,32 @@ export function ColumnResizer({ which }: { which: "ghList" | "ghSide" }) {
 }
 
 /** Header button that hides or shows the list column or the detail sidebar; remembered per profile. */
-export function PanelToggle({ which, only }: { which: "list" | "side"; /** Render only in this state: the fold button lives on its panel, the unfold button where the panel was. */ only: "open" | "closed" }) {
+export function PanelToggle({
+  which,
+  only,
+}: {
+  which: "list" | "side";
+  /** Render only in this state: the fold button lives on its panel, the unfold button where the panel was. */ only: "open" | "closed";
+}) {
   const { prefs, update } = usePrefs();
   const open = prefs.ghPanels[which];
   if (open !== (only === "open")) return null;
-  const label = which === "list" ? (open ? t("github.panelToggle.tooltip.foldList") : t("github.panelToggle.tooltip.unfoldList")) : open ? t("github.panelToggle.tooltip.foldSide") : t("github.panelToggle.tooltip.unfoldSide");
+  const label =
+    which === "list"
+      ? open
+        ? t("github.panelToggle.tooltip.foldList")
+        : t("github.panelToggle.tooltip.unfoldList")
+      : open
+        ? t("github.panelToggle.tooltip.foldSide")
+        : t("github.panelToggle.tooltip.unfoldSide");
   return (
-    <button className={`icon-btn gh-panel-toggle ${which}${open ? " on" : ""}`} aria-pressed={open} aria-label={label} title={label} onClick={() => update({ ghPanels: { ...prefs.ghPanels, [which]: !open } })}>
+    <button
+      className={`icon-btn gh-panel-toggle ${which}${open ? " on" : ""}`}
+      aria-pressed={open}
+      aria-label={label}
+      title={label}
+      onClick={() => update({ ghPanels: { ...prefs.ghPanels, [which]: !open } })}
+    >
       <PanelIcon size={15} />
     </button>
   );

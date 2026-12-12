@@ -82,9 +82,7 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
   return (
     <div className="dialog-backdrop" onMouseDown={onCancel}>
       <div className="dialog rebase-dialog" role="dialog" aria-modal aria-label={t("rebase.dialog.aria.dialog")} onMouseDown={(e) => e.stopPropagation()}>
-        <h3>
-          {tn("rebase.dialog.title", { branch: <span className="dim mono">{plan?.branch ?? "HEAD"}</span>, base: <span className="mono">{base.slice(0, 7)}</span> })}
-        </h3>
+        <h3>{tn("rebase.dialog.title", { branch: <span className="dim mono">{plan?.branch ?? "HEAD"}</span>, base: <span className="mono">{base.slice(0, 7)}</span> })}</h3>
         <p className="dialog-message">{t("rebase.dialog.help.order")}</p>
         {plan?.hasMerges && <p className="dialog-error">{t("rebase.dialog.message.merges")}</p>}
         {error && <p className="dialog-error">{error}</p>}

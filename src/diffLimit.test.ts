@@ -16,7 +16,11 @@ test("returns the same array when under the limit", () => {
 
 test("trims the hunk that crosses the limit and empties the rest, keeping indexes", () => {
   const out = capHunks([hunk(2000, "a"), hunk(2000, "b"), hunk(5, "c")], 3000);
-  expect(out.hunks.map((h) => [h.header, h.lines.length])).toEqual([["a", 2000], ["b", 1000], ["c", 0]]);
+  expect(out.hunks.map((h) => [h.header, h.lines.length])).toEqual([
+    ["a", 2000],
+    ["b", 1000],
+    ["c", 0],
+  ]);
   expect(out.hidden).toBe(1005);
 });
 

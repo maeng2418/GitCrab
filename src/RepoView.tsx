@@ -3,7 +3,27 @@ import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
 import { planRefresh, wipFlipped } from "./refreshPlan";
-import type { Action, UndoState, CommitDetail, DiffTarget, FileChange, FileDiff, Graph, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, Refs, RemoteBranch, Stash, Status, Tag, Visibility, Fingerprint } from "./types";
+import type {
+  Action,
+  UndoState,
+  CommitDetail,
+  DiffTarget,
+  FileChange,
+  FileDiff,
+  Graph,
+  GraphRow,
+  LocalBranch,
+  Operation,
+  RebaseStep,
+  RefLabel,
+  Refs,
+  RemoteBranch,
+  Stash,
+  Status,
+  Tag,
+  Visibility,
+  Fingerprint,
+} from "./types";
 import { useEvent } from "./useEvent";
 import { LruCache } from "./lruCache";
 import { GraphView } from "./components/GraphView";
@@ -35,7 +55,10 @@ const EMPTY_ROWS: GraphRow[] = [];
 
 /** The line of git's output that says what went wrong. */
 export function fetchFailureReason(output: string): string {
-  const lines = output.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = output
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   return lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines[lines.length - 1] ?? t("repo.autoFetch.error.unknown");
 }
 
@@ -222,40 +245,46 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const reportUnavailable = useEvent(onUnavailable);
 
   // `passive` (background poll / auto-fetch follow-up) avoids git calls that rewrite the index.
-  const refresh = useCallback(async (passive = false) => {
-    try {
-      const state = await api.repoState(repo, commitLimit, visibility, passive);
-      setUndoState(state.undo);
-      fp.current = state.fingerprint;
-      loaded.current = true;
-      setGraph(state.graph);
-      applyStatus(state.status);
-      setRefs(state.refs);
-      setSelected((cur) => (cur && state.graph.rows.some((row) => row.sha === cur) ? cur : (state.graph.rows[0]?.sha ?? null)));
-    } catch (e) {
-      if (!loaded.current) reportUnavailable(errorText(e));
-      else notify("error", errorText(e));
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [repo, commitLimit, visibility, notify, reportUnavailable, applyStatus]);
+  const refresh = useCallback(
+    async (passive = false) => {
+      try {
+        const state = await api.repoState(repo, commitLimit, visibility, passive);
+        setUndoState(state.undo);
+        fp.current = state.fingerprint;
+        loaded.current = true;
+        setGraph(state.graph);
+        applyStatus(state.status);
+        setRefs(state.refs);
+        setSelected((cur) => (cur && state.graph.rows.some((row) => row.sha === cur) ? cur : (state.graph.rows[0]?.sha ?? null)));
+      } catch (e) {
+        if (!loaded.current) reportUnavailable(errorText(e));
+        else notify("error", errorText(e));
+      } finally {
+        setLoadingMore(false);
+      }
+    },
+    [repo, commitLimit, visibility, notify, reportUnavailable, applyStatus],
+  );
 
   // Status only: skips the graph and refs. Promotes to a full refresh when the WIP row appears or disappears.
   // `silent` is for the background poll: a failure is reported by the next explicit refresh, not on every tick.
   // `passive` is kept separate from `silent` (they coincide today); a promoted full refresh inherits it.
-  const refreshStatus = useCallback(async (silent = false, passive = false) => {
-    try {
-      const next = await api.statusState(repo, passive);
-      if (wipFlipped(statusRef.current, next.status)) {
-        await refresh(passive);
-        return;
+  const refreshStatus = useCallback(
+    async (silent = false, passive = false) => {
+      try {
+        const next = await api.statusState(repo, passive);
+        if (wipFlipped(statusRef.current, next.status)) {
+          await refresh(passive);
+          return;
+        }
+        applyStatus(next.status);
+        if (fp.current) fp.current = { ...fp.current, status: next.fingerprint };
+      } catch (e) {
+        if (!silent) notify("error", errorText(e));
       }
-      applyStatus(next.status);
-      if (fp.current) fp.current = { ...fp.current, status: next.fingerprint };
-    } catch (e) {
-      if (!silent) notify("error", errorText(e));
-    }
-  }, [repo, refresh, applyStatus, notify]);
+    },
+    [repo, refresh, applyStatus, notify],
+  );
 
   useEffect(() => {
     void refresh();
@@ -389,8 +418,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           // One miss is usually another git client fetching at the same moment or a network blip;
           // the next round retries. Speak up only when it keeps failing, and say why.
           const output = errorText(e);
-          if (!stopped && ++autoFetchFailures.current === failuresBeforeWarning(output))
-            notify("warn", t("repo.autoFetch.error.repeated", { reason: fetchFailureReason(output) }));
+          if (!stopped && ++autoFetchFailures.current === failuresBeforeWarning(output)) notify("warn", t("repo.autoFetch.error.repeated", { reason: fetchFailureReason(output) }));
         }
       }
       schedule(every);
@@ -449,13 +477,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const soloed = useMemo(() => new Set(visibility.solo), [visibility]);
   const hidden = useMemo(() => new Set(visibility.hidden), [visibility]);
   const toggleSolo = useCallback(
-    (full: string) =>
-      saveVisibility({ ...visibility, solo: soloed.has(full) ? visibility.solo.filter((r) => r !== full) : [...visibility.solo, full] }),
+    (full: string) => saveVisibility({ ...visibility, solo: soloed.has(full) ? visibility.solo.filter((r) => r !== full) : [...visibility.solo, full] }),
     [visibility, soloed, saveVisibility],
   );
   const toggleHidden = useCallback(
-    (full: string) =>
-      saveVisibility({ ...visibility, hidden: hidden.has(full) ? visibility.hidden.filter((r) => r !== full) : [...visibility.hidden, full] }),
+    (full: string) => saveVisibility({ ...visibility, hidden: hidden.has(full) ? visibility.hidden.filter((r) => r !== full) : [...visibility.hidden, full] }),
     [visibility, hidden, saveVisibility],
   );
 
@@ -524,9 +550,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     // A commit's per-file diff never changes for a given sha; working-tree diffs and whole-file views
     // (status "", full file contents) are never cached.
     const cacheKey =
-      diffTarget.kind === "commit" && diffTarget.file.status !== ""
-        ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}\n${diffFull ? "full" : ""}`
-        : null;
+      diffTarget.kind === "commit" && diffTarget.file.status !== "" ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}\n${diffFull ? "full" : ""}` : null;
     const hit = cacheKey !== null ? commitDiffCache.current.get(cacheKey) : undefined;
     if (hit) {
       setDiff(hit);
@@ -816,14 +840,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Derived props with stable identity while their data is unchanged.
   const rows = graph?.rows ?? EMPTY_ROWS;
   const shownCommits = useMemo(() => rows.filter((r) => !r.isWip).length, [rows]);
-  const stagingActivePath = useMemo(
-    () => (diffTarget?.kind === "working" ? { path: diffTarget.file.path, staged: diffTarget.staged } : null),
-    [diffTarget],
-  );
-  const wipCount = useMemo(
-    () => (status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0),
-    [status],
-  );
+  const stagingActivePath = useMemo(() => (diffTarget?.kind === "working" ? { path: diffTarget.file.path, staged: diffTarget.staged } : null), [diffTarget]);
+  const wipCount = useMemo(() => (status ? new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size : 0), [status]);
   const commitActivePath = diffTarget?.kind === "commit" ? diffTarget.file.path : null;
 
   const op = status?.operation ?? null;
@@ -945,126 +963,126 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           />
         ) : (
           <>
-        <div className="center">
-          {visibility.solo.length > 0 && !diffTarget && (
-            <div className="solo-banner">
-              <span>
-                Solo: <strong>{soloLabels.join(", ")}</strong>
-              </span>
-              <button className="btn small" onClick={() => saveVisibility({ ...visibility, solo: [] })}>
-                {t("repo.solo.action.clear")}
-              </button>
+            <div className="center">
+              {visibility.solo.length > 0 && !diffTarget && (
+                <div className="solo-banner">
+                  <span>
+                    Solo: <strong>{soloLabels.join(", ")}</strong>
+                  </span>
+                  <button className="btn small" onClick={() => saveVisibility({ ...visibility, solo: [] })}>
+                    {t("repo.solo.action.clear")}
+                  </button>
+                </div>
+              )}
+              {search && !diffTarget && (
+                <CommitSearch
+                  query={search.query}
+                  onQuery={(query) => setSearch((s) => (s ? { ...s, query } : s))}
+                  matches={matches}
+                  selected={selected}
+                  onSelect={selectRow}
+                  onClose={() => setSearch(null)}
+                  searched={graph?.rows.filter((r) => !r.isWip).length ?? 0}
+                  truncated={graph?.truncated ?? false}
+                  focusKey={search.focusKey}
+                />
+              )}
+              {diffTarget?.kind === "working" && diffTarget.file.status === "U" ? (
+                <ConflictView
+                  key={diffTarget.file.path}
+                  repo={repo}
+                  file={diffTarget.file}
+                  epoch={diffEpoch}
+                  busy={!!busy}
+                  onClose={onCloseDiff}
+                  onResolved={onFile}
+                  onMergeTool={onConflictMergeTool}
+                  onConfirmRestore={onConfirmRestore}
+                  onError={onToastError}
+                />
+              ) : diffTarget ? (
+                <DiffView
+                  repo={repo}
+                  target={diffTarget}
+                  epoch={diffEpoch}
+                  diff={diff}
+                  loading={diffLoading}
+                  busy={!!busy}
+                  full={diffFull}
+                  onFull={onDiffFull}
+                  onClose={onCloseDiff}
+                  onExternal={onExternal}
+                  onHunk={diffTarget.kind === "working" ? onHunk : undefined}
+                  onFile={diffTarget.kind === "working" ? onFile : undefined}
+                />
+              ) : (
+                <GraphView
+                  rows={rows}
+                  columns={graph?.columns ?? 1}
+                  head={graph?.head ?? null}
+                  status={status}
+                  selected={selected}
+                  onSelect={selectRow}
+                  onRowContextMenu={rowMenu}
+                  onRefDoubleClick={onRefDoubleClick}
+                  truncated={graph?.truncated ?? false}
+                  loadingMore={loadingMore}
+                  onLoadMore={onLoadMore}
+                  me={me}
+                  linked={hoverSha}
+                  matches={matchSet}
+                  wipSummary={draft.summary}
+                  onWipSummary={onWipSummary}
+                />
+              )}
             </div>
-          )}
-          {search && !diffTarget && (
-            <CommitSearch
-              query={search.query}
-              onQuery={(query) => setSearch((s) => (s ? { ...s, query } : s))}
-              matches={matches}
-              selected={selected}
-              onSelect={selectRow}
-              onClose={() => setSearch(null)}
-              searched={graph?.rows.filter((r) => !r.isWip).length ?? 0}
-              truncated={graph?.truncated ?? false}
-              focusKey={search.focusKey}
+            <Resizer
+              className="panel-resizer"
+              label={t("repo.layout.aria.rightWidth")}
+              value={prefs.layout.side}
+              min={260}
+              max={760}
+              invert
+              onChange={(side) => update({ layout: { ...prefs.layout, side } })}
+              onReset={() => update({ layout: { ...prefs.layout, side: DEFAULT_PREFS.layout.side } })}
             />
-          )}
-          {diffTarget?.kind === "working" && diffTarget.file.status === "U" ? (
-            <ConflictView
-              key={diffTarget.file.path}
-              repo={repo}
-              file={diffTarget.file}
-              epoch={diffEpoch}
-              busy={!!busy}
-              onClose={onCloseDiff}
-              onResolved={onFile}
-              onMergeTool={onConflictMergeTool}
-              onConfirmRestore={onConfirmRestore}
-              onError={onToastError}
-            />
-          ) : diffTarget ? (
-            <DiffView
-              repo={repo}
-              target={diffTarget}
-              epoch={diffEpoch}
-              diff={diff}
-              loading={diffLoading}
-              busy={!!busy}
-              full={diffFull}
-              onFull={onDiffFull}
-              onClose={onCloseDiff}
-              onExternal={onExternal}
-              onHunk={diffTarget.kind === "working" ? onHunk : undefined}
-              onFile={diffTarget.kind === "working" ? onFile : undefined}
-            />
-          ) : (
-            <GraphView
-              rows={rows}
-              columns={graph?.columns ?? 1}
-              head={graph?.head ?? null}
-              status={status}
-              selected={selected}
-              onSelect={selectRow}
-              onRowContextMenu={rowMenu}
-              onRefDoubleClick={onRefDoubleClick}
-              truncated={graph?.truncated ?? false}
-              loadingMore={loadingMore}
-              onLoadMore={onLoadMore}
-              me={me}
-              linked={hoverSha}
-              matches={matchSet}
-              wipSummary={draft.summary}
-              onWipSummary={onWipSummary}
-            />
-          )}
-        </div>
-        <Resizer
-          className="panel-resizer"
-          label={t("repo.layout.aria.rightWidth")}
-          value={prefs.layout.side}
-          min={260}
-          max={760}
-          invert
-          onChange={(side) => update({ layout: { ...prefs.layout, side } })}
-          onReset={() => update({ layout: { ...prefs.layout, side: DEFAULT_PREFS.layout.side } })}
-        />
-        <aside className="side">
-          {selected === WIP && status ? (
-            <StagingPanel
-              status={status}
-              branch={current}
-              busy={!!busy}
-              activePath={stagingActivePath}
-              onOpenFile={onOpenWorkingFile}
-              onStage={onStage}
-              onUnstage={onUnstage}
-              onStageAll={onStageAll}
-              onUnstageAll={onUnstageAll}
-              onCommit={onCommit}
-              draft={draft}
-              onDraft={setDraft}
-              onDiscardAll={onDiscardAll}
-              onMergeTool={onMergeTool}
-            />
-          ) : selected && selected !== WIP ? (
-            <CommitPanel
-              repo={repo}
-              detail={detail}
-              activePath={commitActivePath}
-              onOpenFile={onOpenCommitFile}
-              onSelectCommit={onSelectSha}
-              wipCount={wipCount}
-              onViewChanges={onViewChanges}
-              busy={!!busy}
-              head={graph?.head ?? null}
-              onReword={onReword}
-            />
-          ) : (
-            <div className="panel">
-              <div className="empty">{graph ? t("repo.workingTree.empty") : t("common.ui.status.loading")}</div>
-            </div>
-          )}
-        </aside>
+            <aside className="side">
+              {selected === WIP && status ? (
+                <StagingPanel
+                  status={status}
+                  branch={current}
+                  busy={!!busy}
+                  activePath={stagingActivePath}
+                  onOpenFile={onOpenWorkingFile}
+                  onStage={onStage}
+                  onUnstage={onUnstage}
+                  onStageAll={onStageAll}
+                  onUnstageAll={onUnstageAll}
+                  onCommit={onCommit}
+                  draft={draft}
+                  onDraft={setDraft}
+                  onDiscardAll={onDiscardAll}
+                  onMergeTool={onMergeTool}
+                />
+              ) : selected && selected !== WIP ? (
+                <CommitPanel
+                  repo={repo}
+                  detail={detail}
+                  activePath={commitActivePath}
+                  onOpenFile={onOpenCommitFile}
+                  onSelectCommit={onSelectSha}
+                  wipCount={wipCount}
+                  onViewChanges={onViewChanges}
+                  busy={!!busy}
+                  head={graph?.head ?? null}
+                  onReword={onReword}
+                />
+              ) : (
+                <div className="panel">
+                  <div className="empty">{graph ? t("repo.workingTree.empty") : t("common.ui.status.loading")}</div>
+                </div>
+              )}
+            </aside>
           </>
         )}
       </main>
@@ -1092,4 +1110,3 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     </div>
   );
 }
-

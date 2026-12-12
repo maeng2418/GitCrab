@@ -6,13 +6,23 @@
   "diff.header.aria.range": { "ko": "표시 범위", "en": "Shown range", "zh": "显示范围", "ja": "表示範囲" },
   "diff.header.action.changes": { "ko": "변경 부분", "en": "Changes", "zh": "更改部分", "ja": "変更箇所" },
   "diff.header.action.wholeFile": { "ko": "전체 파일", "en": "Whole file", "zh": "整个文件", "ja": "ファイル全体" },
-  "diff.header.tooltip.external": { "ko": "Preferences > 외부 도구에서 설정한 diff 도구로 열기", "en": "Open in the diff tool set in Preferences > External tools", "zh": "使用在 Preferences > 外部工具中设置的 diff 工具打开", "ja": "Preferences > 外部ツールで設定した diff ツールで開く" },
+  "diff.header.tooltip.external": {
+    "ko": "Preferences > 외부 도구에서 설정한 diff 도구로 열기",
+    "en": "Open in the diff tool set in Preferences > External tools",
+    "zh": "使用在 Preferences > 外部工具中设置的 diff 工具打开",
+    "ja": "Preferences > 外部ツールで設定した diff ツールで開く"
+  },
   "diff.header.action.external": { "ko": "외부 Diff", "en": "External diff", "zh": "外部 Diff", "ja": "外部 Diff" },
   "diff.header.action.unstageFile": { "ko": "파일 언스테이징", "en": "Unstage file", "zh": "取消暂存文件", "ja": "ファイルをステージ解除" },
   "diff.header.action.stageFile": { "ko": "파일 스테이징", "en": "Stage file", "zh": "暂存文件", "ja": "ファイルをステージ" },
   "diff.header.tooltip.close": { "ko": "닫기 (Esc)", "en": "Close (Esc)", "zh": "关闭 (Esc)", "ja": "閉じる (Esc)" },
 
-  "diff.body.empty.binary": { "ko": "바이너리 파일이라 diff를 표시하지 않습니다.", "en": "Binary file: no diff to show.", "zh": "二进制文件，不显示 diff。", "ja": "バイナリファイルのため diff を表示しません。" },
+  "diff.body.empty.binary": {
+    "ko": "바이너리 파일이라 diff를 표시하지 않습니다.",
+    "en": "Binary file: no diff to show.",
+    "zh": "二进制文件，不显示 diff。",
+    "ja": "バイナリファイルのため diff を表示しません。"
+  },
   "diff.body.empty.noChanges": { "ko": "표시할 변경이 없습니다.", "en": "No changes to show.", "zh": "没有可显示的更改。", "ja": "表示する変更はありません。" },
   "diff.body.action.showRest": { "ko": "나머지 {n}줄 표시", "en": "Show the remaining {n} lines", "zh": "显示其余 {n} 行", "ja": "残り {n} 行を表示" },
 
@@ -24,7 +34,12 @@
 
   "diff.conflict.status.remaining": { "ko": "남은 충돌 {n}개", "en": "{n} conflicts left", "zh": "剩余 {n} 处冲突", "ja": "残りのコンフリクト {n} 件" },
   "diff.conflict.status.noneLeft": { "ko": "남은 충돌 없음", "en": "No conflicts left", "zh": "没有剩余冲突", "ja": "残りのコンフリクトなし" },
-  "diff.conflict.status.resolved": { "ko": "해결됨 · 아래에서 직접 고칠 수 있습니다", "en": "Resolved · you can edit the result below", "zh": "已解决 · 可在下方直接修改", "ja": "解決済み · 下で直接編集できます" },
+  "diff.conflict.status.resolved": {
+    "ko": "해결됨 · 아래에서 직접 고칠 수 있습니다",
+    "en": "Resolved · you can edit the result below",
+    "zh": "已解决 · 可在下方直接修改",
+    "ja": "解決済み · 下で直接編集できます"
+  },
   "diff.conflict.title.block": { "ko": "충돌 {i}/{n}", "en": "Conflict {i}/{n}", "zh": "冲突 {i}/{n}", "ja": "コンフリクト {i}/{n}" },
   "diff.conflict.label.ours": { "ko": "현재 변경", "en": "Current change", "zh": "当前更改", "ja": "現在の変更" },
   "diff.conflict.label.theirs": { "ko": "가져오는 변경", "en": "Incoming change", "zh": "传入的更改", "ja": "取り込む変更" },
@@ -34,13 +49,38 @@
   "diff.conflict.action.undo": { "ko": "되돌리기", "en": "Undo", "zh": "撤销", "ja": "元に戻す" },
   "diff.conflict.action.showHidden": { "ko": "숨겨진 {n}줄 표시", "en": "Show {n} hidden lines", "zh": "显示隐藏的 {n} 行", "ja": "非表示の {n} 行を表示" },
   "diff.conflict.action.editRaw": { "ko": "직접 편집", "en": "Edit text", "zh": "直接编辑", "ja": "直接編集" },
-  "diff.conflict.tooltip.editRaw": { "ko": "파일 전체를 텍스트로 편집합니다", "en": "Edit the whole file as text", "zh": "以文本方式编辑整个文件", "ja": "ファイル全体をテキストとして編集します" },
+  "diff.conflict.tooltip.editRaw": {
+    "ko": "파일 전체를 텍스트로 편집합니다",
+    "en": "Edit the whole file as text",
+    "zh": "以文本方式编辑整个文件",
+    "ja": "ファイル全体をテキストとして編集します"
+  },
   "diff.conflict.action.restore": { "ko": "충돌 다시 만들기", "en": "Restore conflict", "zh": "恢复冲突", "ja": "コンフリクトを復元" },
-  "diff.conflict.tooltip.restore": { "ko": "지금까지 해결한 내용을 버리고 충돌 표시를 다시 씁니다", "en": "Discards what you resolved so far and writes the conflict markers again", "zh": "放弃目前已解决的内容，并重新写入冲突标记", "ja": "これまでに解決した内容を破棄し、コンフリクトマーカーを書き直します" },
+  "diff.conflict.tooltip.restore": {
+    "ko": "지금까지 해결한 내용을 버리고 충돌 표시를 다시 씁니다",
+    "en": "Discards what you resolved so far and writes the conflict markers again",
+    "zh": "放弃目前已解决的内容，并重新写入冲突标记",
+    "ja": "これまでに解決した内容を破棄し、コンフリクトマーカーを書き直します"
+  },
   "diff.conflict.action.markResolved": { "ko": "해결로 표시", "en": "Mark as resolved", "zh": "标记为已解决", "ja": "解決済みにする" },
-  "diff.conflict.tooltip.markResolved": { "ko": "파일을 스테이징합니다. 남은 충돌이 없어야 합니다.", "en": "Stages the file. No conflicts may be left.", "zh": "暂存该文件。不能有剩余冲突。", "ja": "ファイルをステージします。コンフリクトが残っていない必要があります。" },
-  "diff.conflict.help.raw": { "ko": "충돌 표시(<<<<<<<, =======, >>>>>>>)를 지우고 원하는 내용만 남기세요. 변경은 자동으로 저장됩니다.", "en": "Remove the conflict markers (<<<<<<<, =======, >>>>>>>) and keep only what you want. Changes are saved automatically.", "zh": "删除冲突标记（<<<<<<<、=======、>>>>>>>），只保留需要的内容。更改会自动保存。", "ja": "コンフリクトマーカー（<<<<<<<、=======、>>>>>>>）を削除し、必要な内容だけを残してください。変更は自動的に保存されます。" },
-  "diff.conflict.help.noMarkers": { "ko": "충돌 표시가 없습니다. 내용을 확인한 뒤 해결로 표시하세요. 변경은 자동으로 저장됩니다.", "en": "There are no conflict markers. Check the content, then mark it as resolved. Changes are saved automatically.", "zh": "没有冲突标记。请确认内容后标记为已解决。更改会自动保存。", "ja": "コンフリクトマーカーはありません。内容を確認してから解決済みにしてください。変更は自動的に保存されます。" },
+  "diff.conflict.tooltip.markResolved": {
+    "ko": "파일을 스테이징합니다. 남은 충돌이 없어야 합니다.",
+    "en": "Stages the file. No conflicts may be left.",
+    "zh": "暂存该文件。不能有剩余冲突。",
+    "ja": "ファイルをステージします。コンフリクトが残っていない必要があります。"
+  },
+  "diff.conflict.help.raw": {
+    "ko": "충돌 표시(<<<<<<<, =======, >>>>>>>)를 지우고 원하는 내용만 남기세요. 변경은 자동으로 저장됩니다.",
+    "en": "Remove the conflict markers (<<<<<<<, =======, >>>>>>>) and keep only what you want. Changes are saved automatically.",
+    "zh": "删除冲突标记（<<<<<<<、=======、>>>>>>>），只保留需要的内容。更改会自动保存。",
+    "ja": "コンフリクトマーカー（<<<<<<<、=======、>>>>>>>）を削除し、必要な内容だけを残してください。変更は自動的に保存されます。"
+  },
+  "diff.conflict.help.noMarkers": {
+    "ko": "충돌 표시가 없습니다. 내용을 확인한 뒤 해결로 표시하세요. 변경은 자동으로 저장됩니다.",
+    "en": "There are no conflict markers. Check the content, then mark it as resolved. Changes are saved automatically.",
+    "zh": "没有冲突标记。请确认内容后标记为已解决。更改会自动保存。",
+    "ja": "コンフリクトマーカーはありません。内容を確認してから解決済みにしてください。変更は自動的に保存されます。"
+  },
   "diff.conflict.aria.resolution": { "ko": "충돌 {i} 해결 내용", "en": "Resolution of conflict {i}", "zh": "冲突 {i} 的解决内容", "ja": "コンフリクト {i} の解決内容" },
   "diff.conflict.aria.file": { "ko": "파일 내용", "en": "File contents", "zh": "文件内容", "ja": "ファイルの内容" },
 

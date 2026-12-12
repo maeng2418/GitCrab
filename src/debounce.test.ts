@@ -5,7 +5,9 @@ test("writes only the latest value after the quiet period", () => {
   vi.useFakeTimers();
   const fn = vi.fn();
   const d = debounced(fn, 300);
-  d(1); d(2); d(3);
+  d(1);
+  d(2);
+  d(3);
   vi.advanceTimersByTime(299);
   expect(fn).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);

@@ -102,10 +102,8 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
   const { prefs } = usePrefs();
   const { summary: tplSummary, description: tplDescription } = templateDraft(prefs);
   const { summary, description } = props.draft;
-  const setSummary = (v: string | ((s: string) => string)) =>
-    props.onDraft((d) => ({ ...d, summary: typeof v === "function" ? v(d.summary) : v }));
-  const setDescription = (v: string | ((s: string) => string)) =>
-    props.onDraft((d) => ({ ...d, description: typeof v === "function" ? v(d.description) : v }));
+  const setSummary = (v: string | ((s: string) => string)) => props.onDraft((d) => ({ ...d, summary: typeof v === "function" ? v(d.summary) : v }));
+  const setDescription = (v: string | ((s: string) => string)) => props.onDraft((d) => ({ ...d, description: typeof v === "function" ? v(d.description) : v }));
 
   // During a merge/cherry-pick, prefill the message git prepared (MERGE_MSG).
   const pending = status.operationMessage;
@@ -251,9 +249,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
             onKeyDown={onKeyDown}
             aria-label={t("commit.box.aria.summary")}
           />
-          <span className={`counter${summary.length > SUMMARY_SOFT_LIMIT ? " over" : ""}`}>
-            {SUMMARY_SOFT_LIMIT - summary.length}
-          </span>
+          <span className={`counter${summary.length > SUMMARY_SOFT_LIMIT ? " over" : ""}`}>{SUMMARY_SOFT_LIMIT - summary.length}</span>
         </div>
         <textarea
           className="input"

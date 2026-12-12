@@ -291,9 +291,7 @@ export const ConflictView = memo(function ConflictView({ repo, file, epoch, busy
             // The last line of the file is the empty one after its final newline.
             const lines = i === last && s.lines[s.lines.length - 1] === "" ? s.lines.slice(0, -1) : s.lines;
             if (lines.length === 0) return null;
-            return (
-              <TextBlock key={i} lines={lines} before={i > 0} after={i < last} open={opened.has(i)} onOpen={() => setOpened((o) => new Set(o).add(i))} />
-            );
+            return <TextBlock key={i} lines={lines} before={i > 0} after={i < last} open={opened.has(i)} onOpen={() => setOpened((o) => new Set(o).add(i))} />;
           })}
       </div>
     </div>

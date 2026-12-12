@@ -40,7 +40,11 @@ const parse = (raw: string | null): unknown => {
  * Reads the profile list, creating it on first run. Data saved before profiles had their own
  * preferences (un-suffixed keys) moves to the first profile, so nothing is lost.
  */
-export function initProfiles(store: KeyValueStore, makeId: () => string = newProfileId, defaultLabel: string = lookup("profile.default.label", "ko")): { profiles: Profile[]; activeId: string } {
+export function initProfiles(
+  store: KeyValueStore,
+  makeId: () => string = newProfileId,
+  defaultLabel: string = lookup("profile.default.label", "ko"),
+): { profiles: Profile[]; activeId: string } {
   const saved = parse(store.getItem(LIST_KEY));
   if (Array.isArray(saved) && saved.length > 0) {
     const profiles = saved as Profile[];

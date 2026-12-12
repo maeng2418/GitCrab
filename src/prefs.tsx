@@ -43,7 +43,19 @@ export interface Prefs {
   /** Commit panel lists every file in the commit's tree, not only changes. */
   viewAllFiles: boolean;
   /** Pixel widths of resizable panels and graph columns. graph 0 = fit the lanes. */
-  layout: { left: number; side: number; refs: number; graph: number; author: number; date: number; sha: number; messageBox: number; /** GitHub screens: list column and detail sidebar. */ ghList: number; ghSide: number; /** Height of the left panel's GitHub zone. */ ghNav: number };
+  layout: {
+    left: number;
+    side: number;
+    refs: number;
+    graph: number;
+    author: number;
+    date: number;
+    sha: number;
+    messageBox: number;
+    /** GitHub screens: list column and detail sidebar. */ ghList: number;
+    ghSide: number;
+    /** Height of the left panel's GitHub zone. */ ghNav: number;
+  };
   /** GitHub screens: whether the list column and the detail sidebar are shown. */
   ghPanels: { list: boolean; side: boolean };
   /** Pull request merge box: unfolded to show every check, or one line. */

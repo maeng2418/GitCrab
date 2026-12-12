@@ -74,7 +74,13 @@ export function Toolbar(p: Props) {
 
   return (
     <header className="toolbar">
-      <button className={`tool-btn${p.leftOpen ? " on" : ""}`} aria-pressed={p.leftOpen} onClick={p.onToggleLeft} title={t("repo.toolbar.tooltip.leftPanel")} aria-label={t("repo.toolbar.aria.leftPanel")}>
+      <button
+        className={`tool-btn${p.leftOpen ? " on" : ""}`}
+        aria-pressed={p.leftOpen}
+        onClick={p.onToggleLeft}
+        title={t("repo.toolbar.tooltip.leftPanel")}
+        aria-label={t("repo.toolbar.aria.leftPanel")}
+      >
         <span className="tool-icon">
           <PanelIcon size={16} />
         </span>

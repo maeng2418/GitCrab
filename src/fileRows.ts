@@ -3,9 +3,7 @@ import type { DirNode } from "./fileTree";
 /** Most rows a file list renders before the user asks for the rest. */
 export const MAX_FILE_ROWS = 500;
 
-export type FileRowItem<T> =
-  | { kind: "dir"; path: string; name: string; depth: number; open: boolean }
-  | { kind: "file"; item: T; name: string; depth: number };
+export type FileRowItem<T> = { kind: "dir"; path: string; name: string; depth: number; open: boolean } | { kind: "file"; item: T; name: string; depth: number };
 
 /** Depth-first rows: a folder's sub-folders, then its files. Closed folders contribute only their own row. */
 export function fileRows<T>(tree: DirNode<T>, isOpen: (path: string) => boolean): FileRowItem<T>[] {

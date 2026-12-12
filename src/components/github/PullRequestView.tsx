@@ -1,11 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { hunkTail, mergeBlocker, parsePatch, runState, RUN_LABEL, threadComments, type GhCommit, type GhFile, type GhPull, type GhReviewComment, type GithubApi, type MergeMethod, type ReviewEvent } from "../../github";
+import {
+  hunkTail,
+  mergeBlocker,
+  parsePatch,
+  runState,
+  RUN_LABEL,
+  threadComments,
+  type GhCommit,
+  type GhFile,
+  type GhPull,
+  type GhReviewComment,
+  type GithubApi,
+  type MergeMethod,
+  type ReviewEvent,
+} from "../../github";
 import { t, tn, type Key } from "../../i18n";
 import { usePrefs } from "../../prefs";
 import { ChevronDown, ChevronRight } from "../icons";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
-import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
+import {
+  ColumnResizer,
+  ago,
+  Avatar,
+  Body,
+  CommentCard,
+  Composer,
+  errorText,
+  LabelChip,
+  Loading,
+  SideSection,
+  StatePill,
+  useLoad,
+  useRefresh,
+  PanelToggle,
+  useGhPanels,
+  CloseToGraph,
+} from "./shared";
 
 export interface DetailProps {
   api: GithubApi;
@@ -19,7 +50,13 @@ export interface DetailProps {
 }
 
 const MERGE_LABEL: Record<MergeMethod, Key> = { squash: "pull.mergeBox.option.squash", merge: "pull.mergeBox.option.merge", rebase: "pull.mergeBox.option.rebase" };
-const REVIEW_LABEL: Record<string, Key> = { APPROVED: "pull.review.status.approved", CHANGES_REQUESTED: "pull.review.status.changesRequested", COMMENTED: "pull.review.status.commented", DISMISSED: "pull.review.status.dismissed", PENDING: "pull.review.status.pending" };
+const REVIEW_LABEL: Record<string, Key> = {
+  APPROVED: "pull.review.status.approved",
+  CHANGES_REQUESTED: "pull.review.status.changesRequested",
+  COMMENTED: "pull.review.status.commented",
+  DISMISSED: "pull.review.status.dismissed",
+  PENDING: "pull.review.status.pending",
+};
 
 /** The signed-in user's review: a comment and one of three verdicts, kept apart from merging. */
 function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: ReviewEvent, body: string) => Promise<unknown> }) {
@@ -45,7 +82,14 @@ function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: Rev
         <strong>{t("pull.reviewBox.title")}</strong>
         <span className={`gh-verdict ${p.mine?.toLowerCase() ?? ""}`}>{p.mine ? t(REVIEW_LABEL[p.mine]) : t("pull.reviewBox.status.notSubmitted")}</span>
       </div>
-      <textarea className="input" rows={3} value={body} placeholder={p.own ? t("pull.reviewBox.placeholder.body") : t("pull.reviewBox.placeholder.bodyOptional")} aria-label={t("pull.reviewBox.placeholder.body")} onChange={(e) => (setBody(e.target.value), setError(null))} />
+      <textarea
+        className="input"
+        rows={3}
+        value={body}
+        placeholder={p.own ? t("pull.reviewBox.placeholder.body") : t("pull.reviewBox.placeholder.bodyOptional")}
+        aria-label={t("pull.reviewBox.placeholder.body")}
+        onChange={(e) => (setBody(e.target.value), setError(null))}
+      />
       {error && (
         <div className="gh-error" role="alert">
           {error}
@@ -93,7 +137,10 @@ function Thread(p: {
   useEffect(() => setOpen(!p.resolved), [p.resolved]);
   const lines = useMemo(() => hunkTail(p.root.diff_hunk), [p.root.diff_hunk]);
   const file = p.root.path.split("/").pop();
-  const badge = p.resolved === null ? null : <span className={`gh-thread-state ${p.resolved ? "resolved" : "open"}`}>{p.resolved ? t("pull.thread.status.resolved") : t("pull.thread.status.unresolved")}</span>;
+  const badge =
+    p.resolved === null ? null : (
+      <span className={`gh-thread-state ${p.resolved ? "resolved" : "open"}`}>{p.resolved ? t("pull.thread.status.resolved") : t("pull.thread.status.unresolved")}</span>
+    );
   if (!open) {
     return (
       <button className="gh-thread-folded" aria-expanded={false} onClick={() => setOpen(true)}>
@@ -103,7 +150,8 @@ function Thread(p: {
           {file}
         </span>
         <span className="dim">
-          {p.root.line ? `${t("pull.thread.label.line", { line: p.root.line })} · ` : ""}{t("pull.thread.status.commentCount", { n: p.comments.length })} · {p.root.user.login}
+          {p.root.line ? `${t("pull.thread.label.line", { line: p.root.line })} · ` : ""}
+          {t("pull.thread.status.commentCount", { n: p.comments.length })} · {p.root.user.login}
         </span>
       </button>
     );
@@ -138,11 +186,27 @@ function Thread(p: {
         ))}
       </div>
       {p.comments.map((c) => (
-        <CommentCard key={c.id} bare login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === p.me} onEdit={(body) => p.onEdit(c.id, body)} onDelete={() => p.onDelete(c.id)} />
+        <CommentCard
+          key={c.id}
+          bare
+          login={c.user.login}
+          time={c.created_at}
+          body={c.body}
+          canEdit={c.user.login === p.me}
+          onEdit={(body) => p.onEdit(c.id, body)}
+          onDelete={() => p.onDelete(c.id)}
+        />
       ))}
       <div className="gh-thread-reply">
         {replying ? (
-          <Composer placeholder={t("pull.thread.placeholder.reply")} submitLabel={t("pull.thread.action.reply")} rows={2} autoFocus onCancel={() => setReplying(false)} onSubmit={(body) => p.onReply(body).then(() => setReplying(false))} />
+          <Composer
+            placeholder={t("pull.thread.placeholder.reply")}
+            submitLabel={t("pull.thread.action.reply")}
+            rows={2}
+            autoFocus
+            onCancel={() => setReplying(false)}
+            onSubmit={(body) => p.onReply(body).then(() => setReplying(false))}
+          />
         ) : (
           <div className="gh-thread-actions">
             <button className="gh-reply-open" onClick={() => setReplying(true)}>
@@ -160,7 +224,13 @@ function Thread(p: {
   );
 }
 
-function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single commit). */ onComment?: (line: number, side: "LEFT" | "RIGHT", body: string) => Promise<unknown>; /** Line to bring into view (from "파일에서 보기"); 0 means the file itself. */ focusLine?: number | null; focusSide?: "LEFT" | "RIGHT"; focusKey?: number }) {
+function FileDiff(p: {
+  file: GhFile;
+  /** Omitted for a read-only diff (a single commit). */ onComment?: (line: number, side: "LEFT" | "RIGHT", body: string) => Promise<unknown>;
+  /** Line to bring into view (from "파일에서 보기"); 0 means the file itself. */ focusLine?: number | null;
+  focusSide?: "LEFT" | "RIGHT";
+  focusKey?: number;
+}) {
   const lines = useMemo(() => (p.file.patch ? parsePatch(p.file.patch) : []), [p.file.patch]);
   const [at, setAt] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -193,7 +263,12 @@ function FileDiff(p: { file: GhFile; /** Omitted for a read-only diff (a single 
                   <span>{l.newLine ?? ""}</span>
                 </span>
               ) : (
-                <button className="gh-patch-gutter" title={t("pull.fileDiff.tooltip.comment")} aria-label={t("pull.fileDiff.aria.comment", { line: l.newLine ?? l.oldLine ?? "" })} onClick={() => setAt(at === i ? null : i)}>
+                <button
+                  className="gh-patch-gutter"
+                  title={t("pull.fileDiff.tooltip.comment")}
+                  aria-label={t("pull.fileDiff.aria.comment", { line: l.newLine ?? l.oldLine ?? "" })}
+                  onClick={() => setAt(at === i ? null : i)}
+                >
                   <span>{l.oldLine ?? ""}</span>
                   <span>{l.newLine ?? ""}</span>
                 </button>
@@ -243,7 +318,13 @@ function CommitRow({ api, commit }: { api: GithubApi; commit: GhCommit }) {
       {open && (
         <div className="gh-commit-detail">
           {body && <pre className="gh-commit-message">{body}</pre>}
-          {!detail.data ? <Loading error={detail.error} loading="pull.commitDetail.status.loading" failed="pull.commitDetail.error.load" /> : detail.data.files?.length ? detail.data.files.map((f) => <FileDiff key={f.filename} file={f} />) : <div className="gh-empty dim">{t("pull.commitDetail.empty")}</div>}
+          {!detail.data ? (
+            <Loading error={detail.error} loading="pull.commitDetail.status.loading" failed="pull.commitDetail.error.load" />
+          ) : detail.data.files?.length ? (
+            detail.data.files.map((f) => <FileDiff key={f.filename} file={f} />)
+          ) : (
+            <div className="gh-empty dim">{t("pull.commitDetail.empty")}</div>
+          )}
         </div>
       )}
     </li>
@@ -263,7 +344,13 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
 
   const pull = useLoad(() => api.pull(number));
   const talk = useLoad(async () => {
-    const [comments, reviews, reviewComments, threads, decision] = await Promise.all([api.comments(number), api.reviews(number), api.reviewComments(number), api.threads(number).catch(() => []), api.reviewDecision(number).catch(() => null)]);
+    const [comments, reviews, reviewComments, threads, decision] = await Promise.all([
+      api.comments(number),
+      api.reviews(number),
+      api.reviewComments(number),
+      api.threads(number).catch(() => []),
+      api.reviewDecision(number).catch(() => null),
+    ]);
     return { comments, reviews, reviewComments, threads, decision };
   });
   const sha = pull.data?.head.sha;
@@ -308,13 +395,23 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const threads = threadComments(talk.data?.reviewComments ?? []);
   const threadOf = (rootId: number) => talk.data?.threads.find((t) => t.rootId === rootId) ?? null;
 
-  const methods = (["squash", "merge", "rebase"] as MergeMethod[]).filter((m) => !repoInfo.data || (m === "squash" ? repoInfo.data.allow_squash_merge : m === "merge" ? repoInfo.data.allow_merge_commit : repoInfo.data.allow_rebase_merge) !== false);
+  const methods = (["squash", "merge", "rebase"] as MergeMethod[]).filter(
+    (m) => !repoInfo.data || (m === "squash" ? repoInfo.data.allow_squash_merge : m === "merge" ? repoInfo.data.allow_merge_commit : repoInfo.data.allow_rebase_merge) !== false,
+  );
   const merge = async (method: MergeMethod) => {
-    const ok = await dialogs.confirm({ title: t(MERGE_LABEL[method]), message: t("pull.mergeBox.confirm.merge", { number: pr.number, title: pr.title, head: pr.head.ref, base: pr.base.ref }), confirmLabel: t("pull.mergeBox.action.merge") });
+    const ok = await dialogs.confirm({
+      title: t(MERGE_LABEL[method]),
+      message: t("pull.mergeBox.confirm.merge", { number: pr.number, title: pr.title, head: pr.head.ref, base: pr.base.ref }),
+      confirmLabel: t("pull.mergeBox.action.merge"),
+    });
     if (ok) void act(() => api.mergePull(number, method));
   };
   const closePull = async () => {
-    const ok = await dialogs.confirm({ title: t("pull.closeDialog.title"), message: t("pull.closeDialog.confirm", { number: pr.number, title: pr.title }), confirmLabel: t("pull.mergeBox.action.close") });
+    const ok = await dialogs.confirm({
+      title: t("pull.closeDialog.title"),
+      message: t("pull.closeDialog.confirm", { number: pr.number, title: pr.title }),
+      confirmLabel: t("pull.mergeBox.action.close"),
+    });
     if (ok) void act(() => api.updatePull(number, { state: "closed" }));
   };
   const menuAt = (e: React.MouseEvent<HTMLElement>, items: MenuItem[]) => {
@@ -351,7 +448,20 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const wanted = (t: GhReviewComment[]) => filter !== "unresolved" || isResolved(t) === false;
   const reviewIds = new Set(reviews.map((r) => r.id));
   const timeline = [
-    ...(filter === "all" ? (talk.data?.comments ?? []) : []).map((c) => ({ at: c.created_at, node: <CommentCard key={`c${c.id}`} login={c.user.login} time={c.created_at} body={c.body} canEdit={c.user.login === me} onEdit={(body) => api.editComment(c.id, body).then(talk.reload)} onDelete={() => api.deleteComment(c.id).then(talk.reload)} /> })),
+    ...(filter === "all" ? (talk.data?.comments ?? []) : []).map((c) => ({
+      at: c.created_at,
+      node: (
+        <CommentCard
+          key={`c${c.id}`}
+          login={c.user.login}
+          time={c.created_at}
+          body={c.body}
+          canEdit={c.user.login === me}
+          onEdit={(body) => api.editComment(c.id, body).then(talk.reload)}
+          onDelete={() => api.deleteComment(c.id).then(talk.reload)}
+        />
+      ),
+    })),
     ...reviews.flatMap((r) => {
       const own = threads.filter((t) => t[0].pull_request_review_id === r.id).filter(wanted);
       const body = filter === "all" ? r.body.trim() : "";
@@ -368,7 +478,11 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                   {r.state === "APPROVED" ? "✓" : ""}
                 </span>
                 <span>
-                  {tn("pull.timeline.message.review", { user: <strong>{r.user.login}</strong>, verdict: <span className={`gh-verdict ${state}`}>{t(REVIEW_LABEL[r.state])}</span> })} <span className="dim">· {ago(r.submitted_at)}</span>
+                  {tn("pull.timeline.message.review", {
+                    user: <strong>{r.user.login}</strong>,
+                    verdict: <span className={`gh-verdict ${state}`}>{t(REVIEW_LABEL[r.state])}</span>,
+                  })}{" "}
+                  <span className="dim">· {ago(r.submitted_at)}</span>
                 </span>
               </div>
             ),
@@ -406,9 +520,33 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const blocker = mergeBlocker(pr, talk.data?.decision ?? null);
   const mergeBlocked = blocker !== null;
   const mergeFacts = [
-    { id: "checks", tone: failing ? "bad" : pending ? "wait" : "ok", text: !checks.data?.length ? t("pull.mergeBox.status.noChecks") : failing ? t("pull.mergeBox.status.checksFailed", { n: failing }) : pending ? t("pull.mergeBox.status.checksPending", { n: pending }) : t("pull.mergeBox.status.checksPassed", { n: checks.data.length }) },
-    { id: "reviews", tone: changes ? "wait" : approvals ? "ok" : "none", text: t("pull.mergeBox.status.approvals", { n: approvals }) + (changes > 0 ? ` · ${t("pull.mergeBox.status.changesRequested", { n: changes })}` : "") },
-    { id: "conflicts", tone: pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none", text: pr.merged ? t("pull.mergeBox.status.merged") : pr.mergeable === false ? t("pull.mergeBox.status.conflict", { base: pr.base.ref }) : pr.mergeable ? t("pull.mergeBox.status.noConflict", { base: pr.base.ref }) : t("pull.mergeBox.status.checking") },
+    {
+      id: "checks",
+      tone: failing ? "bad" : pending ? "wait" : "ok",
+      text: !checks.data?.length
+        ? t("pull.mergeBox.status.noChecks")
+        : failing
+          ? t("pull.mergeBox.status.checksFailed", { n: failing })
+          : pending
+            ? t("pull.mergeBox.status.checksPending", { n: pending })
+            : t("pull.mergeBox.status.checksPassed", { n: checks.data.length }),
+    },
+    {
+      id: "reviews",
+      tone: changes ? "wait" : approvals ? "ok" : "none",
+      text: t("pull.mergeBox.status.approvals", { n: approvals }) + (changes > 0 ? ` · ${t("pull.mergeBox.status.changesRequested", { n: changes })}` : ""),
+    },
+    {
+      id: "conflicts",
+      tone: pr.mergeable === false ? "bad" : pr.mergeable ? "ok" : "none",
+      text: pr.merged
+        ? t("pull.mergeBox.status.merged")
+        : pr.mergeable === false
+          ? t("pull.mergeBox.status.conflict", { base: pr.base.ref })
+          : pr.mergeable
+            ? t("pull.mergeBox.status.noConflict", { base: pr.base.ref })
+            : t("pull.mergeBox.status.checking"),
+    },
   ];
   /** The box's edge colour: what the pull request needs before it can merge. */
   const mergeTone = pr.state !== "open" ? "idle" : blocker ? "blocked" : "ready";
@@ -416,217 +554,275 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   return (
     <div className="gh-detail split">
       <div className="gh-detail-col">
-      <header className="gh-detail-head">
-        <div className="gh-title-row">
-          <PanelToggle which="list" only="closed" />
-          <StatePill kind={state}>{{ open: "Open", closed: "Closed", merged: "Merged", draft: "Draft" }[state]}</StatePill>
-          <h2>
-            {pr.title} <span className="dim">#{pr.number}</span>
-          </h2>
-          {pr.user.login === me && pr.state === "open" && (
-            <button className="btn" onClick={() => setEditing((v) => !v)}>
-              {editing ? t("pull.detail.action.cancelEdit") : t("pull.detail.action.edit")}
+        <header className="gh-detail-head">
+          <div className="gh-title-row">
+            <PanelToggle which="list" only="closed" />
+            <StatePill kind={state}>{{ open: "Open", closed: "Closed", merged: "Merged", draft: "Draft" }[state]}</StatePill>
+            <h2>
+              {pr.title} <span className="dim">#{pr.number}</span>
+            </h2>
+            {pr.user.login === me && pr.state === "open" && (
+              <button className="btn" onClick={() => setEditing((v) => !v)}>
+                {editing ? t("pull.detail.action.cancelEdit") : t("pull.detail.action.edit")}
+              </button>
+            )}
+            <button className="btn" onClick={() => onOpenUrl(pr.html_url)}>
+              {t("pull.detail.action.openInBrowser")}
             </button>
-          )}
-          <button className="btn" onClick={() => onOpenUrl(pr.html_url)}>
-            {t("pull.detail.action.openInBrowser")}
-          </button>
-          <PanelToggle which="side" only="closed" />
-          <CloseToGraph />
-        </div>
-        <div className="dim small">
-          {tn("pull.detail.status.mergeRequest", { user: <strong className="gh-strong">{pr.user.login}</strong>, head: <span className="mono gh-ref">{pr.head.ref}</span>, base: <span className="mono gh-ref">{pr.base.ref}</span> })} · {t("pull.detail.status.commitCount", { n: pr.commits })} · {t("pull.detail.status.fileCount", { n: pr.changed_files })} <span className="gh-add">+{pr.additions}</span> <span className="gh-del">−{pr.deletions}</span>
-        </div>
-        <div className="gh-tabs" role="tablist">
-          {(
-            [
-              ["talk", t("pull.tabs.label.talk", { n: pr.comments + (talk.data?.reviewComments.length ?? 0) })],
-              ["commits", t("pull.tabs.label.commits", { n: pr.commits })],
-              ["files", t("pull.tabs.label.files", { n: pr.changed_files })],
-              ["checks", t("pull.tabs.label.checks", { n: checks.data?.length ?? 0 })],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={`gh-tab${tab === id ? " on" : ""}`} onClick={() => setTab(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </header>
+            <PanelToggle which="side" only="closed" />
+            <CloseToGraph />
+          </div>
+          <div className="dim small">
+            {tn("pull.detail.status.mergeRequest", {
+              user: <strong className="gh-strong">{pr.user.login}</strong>,
+              head: <span className="mono gh-ref">{pr.head.ref}</span>,
+              base: <span className="mono gh-ref">{pr.base.ref}</span>,
+            })}{" "}
+            · {t("pull.detail.status.commitCount", { n: pr.commits })} · {t("pull.detail.status.fileCount", { n: pr.changed_files })}{" "}
+            <span className="gh-add">+{pr.additions}</span> <span className="gh-del">−{pr.deletions}</span>
+          </div>
+          <div className="gh-tabs" role="tablist">
+            {(
+              [
+                ["talk", t("pull.tabs.label.talk", { n: pr.comments + (talk.data?.reviewComments.length ?? 0) })],
+                ["commits", t("pull.tabs.label.commits", { n: pr.commits })],
+                ["files", t("pull.tabs.label.files", { n: pr.changed_files })],
+                ["checks", t("pull.tabs.label.checks", { n: checks.data?.length ?? 0 })],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} className={`gh-tab${tab === id ? " on" : ""}`} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </header>
 
-      <div className="gh-detail-body">
-        <div className="gh-main">
-          {tab === "talk" && (
-            <div className="gh-talk">
-              <div className={`gh-merge ${mergeTone}${prefs.ghMergeOpen ? " open" : ""}`}>
-                {/* One line: the state that matters, a summary, and the actions. The rest unfolds below. */}
-                <div className="gh-merge-head" onClick={() => update({ ghMergeOpen: !prefs.ghMergeOpen })}>
-                  <button className="gh-merge-toggle" aria-expanded={prefs.ghMergeOpen} aria-label={t("pull.mergeBox.aria.details")}>
-                    {prefs.ghMergeOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  </button>
-                  <span className="gh-merge-lead">
-                    {pr.merged
-                      ? t("pull.mergeBox.status.merged")
-                      : pr.state !== "open"
-                        ? t("pull.mergeBox.status.closed")
-                        : blocker
-                          ? tn("pull.mergeBox.status.blocked", { reason: <span className="gh-merge-reason">{blocker}</span> })
-                          : t("pull.mergeBox.status.ready")}
-                  </span>
-                  {/* Always present so the buttons stay at the right edge; empty while unfolded. */}
-                  <span className="gh-merge-summary">
-                    {!prefs.ghMergeOpen &&
-                      mergeFacts.map((f) => (
-                        <span key={f.id} className={f.tone}>
+        <div className="gh-detail-body">
+          <div className="gh-main">
+            {tab === "talk" && (
+              <div className="gh-talk">
+                <div className={`gh-merge ${mergeTone}${prefs.ghMergeOpen ? " open" : ""}`}>
+                  {/* One line: the state that matters, a summary, and the actions. The rest unfolds below. */}
+                  <div className="gh-merge-head" onClick={() => update({ ghMergeOpen: !prefs.ghMergeOpen })}>
+                    <button className="gh-merge-toggle" aria-expanded={prefs.ghMergeOpen} aria-label={t("pull.mergeBox.aria.details")}>
+                      {prefs.ghMergeOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    </button>
+                    <span className="gh-merge-lead">
+                      {pr.merged
+                        ? t("pull.mergeBox.status.merged")
+                        : pr.state !== "open"
+                          ? t("pull.mergeBox.status.closed")
+                          : blocker
+                            ? tn("pull.mergeBox.status.blocked", { reason: <span className="gh-merge-reason">{blocker}</span> })
+                            : t("pull.mergeBox.status.ready")}
+                    </span>
+                    {/* Always present so the buttons stay at the right edge; empty while unfolded. */}
+                    <span className="gh-merge-summary">
+                      {!prefs.ghMergeOpen &&
+                        mergeFacts.map((f) => (
+                          <span key={f.id} className={f.tone}>
+                            {f.text}
+                          </span>
+                        ))}
+                    </span>
+                    <span className="gh-merge-actions" onClick={(e) => e.stopPropagation()}>
+                      {!pr.merged && (
+                        <button
+                          className={`btn${pr.state === "open" ? " danger" : ""}`}
+                          disabled={busy}
+                          onClick={() => void (pr.state === "open" ? closePull() : act(() => api.updatePull(number, { state: "open" })))}
+                        >
+                          {pr.state === "open" ? t("pull.mergeBox.action.close") : t("pull.mergeBox.action.reopen")}
+                        </button>
+                      )}
+                      {pr.state === "open" && (
+                        <button
+                          className="btn gh-merge-btn"
+                          disabled={busy || mergeBlocked || methods.length === 0}
+                          title={blocker ?? undefined}
+                          onClick={(e) =>
+                            methods.length > 1
+                              ? menuAt(
+                                  e,
+                                  methods.map((m) => ({ label: t(MERGE_LABEL[m]), onClick: () => void merge(m) })),
+                                )
+                              : void merge(methods[0])
+                          }
+                        >
+                          {pr.draft ? t("pull.mergeBox.status.draft") : methods.length > 1 ? t("pull.mergeBox.action.mergeMenu") : t(MERGE_LABEL[methods[0] ?? "merge"])}
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                  {prefs.ghMergeOpen && (
+                    <ul className="gh-merge-facts">
+                      {mergeFacts.map((f) => (
+                        <li key={f.id} className={f.tone}>
                           {f.text}
-                        </span>
+                        </li>
                       ))}
-                  </span>
-                  <span className="gh-merge-actions" onClick={(e) => e.stopPropagation()}>
-                    {!pr.merged && (
-                      <button className={`btn${pr.state === "open" ? " danger" : ""}`} disabled={busy} onClick={() => void (pr.state === "open" ? closePull() : act(() => api.updatePull(number, { state: "open" })))}>
-                        {pr.state === "open" ? t("pull.mergeBox.action.close") : t("pull.mergeBox.action.reopen")}
-                      </button>
-                    )}
-                    {pr.state === "open" && (
-                      <button className="btn gh-merge-btn" disabled={busy || mergeBlocked || methods.length === 0} title={blocker ?? undefined} onClick={(e) => (methods.length > 1 ? menuAt(e, methods.map((m) => ({ label: t(MERGE_LABEL[m]), onClick: () => void merge(m) }))) : void merge(methods[0]))}>
-                        {pr.draft ? t("pull.mergeBox.status.draft") : methods.length > 1 ? t("pull.mergeBox.action.mergeMenu") : t(MERGE_LABEL[methods[0] ?? "merge"])}
-                      </button>
-                    )}
-                  </span>
+                      {blocker && pr.state === "open" && <li className="bad gh-merge-blocker">{t("pull.mergeBox.status.blocked", { reason: blocker })}</li>}
+                    </ul>
+                  )}
                 </div>
-                {prefs.ghMergeOpen && (
-                  <ul className="gh-merge-facts">
-                    {mergeFacts.map((f) => (
-                      <li key={f.id} className={f.tone}>
-                        {f.text}
-                      </li>
+                {editing ? (
+                  <EditTitleBody
+                    title={pr.title}
+                    body={pr.body ?? ""}
+                    onCancel={() => setEditing(false)}
+                    onSave={(title, body) => api.updatePull(number, { title, body }).then(() => (setEditing(false), reloadAll()))}
+                  />
+                ) : (
+                  <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} onTasks={(body) => api.updatePull(number, { body }).then(pull.reload)} />
+                )}
+                {!talk.data && <Loading error={talk.error} loading="pull.talk.status.loading" failed="pull.talk.error.load" />}
+                {threads.length > 0 && (
+                  <div className="gh-talk-bar">
+                    <strong>{t("pull.talk.title")}</strong>
+                    {known && <span className="gh-thread-state open">{t("pull.talk.status.unresolvedCount", { n: unresolvedCount })}</span>}
+                    {known && <span className="gh-thread-state resolved">{t("pull.talk.status.resolvedCount", { n: resolvedCount })}</span>}
+                    <span className="spacer" />
+                    {(
+                      [
+                        ["all", t("pull.talk.option.all")],
+                        ["unresolved", t("pull.talk.option.unresolved")],
+                        ["code", t("pull.talk.option.code")],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        className={`gh-chip${filter === id ? " on" : ""}`}
+                        aria-pressed={filter === id}
+                        disabled={id === "unresolved" && !known}
+                        onClick={() => setFilter(id)}
+                      >
+                        {label}
+                      </button>
                     ))}
-                    {blocker && pr.state === "open" && <li className="bad gh-merge-blocker">{t("pull.mergeBox.status.blocked", { reason: blocker })}</li>}
-                  </ul>
+                  </div>
+                )}
+                {timeline.map((t) => t.node)}
+                {filter !== "all" && timeline.length === 0 && (
+                  <div className="gh-empty dim">{filter === "unresolved" ? t("pull.talk.empty.unresolved") : t("pull.talk.empty.code")}</div>
+                )}
+                {pr.state === "open" && (
+                  <Composer
+                    placeholder={t("pull.talk.placeholder.comment")}
+                    submitLabel={t("pull.talk.action.comment")}
+                    onSubmit={(body) => api.addComment(number, body).then(reloadAll)}
+                  />
                 )}
               </div>
-              {editing ? (
-                <EditTitleBody title={pr.title} body={pr.body ?? ""} onCancel={() => setEditing(false)} onSave={(title, body) => api.updatePull(number, { title, body }).then(() => (setEditing(false), reloadAll()))} />
-              ) : (
-                <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} onTasks={(body) => api.updatePull(number, { body }).then(pull.reload)} />
-              )}
-              {!talk.data && <Loading error={talk.error} loading="pull.talk.status.loading" failed="pull.talk.error.load" />}
-              {threads.length > 0 && (
-                <div className="gh-talk-bar">
-                  <strong>{t("pull.talk.title")}</strong>
-                  {known && <span className="gh-thread-state open">{t("pull.talk.status.unresolvedCount", { n: unresolvedCount })}</span>}
-                  {known && <span className="gh-thread-state resolved">{t("pull.talk.status.resolvedCount", { n: resolvedCount })}</span>}
-                  <span className="spacer" />
-                  {(
-                    [
-                      ["all", t("pull.talk.option.all")],
-                      ["unresolved", t("pull.talk.option.unresolved")],
-                      ["code", t("pull.talk.option.code")],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button key={id} className={`gh-chip${filter === id ? " on" : ""}`} aria-pressed={filter === id} disabled={id === "unresolved" && !known} onClick={() => setFilter(id)}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {timeline.map((t) => t.node)}
-              {filter !== "all" && timeline.length === 0 && <div className="gh-empty dim">{filter === "unresolved" ? t("pull.talk.empty.unresolved") : t("pull.talk.empty.code")}</div>}
-              {pr.state === "open" && <Composer placeholder={t("pull.talk.placeholder.comment")} submitLabel={t("pull.talk.action.comment")} onSubmit={(body) => api.addComment(number, body).then(reloadAll)} />}
+            )}
 
-            </div>
-          )}
-
-          {tab === "commits" &&
-            (commits.data ? (
-              <ul className="gh-rows">
-                {commits.data.map((c) => (
-                  <CommitRow key={c.sha} api={api} commit={c} />
-                ))}
-              </ul>
-            ) : (
-              <Loading error={commits.error} loading="pull.commits.status.loading" failed="pull.commits.error.load" />
-            ))}
-
-          {tab === "files" &&
-            (files.data ? (
-              files.data.map((f) => <FileDiff key={f.filename} file={f} focusLine={focus?.path === f.filename ? focus.line : null} focusSide={focus?.side} focusKey={focus?.key} onComment={(line, side, body) => api.addReviewComment(number, { body, commit_id: pr.head.sha, path: f.filename, line, side }).then(talk.reload)} />)
-            ) : (
-              <Loading error={files.error} loading="pull.files.status.loading" failed="pull.files.error.load" />
-            ))}
-
-          {tab === "checks" &&
-            (checks.data ? (
-              checks.data.length ? (
+            {tab === "commits" &&
+              (commits.data ? (
                 <ul className="gh-rows">
-                  {checks.data.map((c) => {
-                    const s = runState(c.status, c.conclusion);
-                    return (
-                      <li key={c.id} className="gh-row static">
-                        <span className={`gh-run-dot ${s}`} aria-hidden />
-                        <span className="gh-row-title">{c.name}</span>
-                        <span className={`gh-run-text ${s}`}>{t(RUN_LABEL[s])}</span>
-                      </li>
-                    );
-                  })}
+                  {commits.data.map((c) => (
+                    <CommitRow key={c.sha} api={api} commit={c} />
+                  ))}
                 </ul>
               ) : (
-                <div className="gh-empty dim">{t("pull.checks.empty")}</div>
-              )
-            ) : (
-              <Loading error={checks.error} loading="pull.checks.status.loading" failed="pull.checks.error.load" />
-            ))}
-        </div>
+                <Loading error={commits.error} loading="pull.commits.status.loading" failed="pull.commits.error.load" />
+              ))}
 
-      </div>
-      </div>
-        {panels.side && <ColumnResizer which="ghSide" />}
-        <aside className="gh-side" hidden={!panels.side}>
-          <div className="gh-side-top">
-            <PanelToggle which="side" only="open" />
-            <span>{t("pull.sidebar.title")}</span>
+            {tab === "files" &&
+              (files.data ? (
+                files.data.map((f) => (
+                  <FileDiff
+                    key={f.filename}
+                    file={f}
+                    focusLine={focus?.path === f.filename ? focus.line : null}
+                    focusSide={focus?.side}
+                    focusKey={focus?.key}
+                    onComment={(line, side, body) => api.addReviewComment(number, { body, commit_id: pr.head.sha, path: f.filename, line, side }).then(talk.reload)}
+                  />
+                ))
+              ) : (
+                <Loading error={files.error} loading="pull.files.status.loading" failed="pull.files.error.load" />
+              ))}
+
+            {tab === "checks" &&
+              (checks.data ? (
+                checks.data.length ? (
+                  <ul className="gh-rows">
+                    {checks.data.map((c) => {
+                      const s = runState(c.status, c.conclusion);
+                      return (
+                        <li key={c.id} className="gh-row static">
+                          <span className={`gh-run-dot ${s}`} aria-hidden />
+                          <span className="gh-row-title">{c.name}</span>
+                          <span className={`gh-run-text ${s}`}>{t(RUN_LABEL[s])}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <div className="gh-empty dim">{t("pull.checks.empty")}</div>
+                )
+              ) : (
+                <Loading error={checks.error} loading="pull.checks.status.loading" failed="pull.checks.error.load" />
+              ))}
           </div>
-          {pr.state === "open" && <ReviewBox own={pr.user.login === me} mine={verdicts.get(me) ?? null} onSubmit={(event, body) => api.submitReview(number, event, body).then(reloadAll)} />}
-          <SideSection
-            title={t("pull.reviewers.title")}
-            action={t("pull.reviewers.action.request")}
-            picker={{
-              placeholder: t("pull.reviewers.placeholder.search"),
-              empty: t("pull.reviewers.empty"),
-              load: () => api.assignable().then((users) => users.map((u) => u.login).filter((l) => l !== pr.user.login)),
-              selected: pr.requested_reviewers.map((u) => u.login),
-              onChange: (_next, name, on) => apply(() => (on ? api.requestReviewers(number, [name]) : api.removeReviewers(number, [name]))),
-            }}
-          >
-            {[...verdicts.entries()].map(([login, s]) => (
-              <div key={login} className="gh-side-row">
-                <span>{login}</span>
-                <span className={`gh-verdict ${s.toLowerCase()}`}>{t(REVIEW_LABEL[s])}</span>
+        </div>
+      </div>
+      {panels.side && <ColumnResizer which="ghSide" />}
+      <aside className="gh-side" hidden={!panels.side}>
+        <div className="gh-side-top">
+          <PanelToggle which="side" only="open" />
+          <span>{t("pull.sidebar.title")}</span>
+        </div>
+        {pr.state === "open" && (
+          <ReviewBox own={pr.user.login === me} mine={verdicts.get(me) ?? null} onSubmit={(event, body) => api.submitReview(number, event, body).then(reloadAll)} />
+        )}
+        <SideSection
+          title={t("pull.reviewers.title")}
+          action={t("pull.reviewers.action.request")}
+          picker={{
+            placeholder: t("pull.reviewers.placeholder.search"),
+            empty: t("pull.reviewers.empty"),
+            load: () => api.assignable().then((users) => users.map((u) => u.login).filter((l) => l !== pr.user.login)),
+            selected: pr.requested_reviewers.map((u) => u.login),
+            onChange: (_next, name, on) => apply(() => (on ? api.requestReviewers(number, [name]) : api.removeReviewers(number, [name]))),
+          }}
+        >
+          {[...verdicts.entries()].map(([login, s]) => (
+            <div key={login} className="gh-side-row">
+              <span>{login}</span>
+              <span className={`gh-verdict ${s.toLowerCase()}`}>{t(REVIEW_LABEL[s])}</span>
+            </div>
+          ))}
+          {pr.requested_reviewers
+            .filter((u) => !verdicts.has(u.login))
+            .map((u) => (
+              <div key={u.login} className="gh-side-row">
+                <span>{u.login}</span>
+                <span className="dim">{t("pull.reviewers.status.waiting")}</span>
               </div>
             ))}
-            {pr.requested_reviewers
-              .filter((u) => !verdicts.has(u.login))
-              .map((u) => (
-                <div key={u.login} className="gh-side-row">
-                  <span>{u.login}</span>
-                  <span className="dim">{t("pull.reviewers.status.waiting")}</span>
-                </div>
-              ))}
-            {verdicts.size === 0 && pr.requested_reviewers.length === 0 && <div className="dim">{t("pull.reviewers.status.none")}</div>}
-          </SideSection>
-          <IssueSidebar api={api} issue={pr} onChanged={reloadAll} />
-          <SideSection title={t("pull.branch.title")}>
-            <button className="btn" onClick={() => onCheckout(pr.head.ref)}>
-              {t("pull.branch.action.checkout")}
-            </button>
-          </SideSection>
-        </aside>
+          {verdicts.size === 0 && pr.requested_reviewers.length === 0 && <div className="dim">{t("pull.reviewers.status.none")}</div>}
+        </SideSection>
+        <IssueSidebar api={api} issue={pr} onChanged={reloadAll} />
+        <SideSection title={t("pull.branch.title")}>
+          <button className="btn" onClick={() => onCheckout(pr.head.ref)}>
+            {t("pull.branch.action.checkout")}
+          </button>
+        </SideSection>
+      </aside>
     </div>
   );
 }
 
 /** Assignees and labels: shared by pull requests and issues. */
-export function IssueSidebar({ api, issue, onChanged }: { api: GithubApi; issue: { number: number; assignees: { login: string }[]; labels: { name: string; color: string }[] }; /** Re-read the item after a change. */ onChanged: () => void }) {
+export function IssueSidebar({
+  api,
+  issue,
+  onChanged,
+}: {
+  api: GithubApi;
+  issue: { number: number; assignees: { login: string }[]; labels: { name: string; color: string }[] };
+  /** Re-read the item after a change. */ onChanged: () => void;
+}) {
   const assignees = issue.assignees.map((a) => a.login);
   const labels = issue.labels.map((l) => l.name);
   return (
@@ -634,7 +830,13 @@ export function IssueSidebar({ api, issue, onChanged }: { api: GithubApi; issue:
       <SideSection
         title={t("pull.assignees.title")}
         action={t("pull.assignees.action.change")}
-        picker={{ placeholder: t("pull.assignees.placeholder.search"), empty: t("pull.assignees.empty"), load: () => api.assignable().then((u) => u.map((x) => x.login)), selected: assignees, onChange: (next) => api.setAssignees(issue.number, next).then(onChanged) }}
+        picker={{
+          placeholder: t("pull.assignees.placeholder.search"),
+          empty: t("pull.assignees.empty"),
+          load: () => api.assignable().then((u) => u.map((x) => x.login)),
+          selected: assignees,
+          onChange: (next) => api.setAssignees(issue.number, next).then(onChanged),
+        }}
       >
         {assignees.length ? (
           assignees.map((a) => (
@@ -652,7 +854,13 @@ export function IssueSidebar({ api, issue, onChanged }: { api: GithubApi; issue:
       <SideSection
         title={t("pull.labels.title")}
         action={t("common.ui.action.add")}
-        picker={{ placeholder: t("pull.labels.placeholder.search"), empty: t("pull.labels.empty"), load: () => api.repoLabels().then((l) => l.map((x) => x.name)), selected: labels, onChange: (next) => api.setLabels(issue.number, next).then(onChanged) }}
+        picker={{
+          placeholder: t("pull.labels.placeholder.search"),
+          empty: t("pull.labels.empty"),
+          load: () => api.repoLabels().then((l) => l.map((x) => x.name)),
+          selected: labels,
+          onChange: (next) => api.setLabels(issue.number, next).then(onChanged),
+        }}
       >
         {issue.labels.length ? (
           <div className="gh-chips">
@@ -676,7 +884,15 @@ export function EditTitleBody(p: { title: string; body: string; onSave: (title: 
         <span>{t("pull.editForm.label.title")}</span>
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <Composer placeholder={t("pull.editForm.placeholder.body")} submitLabel={t("common.ui.action.save")} rows={6} initial={p.body} allowEmpty onCancel={p.onCancel} onSubmit={(body) => (title.trim() ? p.onSave(title.trim(), body) : Promise.reject(new Error(t("pull.editForm.error.titleRequired"))))} />
+      <Composer
+        placeholder={t("pull.editForm.placeholder.body")}
+        submitLabel={t("common.ui.action.save")}
+        rows={6}
+        initial={p.body}
+        allowEmpty
+        onCancel={p.onCancel}
+        onSubmit={(body) => (title.trim() ? p.onSave(title.trim(), body) : Promise.reject(new Error(t("pull.editForm.error.titleRequired"))))}
+      />
     </div>
   );
 }

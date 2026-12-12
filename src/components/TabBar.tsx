@@ -50,12 +50,7 @@ export function TabBar(p: Props) {
   return (
     // The bar doubles as the window title bar: empty areas drag the window.
     // Window buttons do not scale with the web view zoom, so the inset is divided by it.
-    <div
-      className="tab-bar"
-      role="tablist"
-      data-tauri-drag-region
-      style={IS_MAC && !fullscreen ? { paddingLeft: TRAFFIC_LIGHTS_WIDTH / p.zoom } : undefined}
-    >
+    <div className="tab-bar" role="tablist" data-tauri-drag-region style={IS_MAC && !fullscreen ? { paddingLeft: TRAFFIC_LIGHTS_WIDTH / p.zoom } : undefined}>
       <div className="tabs" data-tauri-drag-region>
         {p.tabs.map((tab, i) => (
           <div

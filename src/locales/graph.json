@@ -1,7 +1,17 @@
 {
-  "graph.search.placeholder": { "ko": "커밋 검색 (메시지 · 작성자 · SHA · 브랜치)", "en": "Search commits (message · author · SHA · branch)", "zh": "搜索提交（消息 · 作者 · SHA · 分支）", "ja": "コミットを検索（メッセージ · 作成者 · SHA · ブランチ）" },
+  "graph.search.placeholder": {
+    "ko": "커밋 검색 (메시지 · 작성자 · SHA · 브랜치)",
+    "en": "Search commits (message · author · SHA · branch)",
+    "zh": "搜索提交（消息 · 作者 · SHA · 分支）",
+    "ja": "コミットを検索（メッセージ · 作成者 · SHA · ブランチ）"
+  },
   "graph.search.aria.input": { "ko": "커밋 검색", "en": "Search commits", "zh": "搜索提交", "ja": "コミットを検索" },
-  "graph.search.tooltip.truncated": { "ko": "불러온 커밋 {n}개 안에서만 찾습니다. 그래프를 끝까지 내리면 더 불러옵니다.", "en": "Searching only the {n} loaded commits. Scroll to the end of the graph to load more.", "zh": "仅在已加载的 {n} 个提交中查找。滚动到图表末尾可加载更多。", "ja": "読み込み済みの {n} 件のコミットだけを検索します。グラフの最後までスクロールするとさらに読み込みます。" },
+  "graph.search.tooltip.truncated": {
+    "ko": "불러온 커밋 {n}개 안에서만 찾습니다. 그래프를 끝까지 내리면 더 불러옵니다.",
+    "en": "Searching only the {n} loaded commits. Scroll to the end of the graph to load more.",
+    "zh": "仅在已加载的 {n} 个提交中查找。滚动到图表末尾可加载更多。",
+    "ja": "読み込み済みの {n} 件のコミットだけを検索します。グラフの最後までスクロールするとさらに読み込みます。"
+  },
   "graph.search.empty": { "ko": "결과 없음", "en": "No results", "zh": "无结果", "ja": "結果なし" },
   "graph.search.tooltip.previous": { "ko": "이전 결과 (⇧Enter)", "en": "Previous result (⇧Enter)", "zh": "上一个结果 (⇧Enter)", "ja": "前の結果 (⇧Enter)" },
   "graph.search.aria.previous": { "ko": "이전 결과", "en": "Previous result", "zh": "上一个结果", "ja": "前の結果" },
@@ -17,9 +27,19 @@
   "graph.columns.label.date": { "ko": "날짜", "en": "Date", "zh": "日期", "ja": "日付" },
   "graph.columns.label.sha": { "ko": "SHA", "en": "SHA", "zh": "SHA", "ja": "SHA" },
   "graph.columns.label.width": { "ko": "{column} 너비", "en": "{column} width", "zh": "{column}宽度", "ja": "{column}の幅" },
-  "graph.columns.tooltip.autoHidden": { "ko": "창이 좁아 숨긴 컬럼: {columns}", "en": "Columns hidden because the window is narrow: {columns}", "zh": "因窗口过窄而隐藏的列：{columns}", "ja": "ウィンドウが狭いため非表示の列: {columns}" },
+  "graph.columns.tooltip.autoHidden": {
+    "ko": "창이 좁아 숨긴 컬럼: {columns}",
+    "en": "Columns hidden because the window is narrow: {columns}",
+    "zh": "因窗口过窄而隐藏的列：{columns}",
+    "ja": "ウィンドウが狭いため非表示の列: {columns}"
+  },
   "graph.columns.aria.choose": { "ko": "표시할 컬럼 선택", "en": "Choose columns to show", "zh": "选择要显示的列", "ja": "表示する列を選択" },
-  "graph.columns.tooltip.choose": { "ko": "표시할 컬럼 (헤더 우클릭으로도 열 수 있음)", "en": "Columns to show (also opens by right-clicking the header)", "zh": "要显示的列（也可右键点击表头打开）", "ja": "表示する列（ヘッダーの右クリックでも開けます）" },
+  "graph.columns.tooltip.choose": {
+    "ko": "표시할 컬럼 (헤더 우클릭으로도 열 수 있음)",
+    "en": "Columns to show (also opens by right-clicking the header)",
+    "zh": "要显示的列（也可右键点击表头打开）",
+    "ja": "表示する列（ヘッダーの右クリックでも開けます）"
+  },
   "graph.columns.status.alwaysShown": { "ko": "항상 표시", "en": "Always shown", "zh": "始终显示", "ja": "常に表示" },
   "graph.columns.status.autoHidden": { "ko": "창이 좁아 숨김", "en": "Hidden: window too narrow", "zh": "窗口过窄，已隐藏", "ja": "ウィンドウが狭いため非表示" },
   "graph.columns.action.reset": { "ko": "컬럼 표시·너비 초기화", "en": "Reset columns and widths", "zh": "重置列的显示和宽度", "ja": "列の表示と幅をリセット" },
@@ -31,15 +51,30 @@
   "graph.refChip.tooltip.localBranch": { "ko": "로컬 브랜치", "en": "Local branch", "zh": "本地分支", "ja": "ローカルブランチ" },
   "graph.refChip.tooltip.tagIcon": { "ko": "태그", "en": "Tag", "zh": "标签", "ja": "タグ" },
 
-  "graph.row.aria.wipSummary": { "ko": "커밋 요약 (작업 중인 변경)", "en": "Commit summary (work in progress)", "zh": "提交摘要（进行中的更改）", "ja": "コミットの要約（作業中の変更）" },
+  "graph.row.aria.wipSummary": {
+    "ko": "커밋 요약 (작업 중인 변경)",
+    "en": "Commit summary (work in progress)",
+    "zh": "提交摘要（进行中的更改）",
+    "ja": "コミットの要約（作業中の変更）"
+  },
   "graph.row.label.me": { "ko": "나", "en": "Me", "zh": "我", "ja": "自分" },
 
-  "graph.list.empty": { "ko": "아직 커밋이 없습니다. 파일을 만들고 첫 커밋을 해 보세요.", "en": "No commits yet. Create a file and make your first commit.", "zh": "还没有提交。创建文件并进行首次提交吧。", "ja": "まだコミットがありません。ファイルを作成して最初のコミットをしてみましょう。" },
+  "graph.list.empty": {
+    "ko": "아직 커밋이 없습니다. 파일을 만들고 첫 커밋을 해 보세요.",
+    "en": "No commits yet. Create a file and make your first commit.",
+    "zh": "还没有提交。创建文件并进行首次提交吧。",
+    "ja": "まだコミットがありません。ファイルを作成して最初のコミットをしてみましょう。"
+  },
   "graph.list.status.loadingMore": { "ko": "이전 커밋 불러오는 중…", "en": "Loading older commits…", "zh": "正在加载更早的提交…", "ja": "以前のコミットを読み込み中…" },
   "graph.list.status.shown": { "ko": "최근 {n}개 커밋 표시 중", "en": "Showing the latest {n} commits", "zh": "正在显示最近 {n} 个提交", "ja": "最新 {n} 件のコミットを表示中" },
   "graph.list.action.loadMore": { "ko": "더 불러오기", "en": "Load more", "zh": "加载更多", "ja": "さらに読み込む" },
 
-  "graph.resizer.tooltip.hint": { "ko": "{label} (드래그로 조정, 더블클릭으로 초기화)", "en": "{label} (drag to resize, double-click to reset)", "zh": "{label}（拖动调整，双击重置）", "ja": "{label}（ドラッグで調整、ダブルクリックでリセット）" },
+  "graph.resizer.tooltip.hint": {
+    "ko": "{label} (드래그로 조정, 더블클릭으로 초기화)",
+    "en": "{label} (drag to resize, double-click to reset)",
+    "zh": "{label}（拖动调整，双击重置）",
+    "ja": "{label}（ドラッグで調整、ダブルクリックでリセット）"
+  },
 
   "graph.branchList.aria.panel": { "ko": "브랜치", "en": "Branches", "zh": "分支", "ja": "ブランチ" },
   "graph.branchList.status.shown": { "ko": "커밋 {n}개 표시", "en": "Showing {n} commits", "zh": "显示 {n} 个提交", "ja": "{n} 件のコミットを表示" },

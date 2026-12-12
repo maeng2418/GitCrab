@@ -32,7 +32,19 @@ export function RunRow({ run, selected, onClick }: { run: GhRun; selected: boole
   );
 }
 
-export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: GithubApi; id: number; onChanged: () => void; onOpenUrl: (url: string) => void; onError: (m: string) => void }) {
+export function RunDetail({
+  api,
+  id,
+  onChanged,
+  onOpenUrl,
+  onError,
+}: {
+  api: GithubApi;
+  id: number;
+  onChanged: () => void;
+  onOpenUrl: (url: string) => void;
+  onError: (m: string) => void;
+}) {
   const run = useLoad(() => api.run(id));
   const jobs = useLoad(() => api.jobs(id).then((j) => j.jobs));
   const [jobId, setJobId] = useState<number | null>(null);
@@ -107,7 +119,11 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
           <CloseToGraph />
         </div>
         <div className="dim small">
-          <strong className="gh-strong">{r.actor.login}</strong> · {r.name} · {eventLabel(r.event)} · <span className="mono gh-ref">{r.head_branch ?? ""}</span> · {tn("actions.run.label.commit", { sha: <span className="mono">{r.head_sha.slice(0, 7)}</span> })} · {active ? `${t("actions.run.status.elapsed", { time: duration(r.run_started_at, null) })} · ${t("actions.run.status.autoRefresh")}` : duration(r.run_started_at, r.updated_at)}
+          <strong className="gh-strong">{r.actor.login}</strong> · {r.name} · {eventLabel(r.event)} · <span className="mono gh-ref">{r.head_branch ?? ""}</span> ·{" "}
+          {tn("actions.run.label.commit", { sha: <span className="mono">{r.head_sha.slice(0, 7)}</span> })} ·{" "}
+          {active
+            ? `${t("actions.run.status.elapsed", { time: duration(r.run_started_at, null) })} · ${t("actions.run.status.autoRefresh")}`
+            : duration(r.run_started_at, r.updated_at)}
         </div>
         {active && steps.length > 0 && (
           <div className="gh-progress" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done} aria-label={t("actions.run.aria.progress")}>

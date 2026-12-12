@@ -100,8 +100,16 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRo
       rowSoloed = soloed;
       badges = (
         <span className="lp-badges">
-          {b.ahead > 0 && <span className="ab ahead" title={t("graph.branchList.tooltip.ahead", { n: b.ahead })}>↑{b.ahead}</span>}
-          {b.behind > 0 && <span className="ab behind" title={t("graph.branchList.tooltip.behind", { n: b.behind })}>↓{b.behind}</span>}
+          {b.ahead > 0 && (
+            <span className="ab ahead" title={t("graph.branchList.tooltip.ahead", { n: b.ahead })}>
+              ↑{b.ahead}
+            </span>
+          )}
+          {b.behind > 0 && (
+            <span className="ab behind" title={t("graph.branchList.tooltip.behind", { n: b.behind })}>
+              ↓{b.behind}
+            </span>
+          )}
           {b.gone && <span className="ab gone">gone</span>}
         </span>
       );
@@ -214,115 +222,132 @@ interface Props {
   github?: ReactNode;
 }
 
-export const LeftPanel = memo(forwardRef<HTMLInputElement, Props>(function LeftPanel(props, filterRef) {
-  countRender("LeftPanel");
-  const { refs, filter, soloed, hidden, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha } = props;
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["tags"]));
-  const toggle = useCallback(
-    (key: string) =>
-      setCollapsed((s) => {
-        const next = new Set(s);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
+export const LeftPanel = memo(
+  forwardRef<HTMLInputElement, Props>(function LeftPanel(props, filterRef) {
+    countRender("LeftPanel");
+    const {
+      refs,
+      filter,
+      soloed,
+      hidden,
+      onToggleSolo,
+      onToggleHidden,
+      onSelectSha,
+      onCheckoutLocal,
+      onCheckoutRemote,
+      onLocalMenu,
+      onRemoteMenu,
+      onTagMenu,
+      onStashMenu,
+      onHoverSha,
+    } = props;
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["tags"]));
+    const toggle = useCallback(
+      (key: string) =>
+        setCollapsed((s) => {
+          const next = new Set(s);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
+        }),
+      [],
+    );
+
+    const rows = useMemo(() => flattenRefs({ refs: refs ?? EMPTY_REFS, collapsed, query: filter }), [refs, collapsed, filter]);
+    const offsets = useMemo(() => rowOffsets(rows), [rows]);
+
+    // One stable bundle of handlers, so memoized rows are not re-rendered by the parent.
+    const acts = useMemo<Actions>(
+      () => ({ toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha }),
+      [toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha],
+    );
+
+    const lang = language();
+    const rowText = useMemo<RowText>(
+      () => ({
+        head: t("graph.branchList.tooltip.head"),
+        local: t("graph.branchList.tooltip.localBranch"),
+        solo: t("graph.branchList.tooltip.solo"),
+        unsolo: t("graph.branchList.tooltip.unsolo"),
+        show: t("graph.branchList.tooltip.show"),
+        hide: t("graph.branchList.tooltip.hide"),
       }),
-    [],
-  );
+      [lang],
+    );
 
-  const rows = useMemo(() => flattenRefs({ refs: refs ?? EMPTY_REFS, collapsed, query: filter }), [refs, collapsed, filter]);
-  const offsets = useMemo(() => rowOffsets(rows), [rows]);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const [viewport, setViewport] = useState(600);
+    const viewportRef = useRef(viewport);
+    viewportRef.current = viewport;
+    const offsetsRef = useRef(offsets);
+    offsetsRef.current = offsets;
+    const [range, setRange] = useState<Range>(() => visibleSlice(offsets.tops, offsets.heights, 0, 600, OVERSCAN_PX));
+    const frame = useRef(0);
+    // Recompute the mounted window from refs; keeps the old object when nothing changed so React bails out.
+    const syncRange = useCallback(() => {
+      const { tops, heights, total } = offsetsRef.current;
+      // After a collapse or filter the list may be shorter than the old scroll offset; the browser clamps it too.
+      const scrollTop = Math.min(scrollRef.current?.scrollTop ?? 0, Math.max(0, total - viewportRef.current));
+      const next = visibleSlice(tops, heights, scrollTop, viewportRef.current, OVERSCAN_PX);
+      setRange((prev) => (sameRange(prev, next) ? prev : next));
+    }, []);
+    const onScroll = useCallback(() => {
+      // A hovered row that scrolls out of the window unmounts without a mouseleave; clear the linked highlight.
+      // The parent's setHoverSha(null) bails out when already null, so this costs no render.
+      onHoverSha(null);
+      if (frame.current) return;
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0;
+        syncRange();
+      });
+    }, [syncRange, onHoverSha]);
+    useEffect(() => () => cancelAnimationFrame(frame.current), []);
+    useLayoutEffect(syncRange, [syncRange, offsets, viewport]);
+    useLayoutEffect(() => {
+      const el = scrollRef.current;
+      if (!el) return;
+      const ro = new ResizeObserver(() => setViewport(el.clientHeight));
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, []);
 
-  // One stable bundle of handlers, so memoized rows are not re-rendered by the parent.
-  const acts = useMemo<Actions>(
-    () => ({ toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha }),
-    [toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha],
-  );
-
-  const lang = language();
-  const rowText = useMemo<RowText>(
-    () => ({
-      head: t("graph.branchList.tooltip.head"),
-      local: t("graph.branchList.tooltip.localBranch"),
-      solo: t("graph.branchList.tooltip.solo"),
-      unsolo: t("graph.branchList.tooltip.unsolo"),
-      show: t("graph.branchList.tooltip.show"),
-      hide: t("graph.branchList.tooltip.hide"),
-    }),
-    [lang],
-  );
-
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [viewport, setViewport] = useState(600);
-  const viewportRef = useRef(viewport);
-  viewportRef.current = viewport;
-  const offsetsRef = useRef(offsets);
-  offsetsRef.current = offsets;
-  const [range, setRange] = useState<Range>(() => visibleSlice(offsets.tops, offsets.heights, 0, 600, OVERSCAN_PX));
-  const frame = useRef(0);
-  // Recompute the mounted window from refs; keeps the old object when nothing changed so React bails out.
-  const syncRange = useCallback(() => {
-    const { tops, heights, total } = offsetsRef.current;
-    // After a collapse or filter the list may be shorter than the old scroll offset; the browser clamps it too.
-    const scrollTop = Math.min(scrollRef.current?.scrollTop ?? 0, Math.max(0, total - viewportRef.current));
-    const next = visibleSlice(tops, heights, scrollTop, viewportRef.current, OVERSCAN_PX);
-    setRange((prev) => (sameRange(prev, next) ? prev : next));
-  }, []);
-  const onScroll = useCallback(() => {
-    // A hovered row that scrolls out of the window unmounts without a mouseleave; clear the linked highlight.
-    // The parent's setHoverSha(null) bails out when already null, so this costs no render.
-    onHoverSha(null);
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      syncRange();
-    });
-  }, [syncRange, onHoverSha]);
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-  useLayoutEffect(syncRange, [syncRange, offsets, viewport]);
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setViewport(el.clientHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  return (
-    <nav className="left-panel" aria-label={t("graph.branchList.aria.panel")} onMouseLeave={() => onHoverSha(null)}>
-      <div className="lp-head">
-        <span className="dim small">
-          {tn("graph.branchList.status.shown", { n: <strong>{props.shownCommits}</strong> })}
-          {soloed.size > 0 && <span className="lp-status"> · Solo {soloed.size}</span>}
-          {hidden.size > 0 && <span className="lp-status"> · {t("graph.branchList.status.hidden", { n: hidden.size })}</span>}
-        </span>
-        <input
-          ref={filterRef}
-          className="input small-input"
-          placeholder={t("graph.branchList.placeholder.filter")}
-          value={filter}
-          onChange={(e) => props.onFilter(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && props.onFilter("")}
-        />
-      </div>
-      <div className="lp-scroll" ref={scrollRef} onScroll={onScroll}>
-        <ul className="lp-tree" role="tree" style={{ height: offsets.total }}>
-          {rows.slice(range.start, range.end).map((row, i) => {
-            const full = fullNameOf(row);
-            return (
-              <RefRow
-                key={row.key}
-                row={row}
-                top={offsets.tops[range.start + i]}
-                dim={!!full && hidden.has(full)}
-                soloed={!!full && soloed.has(full)}
-                acts={acts}
-                text={rowText}
-              />
-            );
-          })}
-        </ul>
-      </div>
-      {props.github}
-    </nav>
-  );
-}));
+    return (
+      <nav className="left-panel" aria-label={t("graph.branchList.aria.panel")} onMouseLeave={() => onHoverSha(null)}>
+        <div className="lp-head">
+          <span className="dim small">
+            {tn("graph.branchList.status.shown", { n: <strong>{props.shownCommits}</strong> })}
+            {soloed.size > 0 && <span className="lp-status"> · Solo {soloed.size}</span>}
+            {hidden.size > 0 && <span className="lp-status"> · {t("graph.branchList.status.hidden", { n: hidden.size })}</span>}
+          </span>
+          <input
+            ref={filterRef}
+            className="input small-input"
+            placeholder={t("graph.branchList.placeholder.filter")}
+            value={filter}
+            onChange={(e) => props.onFilter(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && props.onFilter("")}
+          />
+        </div>
+        <div className="lp-scroll" ref={scrollRef} onScroll={onScroll}>
+          <ul className="lp-tree" role="tree" style={{ height: offsets.total }}>
+            {rows.slice(range.start, range.end).map((row, i) => {
+              const full = fullNameOf(row);
+              return (
+                <RefRow
+                  key={row.key}
+                  row={row}
+                  top={offsets.tops[range.start + i]}
+                  dim={!!full && hidden.has(full)}
+                  soloed={!!full && soloed.has(full)}
+                  acts={acts}
+                  text={rowText}
+                />
+              );
+            })}
+          </ul>
+        </div>
+        {props.github}
+      </nav>
+    );
+  }),
+);

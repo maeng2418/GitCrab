@@ -6,8 +6,7 @@ const ctx = (n: number, text: string): DiffLine => ({ kind: "context", oldNo: n,
 const del = (n: number, text: string): DiffLine => ({ kind: "del", oldNo: n, newNo: null, text });
 const add = (n: number, text: string): DiffLine => ({ kind: "add", oldNo: null, newNo: n, text });
 const hunk = (lines: DiffLine[]): Hunk => ({ header: "@@", lines });
-const texts = (h: Hunk) =>
-  toSplitRows(h).map((r) => `${r.left?.text ?? "_"}|${r.right?.text ?? "_"}`);
+const texts = (h: Hunk) => toSplitRows(h).map((r) => `${r.left?.text ?? "_"}|${r.right?.text ?? "_"}`);
 
 describe("toSplitRows", () => {
   it("pairs a modification and mirrors context", () => {

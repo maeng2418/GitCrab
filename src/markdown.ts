@@ -5,12 +5,7 @@
 
 import { t } from "./i18n";
 
-export type Inline =
-  | string
-  | { t: "code"; text: string }
-  | { t: "strong" | "em" | "del"; children: Inline[] }
-  | { t: "link"; href: string; children: Inline[] }
-  | { t: "br" };
+export type Inline = string | { t: "code"; text: string } | { t: "strong" | "em" | "del"; children: Inline[] } | { t: "link"; href: string; children: Inline[] } | { t: "br" };
 
 export type Block =
   | { t: "p"; children: Inline[] }
@@ -30,7 +25,8 @@ const plain = (s: string) => s.replace(/<\/?[a-zA-Z][^>]*>/g, "").replace(/&(amp
 const safeHref = (href: string) => (/^https?:\/\//i.test(href) ? href : null);
 
 // 1-2 code · 3-4 image · 5-6 link · 7 bare URL · 8-9 strong · 10-11 strike · 12-13 emphasis
-const INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!\[([^\]]*)\]\(([^)\s]+)[^)]*\)|\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]+)[^)]*\)|(https?:\/\/[^\s<>)\]]+)|(\*\*|__)(?=\S)([\s\S]+?)\8|(~~)(?=\S)([\s\S]+?)~~|(\*|_)(?=\S)([^*_\n]+?)\12/g;
+const INLINE =
+  /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!\[([^\]]*)\]\(([^)\s]+)[^)]*\)|\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]+)[^)]*\)|(https?:\/\/[^\s<>)\]]+)|(\*\*|__)(?=\S)([\s\S]+?)\8|(~~)(?=\S)([\s\S]+?)~~|(\*|_)(?=\S)([^*_\n]+?)\12/g;
 
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];

@@ -26,7 +26,8 @@ describe("markdown", () => {
     ]);
   });
   it("drops tags whose attributes contain URLs, but keeps code as written", () => {
-    const md = '<picture><source media="(prefers-color-scheme: dark)" srcset="https://x.example/a.svg"><img src="https://x.example/b.svg"></picture> Title\n\n`<b>` stays\n\n```html\n<i>raw</i>\n```';
+    const md =
+      '<picture><source media="(prefers-color-scheme: dark)" srcset="https://x.example/a.svg"><img src="https://x.example/b.svg"></picture> Title\n\n`<b>` stays\n\n```html\n<i>raw</i>\n```';
     expect(parseMarkdown(md)).toEqual([
       { t: "p", children: [{ t: "link", href: "https://x.example/b.svg", children: ["이미지: 이미지"] }, " Title"] },
       { t: "p", children: [{ t: "code", text: "<b>" }, " stays"] },
@@ -35,7 +36,28 @@ describe("markdown", () => {
   });
   it("parses headings, alerts, nested and task lists, code and tables", () => {
     const blocks = parseMarkdown(
-      ["> [!NOTE]", "> - one", "> - two", "", "### Title", "- [x] done", "- [ ] todo", "  - child", "1. first", "2. second", "", "```ts", "const a = `<b>`;", "```", "", "| a | b |", "|---|---|", "| 1 | `2` |", "", "---"].join("\n"),
+      [
+        "> [!NOTE]",
+        "> - one",
+        "> - two",
+        "",
+        "### Title",
+        "- [x] done",
+        "- [ ] todo",
+        "  - child",
+        "1. first",
+        "2. second",
+        "",
+        "```ts",
+        "const a = `<b>`;",
+        "```",
+        "",
+        "| a | b |",
+        "|---|---|",
+        "| 1 | `2` |",
+        "",
+        "---",
+      ].join("\n"),
     );
     expect(blocks.map((b) => b.t)).toEqual(["quote", "h", "list", "list", "code", "table", "hr"]);
     const [quote, , tasks, ordered, code, table] = blocks;
@@ -52,7 +74,11 @@ describe("markdown", () => {
     expect(toggleTask(src, 2).split("\n")[8]).toBe("  1. [x] nested");
     expect(toggleTask(src, 3)).toBe(src);
     // Only the one line changes.
-    expect(toggleTask(src, 2).split("\n").filter((l, i) => l !== src.split("\n")[i])).toHaveLength(1);
+    expect(
+      toggleTask(src, 2)
+        .split("\n")
+        .filter((l, i) => l !== src.split("\n")[i]),
+    ).toHaveLength(1);
   });
   it("keeps line breaks inside a paragraph", () => {
     expect(parseMarkdown("a\nb")).toEqual([{ t: "p", children: ["a", { t: "br" }, "b"] }]);

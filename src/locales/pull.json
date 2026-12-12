@@ -1,10 +1,20 @@
 {
   "pull.detail.status.loading": { "ko": "Pull Request를 불러오는 중…", "en": "Loading the Pull Request…", "zh": "正在加载 Pull Request…", "ja": "Pull Request を読み込み中…" },
-  "pull.detail.error.load": { "ko": "Pull Request를 불러오지 못했습니다: {error}", "en": "Could not load the Pull Request: {error}", "zh": "无法加载 Pull Request：{error}", "ja": "Pull Request を読み込めませんでした: {error}" },
+  "pull.detail.error.load": {
+    "ko": "Pull Request를 불러오지 못했습니다: {error}",
+    "en": "Could not load the Pull Request: {error}",
+    "zh": "无法加载 Pull Request：{error}",
+    "ja": "Pull Request を読み込めませんでした: {error}"
+  },
   "pull.detail.action.edit": { "ko": "편집", "en": "Edit", "zh": "编辑", "ja": "編集" },
   "pull.detail.action.cancelEdit": { "ko": "편집 취소", "en": "Cancel editing", "zh": "取消编辑", "ja": "編集をキャンセル" },
   "pull.detail.action.openInBrowser": { "ko": "브라우저에서 열기", "en": "Open in browser", "zh": "在浏览器中打开", "ja": "ブラウザで開く" },
-  "pull.detail.status.mergeRequest": { "ko": "{user} 님이 {head} → {base} 으로 병합 요청", "en": "{user} wants to merge {head} → {base}", "zh": "{user} 请求合并 {head} → {base}", "ja": "{user} さんが {head} → {base} へのマージをリクエスト" },
+  "pull.detail.status.mergeRequest": {
+    "ko": "{user} 님이 {head} → {base} 으로 병합 요청",
+    "en": "{user} wants to merge {head} → {base}",
+    "zh": "{user} 请求合并 {head} → {base}",
+    "ja": "{user} さんが {head} → {base} へのマージをリクエスト"
+  },
   "pull.detail.status.commitCount": { "ko": "커밋 {n}개", "en": "Commits: {n}", "zh": "{n} 个提交", "ja": "コミット {n}件" },
   "pull.detail.status.fileCount": { "ko": "파일 {n}개", "en": "Files: {n}", "zh": "{n} 个文件", "ja": "ファイル {n}件" },
   "pull.tabs.label.talk": { "ko": "대화 {n}", "en": "Conversation {n}", "zh": "对话 {n}", "ja": "会話 {n}" },
@@ -33,20 +43,70 @@
   "pull.mergeBox.option.squash": { "ko": "Squash and merge", "en": "Squash and merge", "zh": "Squash and merge", "ja": "Squash and merge" },
   "pull.mergeBox.option.merge": { "ko": "Merge commit 만들기", "en": "Create a merge commit", "zh": "创建合并提交", "ja": "マージコミットを作成" },
   "pull.mergeBox.option.rebase": { "ko": "Rebase and merge", "en": "Rebase and merge", "zh": "Rebase and merge", "ja": "Rebase and merge" },
-  "pull.mergeBox.confirm.merge": { "ko": "#{number} {title}\n{head} → {base} 로 병합합니다. 되돌리려면 revert PR이 필요합니다.", "en": "#{number} {title}\nThis merges {head} → {base}. Undoing it requires a revert PR.", "zh": "#{number} {title}\n将把 {head} → {base} 合并。如需撤回，需要创建 revert PR。", "ja": "#{number} {title}\n{head} → {base} にマージします。元に戻すには revert PR が必要です。" },
+  "pull.mergeBox.confirm.merge": {
+    "ko": "#{number} {title}\n{head} → {base} 로 병합합니다. 되돌리려면 revert PR이 필요합니다.",
+    "en": "#{number} {title}\nThis merges {head} → {base}. Undoing it requires a revert PR.",
+    "zh": "#{number} {title}\n将把 {head} → {base} 合并。如需撤回，需要创建 revert PR。",
+    "ja": "#{number} {title}\n{head} → {base} にマージします。元に戻すには revert PR が必要です。"
+  },
   "pull.closeDialog.title": { "ko": "Pull Request 닫기", "en": "Close Pull Request", "zh": "关闭 Pull Request", "ja": "Pull Request を閉じる" },
-  "pull.closeDialog.confirm": { "ko": "#{number} {title}\n병합하지 않고 닫습니다. 닫은 뒤에도 \"PR 다시 열기\"로 되돌릴 수 있습니다.", "en": "#{number} {title}\nThis closes it without merging. You can bring it back later with \"Reopen PR\".", "zh": "#{number} {title}\n将不合并直接关闭。关闭后仍可通过“重新打开 PR”恢复。", "ja": "#{number} {title}\nマージせずに閉じます。閉じた後も「PR を再オープン」で元に戻せます。" },
+  "pull.closeDialog.confirm": {
+    "ko": "#{number} {title}\n병합하지 않고 닫습니다. 닫은 뒤에도 \"PR 다시 열기\"로 되돌릴 수 있습니다.",
+    "en": "#{number} {title}\nThis closes it without merging. You can bring it back later with \"Reopen PR\".",
+    "zh": "#{number} {title}\n将不合并直接关闭。关闭后仍可通过“重新打开 PR”恢复。",
+    "ja": "#{number} {title}\nマージせずに閉じます。閉じた後も「PR を再オープン」で元に戻せます。"
+  },
   "pull.mergeBlocker.message.merged": { "ko": "이미 병합되었습니다", "en": "Already merged", "zh": "已经合并", "ja": "すでにマージされています" },
-  "pull.mergeBlocker.message.closed": { "ko": "닫힌 Pull Request입니다", "en": "This Pull Request is closed", "zh": "此 Pull Request 已关闭", "ja": "クローズ済みの Pull Request です" },
-  "pull.mergeBlocker.message.draft": { "ko": "Draft 상태입니다. Ready for review로 바꿔야 병합할 수 있습니다", "en": "This is a draft. Mark it Ready for review before merging", "zh": "当前为 Draft 状态。需改为 Ready for review 后才能合并", "ja": "Draft 状態です。マージするには Ready for review に変更してください" },
+  "pull.mergeBlocker.message.closed": {
+    "ko": "닫힌 Pull Request입니다",
+    "en": "This Pull Request is closed",
+    "zh": "此 Pull Request 已关闭",
+    "ja": "クローズ済みの Pull Request です"
+  },
+  "pull.mergeBlocker.message.draft": {
+    "ko": "Draft 상태입니다. Ready for review로 바꿔야 병합할 수 있습니다",
+    "en": "This is a draft. Mark it Ready for review before merging",
+    "zh": "当前为 Draft 状态。需改为 Ready for review 后才能合并",
+    "ja": "Draft 状態です。マージするには Ready for review に変更してください"
+  },
   "pull.mergeBlocker.message.conflict": { "ko": "{base} 와 충돌이 있습니다", "en": "Conflicts with {base}", "zh": "与 {base} 存在冲突", "ja": "{base} とコンフリクトがあります" },
-  "pull.mergeBlocker.message.reviewRequired": { "ko": "필수 리뷰 승인이 아직 없습니다 (코드 오너 등)", "en": "A required review approval is still missing (code owners, etc.)", "zh": "尚未获得必需的审查批准（代码所有者等）", "ja": "必須のレビュー承認がまだありません（コードオーナーなど）" },
-  "pull.mergeBlocker.message.changesRequested": { "ko": "변경 요청이 해결되지 않았습니다", "en": "Requested changes have not been resolved", "zh": "请求的更改尚未解决", "ja": "変更リクエストが解決されていません" },
-  "pull.mergeBlocker.message.rules": { "ko": "저장소 규칙(필수 체크·리뷰)을 아직 충족하지 못했습니다", "en": "Repository rules (required checks and reviews) are not met yet", "zh": "尚未满足仓库规则（必需的检查和审查）", "ja": "リポジトリのルール（必須チェック・レビュー）をまだ満たしていません" },
-  "pull.mergeBlocker.message.behind": { "ko": "{base} 의 최신 커밋을 먼저 반영해야 합니다", "en": "Update with the latest commits from {base} first", "zh": "需要先合入 {base} 的最新提交", "ja": "先に {base} の最新コミットを取り込む必要があります" },
-  "pull.mergeBlocker.message.unknown": { "ko": "병합 가능 여부를 GitHub가 계산하는 중입니다", "en": "GitHub is still working out whether this can be merged", "zh": "GitHub 正在计算是否可以合并", "ja": "マージ可能かどうかを GitHub が計算中です" },
+  "pull.mergeBlocker.message.reviewRequired": {
+    "ko": "필수 리뷰 승인이 아직 없습니다 (코드 오너 등)",
+    "en": "A required review approval is still missing (code owners, etc.)",
+    "zh": "尚未获得必需的审查批准（代码所有者等）",
+    "ja": "必須のレビュー承認がまだありません（コードオーナーなど）"
+  },
+  "pull.mergeBlocker.message.changesRequested": {
+    "ko": "변경 요청이 해결되지 않았습니다",
+    "en": "Requested changes have not been resolved",
+    "zh": "请求的更改尚未解决",
+    "ja": "変更リクエストが解決されていません"
+  },
+  "pull.mergeBlocker.message.rules": {
+    "ko": "저장소 규칙(필수 체크·리뷰)을 아직 충족하지 못했습니다",
+    "en": "Repository rules (required checks and reviews) are not met yet",
+    "zh": "尚未满足仓库规则（必需的检查和审查）",
+    "ja": "リポジトリのルール（必須チェック・レビュー）をまだ満たしていません"
+  },
+  "pull.mergeBlocker.message.behind": {
+    "ko": "{base} 의 최신 커밋을 먼저 반영해야 합니다",
+    "en": "Update with the latest commits from {base} first",
+    "zh": "需要先合入 {base} 的最新提交",
+    "ja": "先に {base} の最新コミットを取り込む必要があります"
+  },
+  "pull.mergeBlocker.message.unknown": {
+    "ko": "병합 가능 여부를 GitHub가 계산하는 중입니다",
+    "en": "GitHub is still working out whether this can be merged",
+    "zh": "GitHub 正在计算是否可以合并",
+    "ja": "マージ可能かどうかを GitHub が計算中です"
+  },
   "pull.talk.status.loading": { "ko": "대화를 불러오는 중…", "en": "Loading the conversation…", "zh": "正在加载对话…", "ja": "会話を読み込み中…" },
-  "pull.talk.error.load": { "ko": "대화를 불러오지 못했습니다: {error}", "en": "Could not load the conversation: {error}", "zh": "无法加载对话：{error}", "ja": "会話を読み込めませんでした: {error}" },
+  "pull.talk.error.load": {
+    "ko": "대화를 불러오지 못했습니다: {error}",
+    "en": "Could not load the conversation: {error}",
+    "zh": "无法加载对话：{error}",
+    "ja": "会話を読み込めませんでした: {error}"
+  },
   "pull.talk.title": { "ko": "리뷰 대화", "en": "Review conversations", "zh": "审查对话", "ja": "レビューの会話" },
   "pull.talk.status.unresolvedCount": { "ko": "미해결 {n}", "en": "Unresolved {n}", "zh": "未解决 {n}", "ja": "未解決 {n}" },
   "pull.talk.status.resolvedCount": { "ko": "해결됨 {n}", "en": "Resolved {n}", "zh": "已解决 {n}", "ja": "解決済み {n}" },
@@ -57,7 +117,12 @@
   "pull.talk.empty.code": { "ko": "코드 코멘트가 없습니다.", "en": "No code comments.", "zh": "没有代码评论。", "ja": "コードコメントはありません。" },
   "pull.talk.placeholder.comment": { "ko": "댓글 작성…", "en": "Write a comment…", "zh": "撰写评论…", "ja": "コメントを書く…" },
   "pull.talk.action.comment": { "ko": "댓글 달기", "en": "Comment", "zh": "发表评论", "ja": "コメントする" },
-  "pull.timeline.message.review": { "ko": "{user} 님의 리뷰: {verdict}", "en": "Review by {user}: {verdict}", "zh": "{user} 的审查：{verdict}", "ja": "{user} さんのレビュー: {verdict}" },
+  "pull.timeline.message.review": {
+    "ko": "{user} 님의 리뷰: {verdict}",
+    "en": "Review by {user}: {verdict}",
+    "zh": "{user} 的审查：{verdict}",
+    "ja": "{user} さんのレビュー: {verdict}"
+  },
   "pull.timeline.status.codeCommentCount": { "ko": "코드 코멘트 {n}개", "en": "Code comments: {n}", "zh": "{n} 条代码评论", "ja": "コードコメント {n}件" },
   "pull.review.status.approved": { "ko": "승인", "en": "Approved", "zh": "已批准", "ja": "承認" },
   "pull.review.status.changesRequested": { "ko": "변경 요청", "en": "Changes requested", "zh": "请求更改", "ja": "変更をリクエスト" },
@@ -77,25 +142,65 @@
   "pull.thread.action.resolve": { "ko": "대화 해결", "en": "Resolve conversation", "zh": "解决对话", "ja": "会話を解決" },
   "pull.thread.action.unresolve": { "ko": "해결 취소", "en": "Unresolve", "zh": "取消解决", "ja": "解決を取り消す" },
   "pull.commits.status.loading": { "ko": "커밋을 불러오는 중…", "en": "Loading commits…", "zh": "正在加载提交…", "ja": "コミットを読み込み中…" },
-  "pull.commits.error.load": { "ko": "커밋을 불러오지 못했습니다: {error}", "en": "Could not load commits: {error}", "zh": "无法加载提交：{error}", "ja": "コミットを読み込めませんでした: {error}" },
-  "pull.commitDetail.status.loading": { "ko": "커밋 변경 내용을 불러오는 중…", "en": "Loading the commit's changes…", "zh": "正在加载提交的更改内容…", "ja": "コミットの変更内容を読み込み中…" },
-  "pull.commitDetail.error.load": { "ko": "커밋 변경 내용을 불러오지 못했습니다: {error}", "en": "Could not load the commit's changes: {error}", "zh": "无法加载提交的更改内容：{error}", "ja": "コミットの変更内容を読み込めませんでした: {error}" },
+  "pull.commits.error.load": {
+    "ko": "커밋을 불러오지 못했습니다: {error}",
+    "en": "Could not load commits: {error}",
+    "zh": "无法加载提交：{error}",
+    "ja": "コミットを読み込めませんでした: {error}"
+  },
+  "pull.commitDetail.status.loading": {
+    "ko": "커밋 변경 내용을 불러오는 중…",
+    "en": "Loading the commit's changes…",
+    "zh": "正在加载提交的更改内容…",
+    "ja": "コミットの変更内容を読み込み中…"
+  },
+  "pull.commitDetail.error.load": {
+    "ko": "커밋 변경 내용을 불러오지 못했습니다: {error}",
+    "en": "Could not load the commit's changes: {error}",
+    "zh": "无法加载提交的更改内容：{error}",
+    "ja": "コミットの変更内容を読み込めませんでした: {error}"
+  },
   "pull.commitDetail.empty": { "ko": "변경된 파일이 없습니다.", "en": "No files changed.", "zh": "没有更改的文件。", "ja": "変更されたファイルはありません。" },
   "pull.files.status.loading": { "ko": "변경된 파일을 불러오는 중…", "en": "Loading changed files…", "zh": "正在加载更改的文件…", "ja": "変更されたファイルを読み込み中…" },
-  "pull.files.error.load": { "ko": "변경된 파일을 불러오지 못했습니다: {error}", "en": "Could not load changed files: {error}", "zh": "无法加载更改的文件：{error}", "ja": "変更されたファイルを読み込めませんでした: {error}" },
-  "pull.fileDiff.empty": { "ko": "diff를 표시할 수 없는 파일입니다 (바이너리이거나 너무 큼).", "en": "The diff of this file cannot be shown (binary or too large).", "zh": "无法显示此文件的 diff（二进制文件或文件过大）。", "ja": "このファイルの diff は表示できません（バイナリまたはサイズ超過）。" },
+  "pull.files.error.load": {
+    "ko": "변경된 파일을 불러오지 못했습니다: {error}",
+    "en": "Could not load changed files: {error}",
+    "zh": "无法加载更改的文件：{error}",
+    "ja": "変更されたファイルを読み込めませんでした: {error}"
+  },
+  "pull.fileDiff.empty": {
+    "ko": "diff를 표시할 수 없는 파일입니다 (바이너리이거나 너무 큼).",
+    "en": "The diff of this file cannot be shown (binary or too large).",
+    "zh": "无法显示此文件的 diff（二进制文件或文件过大）。",
+    "ja": "このファイルの diff は表示できません（バイナリまたはサイズ超過）。"
+  },
   "pull.fileDiff.tooltip.comment": { "ko": "이 줄에 코멘트", "en": "Comment on this line", "zh": "评论此行", "ja": "この行にコメント" },
   "pull.fileDiff.aria.comment": { "ko": "{line}행에 코멘트", "en": "Comment on line {line}", "zh": "评论第 {line} 行", "ja": "{line}行目にコメント" },
   "pull.fileDiff.placeholder.comment": { "ko": "이 줄에 대한 리뷰 코멘트", "en": "Review comment on this line", "zh": "对此行的审查评论", "ja": "この行へのレビューコメント" },
   "pull.fileDiff.action.comment": { "ko": "코멘트 달기", "en": "Add comment", "zh": "添加评论", "ja": "コメントを追加" },
   "pull.checks.status.loading": { "ko": "체크를 불러오는 중…", "en": "Loading checks…", "zh": "正在加载检查…", "ja": "チェックを読み込み中…" },
-  "pull.checks.error.load": { "ko": "체크를 불러오지 못했습니다: {error}", "en": "Could not load checks: {error}", "zh": "无法加载检查：{error}", "ja": "チェックを読み込めませんでした: {error}" },
-  "pull.checks.empty": { "ko": "이 커밋에서 실행된 체크가 없습니다.", "en": "No checks ran on this commit.", "zh": "此提交没有运行任何检查。", "ja": "このコミットで実行されたチェックはありません。" },
+  "pull.checks.error.load": {
+    "ko": "체크를 불러오지 못했습니다: {error}",
+    "en": "Could not load checks: {error}",
+    "zh": "无法加载检查：{error}",
+    "ja": "チェックを読み込めませんでした: {error}"
+  },
+  "pull.checks.empty": {
+    "ko": "이 커밋에서 실행된 체크가 없습니다.",
+    "en": "No checks ran on this commit.",
+    "zh": "此提交没有运行任何检查。",
+    "ja": "このコミットで実行されたチェックはありません。"
+  },
   "pull.sidebar.title": { "ko": "상세 정보", "en": "Details", "zh": "详细信息", "ja": "詳細" },
   "pull.reviewBox.title": { "ko": "내 리뷰", "en": "My review", "zh": "我的审查", "ja": "自分のレビュー" },
   "pull.reviewBox.status.notSubmitted": { "ko": "아직 제출 안 함", "en": "Not submitted yet", "zh": "尚未提交", "ja": "未提出" },
   "pull.reviewBox.placeholder.body": { "ko": "리뷰 코멘트", "en": "Review comment", "zh": "审查评论", "ja": "レビューコメント" },
-  "pull.reviewBox.placeholder.bodyOptional": { "ko": "리뷰 코멘트 (승인은 선택)", "en": "Review comment (optional when approving)", "zh": "审查评论（批准时可不填）", "ja": "レビューコメント（承認の場合は任意）" },
+  "pull.reviewBox.placeholder.bodyOptional": {
+    "ko": "리뷰 코멘트 (승인은 선택)",
+    "en": "Review comment (optional when approving)",
+    "zh": "审查评论（批准时可不填）",
+    "ja": "レビューコメント（承認の場合は任意）"
+  },
   "pull.reviewBox.error.bodyRequired": { "ko": "코멘트를 입력하세요", "en": "Enter a comment", "zh": "请输入评论", "ja": "コメントを入力してください" },
   "pull.reviewBox.status.submitting": { "ko": "제출 중…", "en": "Submitting…", "zh": "正在提交…", "ja": "送信中…" },
   "pull.reviewBox.action.comment": { "ko": "코멘트 남기기", "en": "Leave a comment", "zh": "留下评论", "ja": "コメントを残す" },
@@ -123,12 +228,22 @@
   "pull.editForm.placeholder.body": { "ko": "설명", "en": "Description", "zh": "描述", "ja": "説明" },
   "pull.editForm.error.titleRequired": { "ko": "제목을 입력하세요", "en": "Enter a title", "zh": "请输入标题", "ja": "タイトルを入力してください" },
   "pull.newPull.title": { "ko": "새 Pull Request", "en": "New Pull Request", "zh": "新建 Pull Request", "ja": "新規 Pull Request" },
-  "pull.newPull.help.pushed": { "ko": "GitHub에 push된 브랜치만 PR로 만들 수 있습니다.", "en": "Only branches pushed to GitHub can be opened as a PR.", "zh": "只有已 push 到 GitHub 的分支才能创建 PR。", "ja": "GitHub に push 済みのブランチのみ PR を作成できます。" },
+  "pull.newPull.help.pushed": {
+    "ko": "GitHub에 push된 브랜치만 PR로 만들 수 있습니다.",
+    "en": "Only branches pushed to GitHub can be opened as a PR.",
+    "zh": "只有已 push 到 GitHub 的分支才能创建 PR。",
+    "ja": "GitHub に push 済みのブランチのみ PR を作成できます。"
+  },
   "pull.newPull.label.head": { "ko": "가져올 브랜치 (head)", "en": "Branch to merge from (head)", "zh": "来源分支 (head)", "ja": "マージ元ブランチ (head)" },
   "pull.newPull.option.select": { "ko": "선택", "en": "Select", "zh": "请选择", "ja": "選択" },
   "pull.newPull.label.base": { "ko": "병합할 브랜치 (base)", "en": "Branch to merge into (base)", "zh": "目标分支 (base)", "ja": "マージ先ブランチ (base)" },
   "pull.newPull.label.title": { "ko": "제목", "en": "Title", "zh": "标题", "ja": "タイトル" },
-  "pull.newPull.placeholder.body": { "ko": "설명 (무엇을, 왜 바꿨는지)", "en": "Description (what changed and why)", "zh": "描述（更改了什么、为什么）", "ja": "説明（何を、なぜ変更したか）" },
+  "pull.newPull.placeholder.body": {
+    "ko": "설명 (무엇을, 왜 바꿨는지)",
+    "en": "Description (what changed and why)",
+    "zh": "描述（更改了什么、为什么）",
+    "ja": "説明（何を、なぜ変更したか）"
+  },
   "pull.newPull.action.create": { "ko": "PR 만들기", "en": "Create PR", "zh": "创建 PR", "ja": "PR を作成" },
   "pull.newPull.action.createDraft": { "ko": "Draft PR 만들기", "en": "Create draft PR", "zh": "创建 Draft PR", "ja": "Draft PR を作成" },
   "pull.newPull.error.titleRequired": { "ko": "제목을 입력하세요", "en": "Enter a title", "zh": "请输入标题", "ja": "タイトルを入力してください" },

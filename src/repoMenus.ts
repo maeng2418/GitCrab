@@ -6,14 +6,7 @@ export type RunResult = { ok: true; outcome: Outcome } | { ok: false; error: str
 
 interface DialogsLike {
   confirm: (o: { title: string; message?: string; confirmLabel?: string; danger?: boolean }) => Promise<boolean>;
-  prompt: (o: {
-    title: string;
-    label?: string;
-    initial?: string;
-    placeholder?: string;
-    confirmLabel?: string;
-    multiline?: boolean;
-  }) => Promise<string | null>;
+  prompt: (o: { title: string; label?: string; initial?: string; placeholder?: string; confirmLabel?: string; multiline?: boolean }) => Promise<string | null>;
 }
 
 export interface MenuContext {
@@ -48,7 +41,14 @@ export function flows(ctx: MenuContext) {
       if (name) await run({ type: "createBranch", name, start, checkout: true });
     },
     async renameBranch(old: string) {
-      const name = (await dialogs.prompt({ title: t("menu.branch.title.rename"), label: t("menu.branch.label.currentName", { name: old }), initial: old, confirmLabel: t("menu.branch.action.renameConfirm") }))?.trim();
+      const name = (
+        await dialogs.prompt({
+          title: t("menu.branch.title.rename"),
+          label: t("menu.branch.label.currentName", { name: old }),
+          initial: old,
+          confirmLabel: t("menu.branch.action.renameConfirm"),
+        })
+      )?.trim();
       if (name && name !== old) await run({ type: "renameBranch", old, new: name });
     },
     async deleteBranch(name: string) {
@@ -89,7 +89,11 @@ export function flows(ctx: MenuContext) {
       await run({ type: "reset", target, mode });
     },
     async createTag(target: string, annotated: boolean) {
-      const name = await dialogs.prompt({ title: annotated ? t("menu.tag.title.createAnnotated") : t("menu.tag.title.create"), placeholder: "v1.0.0", confirmLabel: t("menu.tag.action.next") });
+      const name = await dialogs.prompt({
+        title: annotated ? t("menu.tag.title.createAnnotated") : t("menu.tag.title.create"),
+        placeholder: "v1.0.0",
+        confirmLabel: t("menu.tag.action.next"),
+      });
       if (!name) return;
       let message: string | null = null;
       if (annotated) {
@@ -160,7 +164,9 @@ export function commitMenu(ctx: MenuContext, row: GraphRow, onStageAll: () => vo
   const label = firstRef?.name ?? short(row.sha);
 
   return [
-    ...locals.filter((b) => !b.isHead).map((b) => ({ label: t("menu.branch.action.checkout", { branch: b.name }), onClick: () => void ctx.run({ type: "checkout", target: b.name }) })),
+    ...locals
+      .filter((b) => !b.isHead)
+      .map((b) => ({ label: t("menu.branch.action.checkout", { branch: b.name }), onClick: () => void ctx.run({ type: "checkout", target: b.name }) })),
     ...remotes.map((r) => {
       const [remote, ...rest] = r.name.split("/");
       return { label: t("menu.branch.action.checkout", { branch: r.name }), onClick: () => void ctx.run({ type: "checkoutRemote", remote, branch: rest.join("/") }) };
@@ -175,9 +181,7 @@ export function commitMenu(ctx: MenuContext, row: GraphRow, onStageAll: () => vo
     ...locals.map((b) => ({ label: t("menu.branch.action.rename", { branch: b.name }), onClick: () => void f.renameBranch(b.name) })),
     ...(row.sha !== ctx.head ? [{ label: t("menu.commit.action.cherryPick"), onClick: () => void ctx.run({ type: "cherryPick", sha: row.sha }) }] : []),
     ...(ctx.current ? [{ label: t("menu.commit.action.resetTo", { current: ctx.current }), submenu: resetSubmenu(ctx, row.sha, short(row.sha)) }] : []),
-    ...(ctx.current && row.sha !== ctx.head
-      ? [{ label: t("menu.commit.action.interactiveRebase", { current: ctx.current }), onClick: () => ctx.interactiveRebase(row.sha) }]
-      : []),
+    ...(ctx.current && row.sha !== ctx.head ? [{ label: t("menu.commit.action.interactiveRebase", { current: ctx.current }), onClick: () => ctx.interactiveRebase(row.sha) }] : []),
     { label: t("menu.commit.action.revert"), onClick: () => void ctx.run({ type: "revert", sha: row.sha }) },
     "separator",
     ...locals.filter((b) => !b.isHead).map((b) => ({ label: t("menu.branch.action.delete", { branch: b.name }), danger: true, onClick: () => void f.deleteBranch(b.name) })),

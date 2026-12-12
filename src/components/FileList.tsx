@@ -76,7 +76,11 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, sta
   if (!tree)
     return (
       <>
-        <ul>{sorted.slice(0, limit).map((f) => <Fragment key={pathOf(f)}>{renderFile(f, splitPath(pathOf(f)), 0)}</Fragment>)}</ul>
+        <ul>
+          {sorted.slice(0, limit).map((f) => (
+            <Fragment key={pathOf(f)}>{renderFile(f, splitPath(pathOf(f)), 0)}</Fragment>
+          ))}
+        </ul>
         {showRest(sorted.length)}
       </>
     );

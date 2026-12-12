@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { addProfile, clearLocalIdentity, IDENTITY_EVENT, removeProfile, setSyncGitConfig, switchProfile, updateProfile, useProfiles, writeGlobalIdentity, type Profile } from "../profiles";
+import {
+  addProfile,
+  clearLocalIdentity,
+  IDENTITY_EVENT,
+  removeProfile,
+  setSyncGitConfig,
+  switchProfile,
+  updateProfile,
+  useProfiles,
+  writeGlobalIdentity,
+  type Profile,
+} from "../profiles";
 import { useDialogs } from "./Dialogs";
 import { GithubLogin } from "./GithubLogin";
 import { getVersion } from "@tauri-apps/api/app";
@@ -45,7 +56,9 @@ function UpdateField({ auto, onAuto }: { auto: boolean; onAuto: (on: boolean) =>
   const [version, setVersion] = useState("");
   const [state, setState] = useState<UpdateCheck>({ kind: "idle" });
   useEffect(() => {
-    getVersion().then(setVersion).catch(() => {});
+    getVersion()
+      .then(setVersion)
+      .catch(() => {});
   }, []);
 
   const checkNow = async () => {
@@ -167,7 +180,10 @@ function editorLabel(command: string): string {
 function EditorSelect({ value, onChange, onError }: { value: string; onChange: (v: string) => void; onError: (msg: string) => void }) {
   const [editors, setEditors] = useState<EditorApp[]>([]);
   useEffect(() => {
-    api.detectEditors().then(setEditors).catch(() => {});
+    api
+      .detectEditors()
+      .then(setEditors)
+      .catch(() => {});
   }, []);
   const known = editors.some((e) => e.command === value);
   const browse = async () => {
@@ -250,7 +266,13 @@ function RegisterKeyButton({ account, publicPath, registered, onError }: { accou
       title={account ? t("prefs.sshRegister.tooltip.account", { account }) : t("prefs.sshRegister.tooltip.default")}
       onClick={() => void register()}
     >
-      {state === "busy" ? t("prefs.sshRegister.status.busy") : state === "done" ? t("prefs.sshRegister.status.done") : account ? t("prefs.sshRegister.action.registerAccount", { account }) : t("prefs.sshRegister.action.register")}
+      {state === "busy"
+        ? t("prefs.sshRegister.status.busy")
+        : state === "done"
+          ? t("prefs.sshRegister.status.done")
+          : account
+            ? t("prefs.sshRegister.action.registerAccount", { account })
+            : t("prefs.sshRegister.action.register")}
     </button>
   );
 }
@@ -303,7 +325,10 @@ function ExistingKeys(p: {
   const isRegistered = (k: SshKey) => onGithub.includes(k.publicKey.split(/\s+/).slice(0, 2).join(" "));
   const ownedKey = p.owned.join("\n");
   useEffect(() => {
-    api.listSshKeys().then(setKeys).catch(() => setKeys([]));
+    api
+      .listSshKeys()
+      .then(setKeys)
+      .catch(() => setKeys([]));
   }, [ownedKey, p.version]);
   const mine = keys?.filter((k) => p.owned.includes(k.privatePath)) ?? [];
   const others = keys?.filter((k) => !p.owned.includes(k.privatePath)) ?? [];
@@ -444,8 +469,20 @@ function GenerateKey(p: {
           <option value="ed25519">{t("prefs.keygen.option.ed25519")}</option>
           <option value="rsa">RSA 4096</option>
         </select>
-        <input className="input mono" value={name} onChange={(e) => setName(e.target.value)} aria-label={t("prefs.keygen.placeholder.fileName")} placeholder={t("prefs.keygen.placeholder.fileName")} />
-        <input className="input" value={comment} onChange={(e) => setComment(e.target.value)} aria-label={t("prefs.keygen.placeholder.comment")} placeholder={t("prefs.keygen.placeholder.comment")} />
+        <input
+          className="input mono"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-label={t("prefs.keygen.placeholder.fileName")}
+          placeholder={t("prefs.keygen.placeholder.fileName")}
+        />
+        <input
+          className="input"
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          aria-label={t("prefs.keygen.placeholder.comment")}
+          placeholder={t("prefs.keygen.placeholder.comment")}
+        />
         <input
           className="input"
           type="password"
@@ -500,11 +537,17 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   // A token variable in the shell makes a terminal `gh` ignore the profile's account.
   const [shellToken, setShellToken] = useState<{ variable: string; login: string } | null>(null);
   useEffect(() => {
-    api.githubShellToken().then(setShellToken).catch(() => {});
+    api
+      .githubShellToken()
+      .then(setShellToken)
+      .catch(() => {});
   }, []);
 
   const reloadConfig = useCallback(() => {
-    api.gitConfig(activeRepo).then(setConfig).catch((e) => onError(String(e)));
+    api
+      .gitConfig(activeRepo)
+      .then(setConfig)
+      .catch((e) => onError(String(e)));
   }, [activeRepo, onError]);
   useEffect(reloadConfig, [reloadConfig]);
 
@@ -536,7 +579,10 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   };
 
   const repoName = activeRepo?.split("/").pop();
-  const set = <K extends keyof Prefs>(key: K) => (v: Prefs[K]) => update({ [key]: v } as Partial<Prefs>);
+  const set =
+    <K extends keyof Prefs>(key: K) =>
+    (v: Prefs[K]) =>
+      update({ [key]: v } as Partial<Prefs>);
 
   const body: Record<SectionId, ReactNode> = {
     general: (
@@ -577,10 +623,15 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     ),
     profile: (
       <>
-        <p className="pref-help">
-          {t("prefs.profiles.help.intro")}
-        </p>
-        <Check checked={syncGitConfig} onChange={(on) => void setSyncGitConfig(on).then(reloadConfig).catch((e) => onError(String(e)))}>
+        <p className="pref-help">{t("prefs.profiles.help.intro")}</p>
+        <Check
+          checked={syncGitConfig}
+          onChange={(on) =>
+            void setSyncGitConfig(on)
+              .then(reloadConfig)
+              .catch((e) => onError(String(e)))
+          }
+        >
           {t("prefs.profiles.option.syncGitConfig")}
         </Check>
         <p className="pref-help">{t(syncGitConfig ? "prefs.profiles.help.syncOn" : "prefs.profiles.help.syncOff")}</p>
@@ -590,7 +641,10 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
             const edit = (patch: Partial<Omit<Profile, "id">>) => {
               updateProfile(p.id, patch);
               // The active profile is what ~/.gitconfig mirrors.
-              if (isActive && syncGitConfig && ("name" in patch || "email" in patch)) void writeGlobalIdentity({ ...p, ...patch }).then(reloadConfig).catch((e) => onError(String(e)));
+              if (isActive && syncGitConfig && ("name" in patch || "email" in patch))
+                void writeGlobalIdentity({ ...p, ...patch })
+                  .then(reloadConfig)
+                  .catch((e) => onError(String(e)));
             };
             return (
               <div key={p.id} className={`profile-card${isActive ? " active" : ""}`}>
@@ -615,7 +669,11 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
                 </div>
                 {isActive && p.github && shellToken && shellToken.login.toLowerCase() !== p.github.toLowerCase() && (
                   <p className="profile-note" role="status">
-                    {tn("prefs.profiles.message.shellToken", { variable: <code>{shellToken.variable}</code>, login: <strong>{shellToken.login}</strong>, account: <strong>{p.github}</strong> })}
+                    {tn("prefs.profiles.message.shellToken", {
+                      variable: <code>{shellToken.variable}</code>,
+                      login: <strong>{shellToken.login}</strong>,
+                      account: <strong>{p.github}</strong>,
+                    })}
                   </p>
                 )}
                 <div className="profile-actions">
@@ -654,7 +712,11 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
         {activeRepo && (l("user.name") || l("user.email")) && (
           <div className="profile-override" role="status">
             <p>
-              {tn("prefs.profiles.message.override", { repo: <strong>{repoName}</strong>, name: l("user.name") || (!syncGitConfig && active?.name.trim()) || g("user.name"), email: l("user.email") || (!syncGitConfig && active?.email.trim()) || g("user.email") })}
+              {tn("prefs.profiles.message.override", {
+                repo: <strong>{repoName}</strong>,
+                name: l("user.name") || (!syncGitConfig && active?.name.trim()) || g("user.name"),
+                email: l("user.email") || (!syncGitConfig && active?.email.trim()) || g("user.email"),
+              })}
             </p>
             <button
               className="btn small"
@@ -760,10 +822,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
             {t("prefs.dates.option.relative")}
           </Check>
         </Field>
-        <Field
-          label={t("prefs.authors.label")}
-          help={t("prefs.authors.help")}
-        >
+        <Field label={t("prefs.authors.label")} help={t("prefs.authors.help")}>
           <Check checked={prefs.graphAvatars} onChange={set("graphAvatars")}>
             {t("prefs.authors.option.initials")}
           </Check>

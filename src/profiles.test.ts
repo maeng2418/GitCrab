@@ -57,7 +57,15 @@ describe("profiles", () => {
     expect(sshPinChange("/k/it's", {})).toBeUndefined();
   });
   it("lists the active profile first and keeps the rest in order", () => {
-    const ids = (active: string) => activeFirst([{ ...home, id: "a" }, { ...home, id: "b" }, { ...home, id: "c" }], active).map((p) => p.id);
+    const ids = (active: string) =>
+      activeFirst(
+        [
+          { ...home, id: "a" },
+          { ...home, id: "b" },
+          { ...home, id: "c" },
+        ],
+        active,
+      ).map((p) => p.id);
     expect(ids("c")).toEqual(["c", "a", "b"]);
     expect(ids("a")).toEqual(["a", "b", "c"]);
     expect(ids("gone")).toEqual(["a", "b", "c"]);
