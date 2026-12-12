@@ -16,6 +16,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.14",
     "@tanstack/react-query": "^5.108.7",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
@@ -25,6 +26,7 @@
     "highlight.js": "^11.12.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-hook-form": "^7.93.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

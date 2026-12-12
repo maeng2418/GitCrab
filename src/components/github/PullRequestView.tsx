@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import {
   hunkTail,
   mergeBlocker,
@@ -885,14 +888,47 @@ export function EditTitleBody(p: { title: string; body: string; onSave: (title: 
   );
 }
 
+/** Messages are i18n keys: the schema is built once, the language can change while the form is open. */
+const pullSchema = z.object({
+  title: z.string().trim().min(1, "pull.newPull.error.titleRequired"),
+  head: z.string().min(1, "pull.newPull.error.branchRequired"),
+  base: z.string(),
+  draft: z.boolean(),
+  body: z.string(),
+});
+
 /** Form for opening a pull request from a pushed branch. */
 export function NewPull(p: { api: GithubApi; head: string | null; branches: string[]; onCreated: (number: number) => void; onCancel: () => void }) {
   const repo = useLoad(() => p.api.repo(), ["repo"]);
-  const [title, setTitle] = useState("");
-  const [head, setHead] = useState(p.head ?? "");
-  const [base, setBase] = useState("");
-  const [draft, setDraft] = useState(false);
-  const target = base || repo.data?.default_branch || "";
+  const defaultBranch = repo.data?.default_branch ?? "";
+  const schema = useMemo(
+    () =>
+      pullSchema.superRefine((v, ctx) => {
+        const target = v.base || defaultBranch;
+        if (!target) ctx.addIssue({ code: "custom", path: ["base"], message: "pull.newPull.error.branchRequired" });
+        else if (v.head === target) ctx.addIssue({ code: "custom", path: ["head"], message: "pull.newPull.error.sameBranch" });
+      }),
+    [defaultBranch],
+  );
+  const [failed, setFailed] = useState<string | null>(null);
+  const { register, control, handleSubmit, reset, setValue, formState } = useForm({
+    mode: "onChange",
+    resolver: zodResolver(schema),
+    defaultValues: { title: "", head: p.head ?? "", base: "", draft: false, body: "" },
+  });
+  const [head, base, draft] = useWatch({ control, name: ["head", "base", "draft"] });
+  const target = base || defaultBranch;
+  const invalid = formState.errors.title?.message ?? formState.errors.head?.message ?? formState.errors.base?.message;
+  const submit = handleSubmit(async (v) => {
+    setFailed(null);
+    try {
+      const pr = await p.api.createPull({ title: v.title, body: v.body.trim(), head: v.head, base: v.base || defaultBranch, draft: v.draft });
+      reset();
+      p.onCreated(pr.number);
+    } catch (e) {
+      setFailed(errorText(e));
+    }
+  });
   return (
     <div className="gh-detail">
       <header className="gh-detail-head">
@@ -909,7 +945,7 @@ export function NewPull(p: { api: GithubApi; head: string | null; branches: stri
             <div className="gh-form-row">
               <label className="gh-field">
                 <span>{t("pull.newPull.label.head")}</span>
-                <select className="input" value={head} onChange={(e) => setHead(e.target.value)}>
+                <select className="input" {...register("head")}>
                   {!p.branches.includes(head) && <option value={head}>{head || t("pull.newPull.option.select")}</option>}
                   {p.branches.map((b) => (
                     <option key={b}>{b}</option>
@@ -918,30 +954,36 @@ export function NewPull(p: { api: GithubApi; head: string | null; branches: stri
               </label>
               <label className="gh-field">
                 <span>{t("pull.newPull.label.base")}</span>
-                <input className="input mono" value={target} onChange={(e) => setBase(e.target.value)} />
+                {/* Shows the repository default until the reader types one over it. */}
+                <input className="input mono" value={target} onChange={(e) => setValue("base", e.target.value, { shouldValidate: true })} />
               </label>
             </div>
             <label className="gh-field">
               <span>{t("pull.newPull.label.title")}</span>
-              <input className="input" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
+              <input className="input" autoFocus {...register("title")} />
             </label>
-            <Composer
-              placeholder={t("pull.newPull.placeholder.body")}
-              submitLabel={draft ? t("pull.newPull.action.createDraft") : t("pull.newPull.action.create")}
-              rows={8}
-              allowEmpty
-              onCancel={p.onCancel}
-              extra={
-                <label className="check">
-                  <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} /> Draft
-                </label>
-              }
-              onSubmit={(body) => {
-                if (!title.trim()) return Promise.reject(new Error(t("pull.newPull.error.titleRequired")));
-                if (!head || !target) return Promise.reject(new Error(t("pull.newPull.error.branchRequired")));
-                if (head === target) return Promise.reject(new Error(t("pull.newPull.error.sameBranch")));
-                return p.api.createPull({ title: title.trim(), body, head, base: target, draft }).then((pr) => p.onCreated(pr.number));
-              }}
+            <Controller
+              control={control}
+              name="body"
+              render={({ field }) => (
+                <Composer
+                  placeholder={t("pull.newPull.placeholder.body")}
+                  submitLabel={draft ? t("pull.newPull.action.createDraft") : t("pull.newPull.action.create")}
+                  rows={8}
+                  allowEmpty
+                  onCancel={p.onCancel}
+                  extra={
+                    <label className="check">
+                      <input type="checkbox" {...register("draft")} /> Draft
+                    </label>
+                  }
+                  value={field.value}
+                  onChange={field.onChange}
+                  busy={formState.isSubmitting}
+                  error={failed ?? (invalid ? t(invalid as Key) : null)}
+                  onSubmit={() => submit()}
+                />
+              )}
             />
           </div>
         </div>

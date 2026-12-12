@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useQuery } from "@tanstack/react-query";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { api, type RemoteRepo } from "../api";
 import { profileKey, useProfiles } from "../profiles";
 import { t } from "../i18n";
@@ -77,12 +80,7 @@ interface Props {
 
 /** Clone a repository from a URL, or create an empty one, then open it. */
 export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) {
-  const [parent, setParent] = useState(() => localStorage.getItem(PARENT_KEY) || defaultParent);
-  const [url, setUrl] = useState("");
-  const [name, setName] = useState("");
-  const [shallow, setShallow] = useState(false);
-  const [branch, setBranch] = useState("main");
-  const [readme, setReadme] = useState(true);
+  const clone = mode === "clone";
   const { run, busy, error, reset } = useAct<string>({ onSuccess: onDone, keepBusyOnSuccess: true });
   const [listOpen, setListOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
@@ -90,6 +88,23 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   const [source, setSource] = useState<"url" | "github">("url");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<RemoteRepo | null>(null);
+  // A picked GitHub repository supplies the URL, so the schema follows the source tab.
+  const schema = useMemo(
+    () =>
+      z.object({ parent: z.string().trim().min(1), url: z.string(), name: z.string(), shallow: z.boolean(), branch: z.string(), readme: z.boolean() }).superRefine((v, ctx) => {
+        const url = source === "github" ? (picked?.url ?? "") : v.url;
+        const folder = clone ? v.name.trim() || cloneFolderName(url) : v.name.trim();
+        if (!folder) ctx.addIssue({ code: "custom", path: ["name"], message: "required" });
+        if (clone && !url.trim()) ctx.addIssue({ code: "custom", path: ["url"], message: "required" });
+      }),
+    [clone, source, picked],
+  );
+  const { register, handleSubmit, control, setValue } = useForm({
+    mode: "onChange",
+    resolver: zodResolver(schema),
+    defaultValues: { parent: localStorage.getItem(PARENT_KEY) || defaultParent, url: "", name: "", shallow: false, branch: "main", readme: true },
+  });
+  const [parent, url, name] = useWatch({ control, name: ["parent", "url", "name"] });
   const github = useGithubRepos(mode === "clone" && source === "github");
   const account = github.login;
   const total = github.repos.length.toLocaleString();
@@ -137,22 +152,22 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onCancel, busy]);
 
-  const clone = mode === "clone";
   const folder = clone ? name.trim() || cloneFolderName(cloneUrl) : name.trim();
-  const ready = !!parent && !!folder && (!clone || !!cloneUrl.trim()) && !busy;
+  // Synchronous gate: the resolver's isValid settles a render later and would flicker the button.
+  const ready = !!parent.trim() && !!folder && (!clone || !!cloneUrl.trim()) && !busy;
 
   const browse = async () => {
     const dir = await open({ directory: true, defaultPath: parent || undefined, title: clone ? t("newRepo.location.title.clone") : t("newRepo.location.title.create") });
-    if (typeof dir === "string") setParent(dir);
+    if (typeof dir === "string") setValue("parent", dir, { shouldValidate: true });
   };
-  const submit = () => {
+  const submit = handleSubmit((v) => {
     if (!ready) return;
     void run(async () => {
-      const path = clone ? await api.cloneRepo(cloneUrl.trim(), parent, name.trim() || null, shallow) : await api.initRepo(parent, folder, branch, readme);
-      localStorage.setItem(PARENT_KEY, parent);
+      const path = clone ? await api.cloneRepo(cloneUrl.trim(), v.parent, v.name.trim() || null, v.shallow) : await api.initRepo(v.parent, folder, v.branch, v.readme);
+      localStorage.setItem(PARENT_KEY, v.parent);
       return path;
     });
-  };
+  });
 
   return (
     <div className="dialog-backdrop" onMouseDown={busy ? undefined : onCancel}>
@@ -162,10 +177,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
         aria-modal
         aria-label={clone ? t("newRepo.dialog.title.clone") : t("newRepo.dialog.title.create")}
         onMouseDown={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
+        onSubmit={(e) => void submit(e)}
       >
         <h3>{clone ? t("newRepo.dialog.title.clone") : t("newRepo.dialog.title.create")}</h3>
         {clone && (
@@ -197,7 +209,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
         <label className="newrepo-field">
           <span>{clone ? t("newRepo.location.label.clone") : t("newRepo.location.label.create")}</span>
           <span className="newrepo-row">
-            <input className="input mono" value={parent} onChange={(e) => setParent(e.target.value)} placeholder="/Users/…" disabled={busy} />
+            <input className="input mono" {...register("parent")} placeholder="/Users/…" disabled={busy} />
             <button type="button" className="btn" onClick={() => void browse()} disabled={busy}>
               {t("newRepo.location.action.browse")}
             </button>
@@ -207,16 +219,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
           (source === "url" ? (
             <label className="newrepo-field">
               <span>URL</span>
-              <input
-                className="input mono"
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={t("newRepo.url.placeholder")}
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                disabled={busy}
-              />
+              <input className="input mono" autoFocus autoComplete="off" spellCheck={false} placeholder={t("newRepo.url.placeholder")} {...register("url")} disabled={busy} />
             </label>
           ) : (
             <div className="newrepo-field">
@@ -327,8 +330,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
           <input
             className="input mono"
             autoFocus={!clone}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            {...register("name")}
             placeholder={clone ? cloneFolderName(cloneUrl) || t("newRepo.name.placeholder.auto") : "my-project"}
             disabled={busy}
           />
@@ -336,17 +338,17 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
         {!clone && (
           <label className="newrepo-field">
             <span>{t("newRepo.branch.label.default")}</span>
-            <input className="input mono" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" disabled={busy} />
+            <input className="input mono" {...register("branch")} placeholder="main" disabled={busy} />
           </label>
         )}
         {clone ? (
           <label className="check" title={t("newRepo.shallow.tooltip")}>
-            <input type="checkbox" checked={shallow} onChange={(e) => setShallow(e.target.checked)} disabled={busy} />
+            <input type="checkbox" {...register("shallow")} disabled={busy} />
             {t("newRepo.shallow.label")}
           </label>
         ) : (
           <label className="check">
-            <input type="checkbox" checked={readme} onChange={(e) => setReadme(e.target.checked)} disabled={busy} />
+            <input type="checkbox" {...register("readme")} disabled={busy} />
             {t("newRepo.readme.label")}
           </label>
         )}

@@ -1,0 +1,117 @@
+// @vitest-environment happy-dom
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api";
+import { setLanguage } from "../i18n";
+import { NewRepoDialog } from "./NewRepoDialog";
+
+vi.mock("../api", () => ({
+  api: { cloneRepo: vi.fn(), initRepo: vi.fn(), githubRepos: vi.fn() },
+}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+
+const PARENT = "/tmp/repos";
+
+function setup(mode: "clone" | "create", onDone = vi.fn(), onCancel = vi.fn()) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+  render(<NewRepoDialog mode={mode} defaultParent={PARENT} onCancel={onCancel} onDone={onDone} />, { wrapper });
+  return { onDone, onCancel, submit: () => fireEvent.submit(document.querySelector("form")!) };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  setLanguage("en");
+  vi.clearAllMocks();
+});
+
+describe("NewRepoDialog create", () => {
+  it("keeps submit disabled until a name is typed, then creates and reports the path", async () => {
+    vi.mocked(api.initRepo).mockResolvedValue("/tmp/repos/proj");
+    const { onDone, submit } = setup("create");
+    const button = screen.getByRole("button", { name: "Create" });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Repository name"), { target: { value: "proj" } });
+    expect(button).toBeEnabled();
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("/tmp/repos/proj"));
+    expect(api.initRepo).toHaveBeenCalledWith(PARENT, "proj", "main", true);
+    expect(localStorage.getItem("gitcrab.newRepoDir")).toBe(PARENT);
+  });
+
+  it("passes the chosen branch and README flag through", async () => {
+    vi.mocked(api.initRepo).mockResolvedValue("/tmp/repos/proj");
+    const { submit } = setup("create");
+    fireEvent.change(screen.getByLabelText("Repository name"), { target: { value: "proj" } });
+    fireEvent.change(screen.getByLabelText("Default branch"), { target: { value: "trunk" } });
+    fireEvent.click(screen.getByLabelText("Create the first commit with README.md"));
+    submit();
+    await waitFor(() => expect(api.initRepo).toHaveBeenCalledWith(PARENT, "proj", "trunk", false));
+  });
+});
+
+describe("NewRepoDialog clone", () => {
+  it("derives the folder from the URL and clones with no explicit name", async () => {
+    vi.mocked(api.cloneRepo).mockResolvedValue("/tmp/repos/stay-frontend");
+    const { onDone, submit } = setup("clone");
+    const button = screen.getByRole("button", { name: "Clone" });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText(/git@github\.com/), { target: { value: "https://github.com/org/stay-frontend.git" } });
+    expect(button).toBeEnabled();
+    expect(screen.getByTitle("/tmp/repos/stay-frontend")).toBeInTheDocument();
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("/tmp/repos/stay-frontend"));
+    expect(api.cloneRepo).toHaveBeenCalledWith("https://github.com/org/stay-frontend.git", PARENT, null, false);
+  });
+
+  it("lets a typed folder name override the derived one, with the shallow flag", async () => {
+    vi.mocked(api.cloneRepo).mockResolvedValue("/tmp/repos/custom");
+    const { submit } = setup("clone");
+    fireEvent.change(screen.getByPlaceholderText(/git@github\.com/), { target: { value: "https://github.com/org/stay-frontend.git" } });
+    fireEvent.change(screen.getByLabelText("Folder name"), { target: { value: "custom" } });
+    fireEvent.click(screen.getByLabelText("Shallow clone (latest commit only)"));
+    submit();
+    await waitFor(() => expect(api.cloneRepo).toHaveBeenCalledWith("https://github.com/org/stay-frontend.git", PARENT, "custom", true));
+  });
+
+  it("shows the failure message and releases busy so the form can be retried", async () => {
+    vi.mocked(api.cloneRepo).mockRejectedValue(new Error("Error: auth failed"));
+    const { submit } = setup("clone");
+    fireEvent.change(screen.getByPlaceholderText(/git@github\.com/), { target: { value: "https://github.com/org/x.git" } });
+    submit();
+    await waitFor(() => expect(screen.getByText("auth failed")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Clone" })).toBeEnabled();
+    expect(api.cloneRepo).toHaveBeenCalledTimes(1);
+    submit();
+    await waitFor(() => expect(api.cloneRepo).toHaveBeenCalledTimes(2));
+  });
+
+  it("clears a stored error when the source tab changes", async () => {
+    vi.mocked(api.cloneRepo).mockRejectedValue(new Error("Error: auth failed"));
+    vi.mocked(api.githubRepos).mockResolvedValue({ login: "me", repos: [] });
+    const { submit } = setup("clone");
+    fireEvent.change(screen.getByPlaceholderText(/git@github\.com/), { target: { value: "https://github.com/org/x.git" } });
+    submit();
+    await waitFor(() => expect(screen.getByText("auth failed")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: "GitHub.com" }));
+    expect(screen.queryByText("auth failed")).not.toBeInTheDocument();
+  });
+
+  it("clones the repository picked from the GitHub list", async () => {
+    vi.mocked(api.githubRepos).mockResolvedValue({
+      login: "me",
+      repos: [{ owner: "org", name: "picked", private: true, archived: false, url: "https://github.com/org/picked.git" }],
+    });
+    vi.mocked(api.cloneRepo).mockResolvedValue("/tmp/repos/picked");
+    const { onDone, submit } = setup("clone");
+    fireEvent.click(screen.getByRole("tab", { name: "GitHub.com" }));
+    const combo = await screen.findByRole("combobox");
+    fireEvent.change(combo, { target: { value: "picked" } });
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /picked/ }));
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("/tmp/repos/picked"));
+    expect(api.cloneRepo).toHaveBeenCalledWith("https://github.com/org/picked.git", PARENT, null, false);
+  });
+});

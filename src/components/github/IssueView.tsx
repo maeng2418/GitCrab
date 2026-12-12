@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import type { GithubApi } from "../../github";
 import { t, tn } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
@@ -134,9 +137,26 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
   );
 }
 
+const issueSchema = z.object({ title: z.string().trim().min(1), body: z.string() });
+
 /** Form for opening an issue. */
 export function NewIssue(p: { api: GithubApi; onCreated: (number: number) => void; onCancel: () => void }) {
-  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { register, control, handleSubmit, reset, formState } = useForm({
+    mode: "onChange",
+    resolver: zodResolver(issueSchema),
+    defaultValues: { title: "", body: "" },
+  });
+  const submit = handleSubmit(async (v) => {
+    setError(null);
+    try {
+      const issue = await p.api.createIssue({ title: v.title, body: v.body.trim() });
+      reset();
+      p.onCreated(issue.number);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  });
   return (
     <div className="gh-detail">
       <header className="gh-detail-head">
@@ -151,19 +171,30 @@ export function NewIssue(p: { api: GithubApi; onCreated: (number: number) => voi
           <div className="gh-form">
             <label className="gh-field">
               <span>{t("issue.newIssue.label.title")}</span>
-              <input className="input" value={title} autoFocus onChange={(e) => setTitle(e.target.value)} />
+              <input className="input" autoFocus {...register("title")} />
+              {formState.errors.title && (
+                <span className="gh-error" role="alert">
+                  {t("issue.newIssue.error.titleRequired")}
+                </span>
+              )}
             </label>
-            <Composer
-              placeholder={t("issue.newIssue.placeholder.body")}
-              submitLabel={t("issue.newIssue.action.submit")}
-              rows={8}
-              allowEmpty
-              onCancel={p.onCancel}
-              onSubmit={(body) =>
-                title.trim()
-                  ? p.api.createIssue({ title: title.trim(), body }).then((i) => p.onCreated(i.number))
-                  : Promise.reject(new Error(t("issue.newIssue.error.titleRequired")))
-              }
+            <Controller
+              control={control}
+              name="body"
+              render={({ field }) => (
+                <Composer
+                  placeholder={t("issue.newIssue.placeholder.body")}
+                  submitLabel={t("issue.newIssue.action.submit")}
+                  rows={8}
+                  allowEmpty
+                  onCancel={p.onCancel}
+                  value={field.value}
+                  onChange={field.onChange}
+                  busy={formState.isSubmitting}
+                  error={error}
+                  onSubmit={() => submit()}
+                />
+              )}
             />
           </div>
         </div>

@@ -256,7 +256,11 @@ export const Body = memo(function Body({
   );
 });
 
-/** Text box with a submit button; clears itself after a successful submit. */
+/**
+ * Text box with a submit button; clears itself after a successful submit.
+ * Standalone it owns the text and the submit state; inside a form the owner passes `value`/`onChange`
+ * and takes over `busy`/`error`, so the whole form submits as one.
+ */
 export function Composer(p: {
   placeholder: string;
   submitLabel: string;
@@ -267,12 +271,29 @@ export function Composer(p: {
   onCancel?: () => void;
   initial?: string;
   /** Lets an empty text through (a description is optional). */ allowEmpty?: boolean;
+  value?: string;
+  onChange?: (body: string) => void;
+  busy?: boolean;
+  error?: string | null;
 }) {
-  const [body, setBody] = useState(p.initial ?? "");
-  const { run, busy, error } = useAct({ onSuccess: () => setBody("") });
-  const submit = () => {
+  const controlled = p.value !== undefined;
+  const [own, setOwn] = useState(p.initial ?? "");
+  const body = controlled ? p.value! : own;
+  const act = useAct({ onSuccess: () => setOwn("") });
+  const busy = controlled ? !!p.busy : act.busy;
+  const error = controlled ? (p.error ?? null) : act.error;
+  const locked = useRef(false);
+  const submit = async () => {
     if (!body.trim() && !p.allowEmpty) return;
-    void run(() => p.onSubmit(body.trim()));
+    if (!controlled) return void act.run(() => p.onSubmit(body.trim()));
+    // The form's submit state updates a render later; this lock stops a double Cmd+Enter meanwhile.
+    if (locked.current) return;
+    locked.current = true;
+    try {
+      await p.onSubmit(body.trim());
+    } finally {
+      locked.current = false;
+    }
   };
   return (
     <div className="gh-composer">
@@ -283,7 +304,7 @@ export function Composer(p: {
         placeholder={p.placeholder}
         aria-label={p.placeholder}
         autoFocus={p.autoFocus}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => (controlled ? p.onChange?.(e.target.value) : setOwn(e.target.value))}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void submit();
           if (e.key === "Escape" && p.onCancel) p.onCancel();
