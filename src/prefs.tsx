@@ -5,6 +5,7 @@ import { api } from "./api";
 import { debounced } from "./debounce";
 import type { PullMode } from "./types";
 import { resolveLanguage, setLanguage, type LangPref } from "./i18n";
+import { prefsSchema } from "./schemas";
 
 /** Preferences of the active profile, kept in localStorage. Git-level settings live in git config instead. */
 export interface Prefs {
@@ -142,26 +143,21 @@ export function stepZoom(current: number, dir: 1 | -1): number {
 }
 
 function load(): Prefs {
+  let raw: unknown = {};
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    const prefs: Prefs = {
-      ...DEFAULT_PREFS,
-      ...saved,
-      columns: { ...DEFAULT_PREFS.columns, ...saved.columns },
-      layout: { ...DEFAULT_PREFS.layout, ...saved.layout },
-      ghNavCollapsed: { ...DEFAULT_PREFS.ghNavCollapsed, ...saved.ghNavCollapsed },
-      ghPanels: { ...DEFAULT_PREFS.ghPanels, ...saved.ghPanels },
-    };
-    // Earlier versions left "use SSH agent" on after a key was chosen, which silently ignored the
-    // key. Once per profile: a chosen key means "use this key".
-    if (!prefs.sshKeyChoiceApplied) {
-      prefs.sshKeyChoiceApplied = true;
-      if (prefs.sshPrivateKey.trim()) prefs.useSshAgent = false;
-    }
-    return prefs;
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) raw = saved;
   } catch {
-    return DEFAULT_PREFS;
+    /* corrupt storage: every key falls back to its default below */
   }
+  const prefs = prefsSchema(DEFAULT_PREFS).parse(raw);
+  // Earlier versions left "use SSH agent" on after a key was chosen, which silently ignored the
+  // key. Once per profile: a chosen key means "use this key".
+  if (!prefs.sshKeyChoiceApplied) {
+    prefs.sshKeyChoiceApplied = true;
+    if (prefs.sshPrivateKey.trim()) prefs.useSshAgent = false;
+  }
+  return prefs;
 }
 
 interface PrefsContextValue {

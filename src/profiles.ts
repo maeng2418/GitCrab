@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { api } from "./api";
 import type { GitConfig } from "./types";
 import { lookup, resolveLanguage } from "./i18n";
+import { ProfileListSchema } from "./schemas";
 
 /**
  * An app profile (e.g. work / personal). Each profile has its own preferences, open tabs and
@@ -45,9 +46,9 @@ export function initProfiles(
   makeId: () => string = newProfileId,
   defaultLabel: string = lookup("profile.default.label", "ko"),
 ): { profiles: Profile[]; activeId: string } {
-  const saved = parse(store.getItem(LIST_KEY));
-  if (Array.isArray(saved) && saved.length > 0) {
-    const profiles = saved as Profile[];
+  const saved = ProfileListSchema.safeParse(parse(store.getItem(LIST_KEY)));
+  if (saved.success && saved.data.length > 0) {
+    const profiles = saved.data;
     const active = store.getItem(ACTIVE_KEY);
     return { profiles, activeId: profiles.some((p) => p.id === active) ? active! : profiles[0].id };
   }

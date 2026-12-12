@@ -5,6 +5,7 @@ import { api, type RemoteRepo } from "../api";
 import { profileKey, useProfiles } from "../profiles";
 import { t } from "../i18n";
 import { errorText } from "../errors";
+import { ReposCacheSchema } from "../schemas";
 import { useAct } from "./github/useAct";
 import { BranchIcon, RemoteIcon } from "./icons";
 
@@ -21,9 +22,9 @@ function useGithubRepos(enabled: boolean) {
   const account = active?.github?.trim() || null;
   const [cache, setCache] = useState<{ login: string; account: string | null; repos: RemoteRepo[] }>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(REPOS_KEY) ?? "null");
+      const saved = ReposCacheSchema.safeParse(JSON.parse(localStorage.getItem(REPOS_KEY) ?? "null"));
       // A list fetched for another account must not show under this one.
-      if (saved && Array.isArray(saved.repos) && (saved.account ?? null) === account) return saved;
+      if (saved.success && saved.data.account === account) return saved.data;
     } catch {
       /* fall through */
     }

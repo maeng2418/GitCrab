@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { t, type Key } from "./i18n";
+import { z } from "zod";
+import { GhCommentSchema, GhIssueSchema, GhPullSchema, GhRunSchema, RunsEnvelopeSchema, RunningCountSchema, SummarySchema, type ResponseSchema } from "./schemas";
 
 /** A GitHub repository plus the profile account its requests are made as (null = gh's active account). */
 export interface Gh {
@@ -135,6 +137,7 @@ async function call<T>(
   body?: unknown,
   accept?: string,
   /** Return the body as text even without a text media type. */ raw = false,
+  /** Advisory validation of the parsed JSON; a mismatch is logged, never thrown (soft mode). */ schema?: ResponseSchema,
 ): Promise<T> {
   const text = await invoke<string>("github_api", {
     account: gh.account,
@@ -144,13 +147,18 @@ async function call<T>(
     accept: accept ?? null,
   });
   if (raw || (accept && !accept.includes("json"))) return text as T;
-  return (text.trim() ? JSON.parse(text) : null) as T;
+  const data = (text.trim() ? JSON.parse(text) : null) as T;
+  if (schema && data !== null) {
+    const result = schema.safeParse(data);
+    if (!result.success) console.warn(`[github] ${path} response drifted from its schema`, result.error?.issues);
+  }
+  return data;
 }
 
 /** Every GitHub request the app makes, bound to one repository. */
 export function github(gh: Gh) {
   const r = `repos/${gh.owner}/${gh.name}`;
-  const get = <T>(path: string) => call<T>(gh, "GET", path);
+  const get = <T>(path: string, schema?: ResponseSchema) => call<T>(gh, "GET", path, undefined, undefined, false, schema);
   return {
     viewer: () => get<GhUser>("user"),
     repo: () => get<{ default_branch: string; allow_squash_merge: boolean; allow_merge_commit: boolean; allow_rebase_merge: boolean }>(r),
@@ -162,12 +170,17 @@ export function github(gh: Gh) {
       type Node = { number: number; title: string; author: { login: string } | null; isDraft?: boolean };
       const none = { total_count: 0, workflow_runs: [] as GhRun[] };
       const [res, running, recent] = await Promise.all([
-        call<{ data: { repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } } }>(gh, "POST", "graphql", {
-          query,
-          variables: { o: gh.owner, r: gh.name },
-        }),
-        get<{ total_count: number }>(`${r}/actions/runs?status=in_progress&per_page=1`).catch(() => none),
-        get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=20`).catch(() => none),
+        call<{ data: { repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } } }>(
+          gh,
+          "POST",
+          "graphql",
+          { query, variables: { o: gh.owner, r: gh.name } },
+          undefined,
+          false,
+          SummarySchema,
+        ),
+        get<{ total_count: number }>(`${r}/actions/runs?status=in_progress&per_page=1`, RunningCountSchema).catch(() => none),
+        get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=20`, RunsEnvelopeSchema).catch(() => none),
       ]);
       const repo = res.data.repository;
       return {
@@ -181,8 +194,8 @@ export function github(gh: Gh) {
     },
 
     // Pull requests
-    pulls: (state: "open" | "closed") => get<GhPull[]>(`${r}/pulls?state=${state}&per_page=50&sort=updated&direction=desc`),
-    pull: (n: number) => get<GhPull>(`${r}/pulls/${n}`),
+    pulls: (state: "open" | "closed") => get<GhPull[]>(`${r}/pulls?state=${state}&per_page=50&sort=updated&direction=desc`, z.array(GhPullSchema)),
+    pull: (n: number) => get<GhPull>(`${r}/pulls/${n}`, GhPullSchema),
     createPull: (p: { title: string; body: string; head: string; base: string; draft: boolean }) => call<GhPull>(gh, "POST", `${r}/pulls`, p),
     updatePull: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; base?: string }) => call<GhPull>(gh, "PATCH", `${r}/pulls/${n}`, patch),
     mergePull: (n: number, method: MergeMethod) => call<{ merged: boolean; message: string }>(gh, "PUT", `${r}/pulls/${n}/merge`, { merge_method: method }),
@@ -224,12 +237,12 @@ export function github(gh: Gh) {
       }),
 
     // Issues (comments, labels and assignees work on pull requests too)
-    issues: (state: "open" | "closed") => get<GhIssue[]>(`${r}/issues?state=${state}&per_page=50&sort=updated&direction=desc`),
-    issue: (n: number) => get<GhIssue>(`${r}/issues/${n}`),
+    issues: (state: "open" | "closed") => get<GhIssue[]>(`${r}/issues?state=${state}&per_page=50&sort=updated&direction=desc`, z.array(GhIssueSchema)),
+    issue: (n: number) => get<GhIssue>(`${r}/issues/${n}`, GhIssueSchema),
     createIssue: (p: { title: string; body: string }) => call<GhIssue>(gh, "POST", `${r}/issues`, p),
     updateIssue: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; state_reason?: "completed" | "not_planned"; milestone?: number | null }) =>
       call<GhIssue>(gh, "PATCH", `${r}/issues/${n}`, patch),
-    comments: (n: number) => get<GhComment[]>(`${r}/issues/${n}/comments?per_page=100`),
+    comments: (n: number) => get<GhComment[]>(`${r}/issues/${n}/comments?per_page=100`, z.array(GhCommentSchema)),
     addComment: (n: number, body: string) => call<GhComment>(gh, "POST", `${r}/issues/${n}/comments`, { body }),
     editComment: (id: number, body: string) => call<GhComment>(gh, "PATCH", `${r}/issues/comments/${id}`, { body }),
     deleteComment: (id: number) => call<null>(gh, "DELETE", `${r}/issues/comments/${id}`),
@@ -241,8 +254,8 @@ export function github(gh: Gh) {
     milestones: () => get<{ number: number; title: string }[]>(`${r}/milestones?state=open&per_page=100`),
 
     // Actions
-    runs: () => get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=30`),
-    run: (id: number) => get<GhRun>(`${r}/actions/runs/${id}`),
+    runs: () => get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=30`, RunsEnvelopeSchema),
+    run: (id: number) => get<GhRun>(`${r}/actions/runs/${id}`, GhRunSchema),
     jobs: (id: number) => get<{ jobs: GhJob[] }>(`${r}/actions/runs/${id}/jobs?per_page=100`),
     // The endpoint rejects any Accept other than JSON, then redirects to the plain-text log.
     jobLog: (id: number) => call<string>(gh, "GET", `${r}/actions/jobs/${id}/logs`, undefined, undefined, true),

@@ -15,6 +15,7 @@ import { RepoView } from "./RepoView";
 import { TooltipLayer } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { errorText } from "./errors";
+import { RecentSchema, TabsSchema } from "./schemas";
 
 // Tabs and recent repositories belong to the active profile.
 const TABS_KEY = profileKey("gitcrab.tabs");
@@ -25,7 +26,8 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 
 function loadRecent(): string[] {
   try {
-    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    const saved = RecentSchema.safeParse(JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"));
+    return saved.success ? saved.data : [];
   } catch {
     return [];
   }
@@ -34,8 +36,8 @@ function loadRecent(): string[] {
 function loadTabs(remember: boolean): { tabs: TabInfo[]; activeId: string } {
   if (remember) {
     try {
-      const saved = JSON.parse(localStorage.getItem(TABS_KEY) ?? "null");
-      if (saved?.tabs?.length) return saved;
+      const saved = TabsSchema.safeParse(JSON.parse(localStorage.getItem(TABS_KEY) ?? "null"));
+      if (saved.success && saved.data.tabs.length) return saved.data;
     } catch {
       /* fall through */
     }

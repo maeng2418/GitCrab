@@ -49,6 +49,7 @@ import { GithubNav, GithubPanel, type GhRoute } from "./components/github/Github
 import { failuresBeforeWarning, fetchRound, WAKE_SETTLE_MS } from "./autoFetch";
 import { GH_REFRESH } from "./components/github/shared";
 import { errorText } from "./errors";
+import { VisibilitySchema } from "./schemas";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
 const WIP = "WIP";
@@ -114,8 +115,8 @@ interface Toast {
 
 function loadVisibility(repo: string): Visibility {
   try {
-    const v = JSON.parse(localStorage.getItem(`gitcrab.vis:${repo}`) ?? "{}");
-    return { solo: v.solo ?? [], hidden: v.hidden ?? [] };
+    const v = VisibilitySchema.safeParse(JSON.parse(localStorage.getItem(`gitcrab.vis:${repo}`) ?? "{}"));
+    return v.success ? v.data : { solo: [], hidden: [] };
   } catch {
     return { solo: [], hidden: [] };
   }
