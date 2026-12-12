@@ -1,10 +1,11 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
 import { invoke } from "@tauri-apps/api/core";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseMarkdown, toggleTask, type Block, type Inline } from "../../markdown";
 import { authorColor, initials } from "../../authors";
 import { relativeTime } from "../../format";
-import type { GhLabel } from "../../github";
+import type { Gh, GhLabel } from "../../github";
 import { useEvent } from "../../useEvent";
 import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
@@ -15,35 +16,55 @@ import { useAct } from "./useAct";
 
 export { errorText };
 
-/** Loads `fn` on mount and whenever `deps` change; `reload` runs it again and keeps the old data meanwhile. */
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: true });
-  const [tick, setTick] = useState(0);
-  const run = useEvent(fn);
-  useEffect(() => {
-    let stale = false;
-    setState((s) => ({ ...s, loading: true }));
-    run()
-      .then((data) => !stale && setState({ data, error: null, loading: false }))
-      .catch((e) => !stale && setState((s) => ({ data: s.data, error: errorText(e), loading: false })));
-    return () => {
-      stale = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick]);
-  return { ...state, reload: useCallback(() => setTick((t) => t + 1), []) };
-}
+/** Repository identity for query keys; provided by GithubPanel and GithubNav so details need not pass `gh`. */
+export const GhRepo = createContext<Gh | null>(null);
 
 /** Fired to make every open GitHub list and detail read its data again (toolbar refresh, returning to the window). */
 export const GH_REFRESH = "gitcrab:github-refresh";
+/** Fired after a GitHub mutation so the counts in the left panel refresh. */
+export const GH_EVENT = "gitcrab:github";
 
-/** Runs `reloads` whenever a refresh is asked for. Typed text and open editors are left alone. */
-export function useRefresh(...reloads: (() => void)[]) {
-  const run = useEvent(() => reloads.forEach((r) => r()));
+type LoadOpts = {
+  enabled?: boolean;
+  // Structural, not react-query's `Query<T>`: that generic is invariant in its persister option.
+  refetchInterval?: number | false | ((query: { state: { data: unknown } }) => number | false);
+  refetchIntervalInBackground?: boolean;
+};
+
+/** Loads `fn` on mount and whenever `deps` change; `reload` runs it again and keeps the old data meanwhile. */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], opts: LoadOpts = {}) {
+  const repo = useContext(GhRepo);
+  const run = useEvent(fn);
+  const q = useQuery({
+    queryKey: ["gh", repo?.account ?? null, repo?.owner ?? null, repo?.name ?? null, ...deps],
+    queryFn: run,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    placeholderData: keepPreviousData,
+    enabled: opts.enabled ?? true,
+    refetchInterval: opts.refetchInterval ?? false,
+    refetchIntervalInBackground: opts.refetchIntervalInBackground ?? false,
+  });
+  const refetch = q.refetch;
+  const reload = useCallback(() => void refetch(), [refetch]);
+  return { data: (q.data ?? null) as T | null, error: q.error ? errorText(q.error) : null, loading: q.isFetching, reload };
+}
+
+/** One listener per repo: a refresh re-reads every cached query, a mutation only the summary counts. */
+export function useGhBus(repo: Gh) {
+  const qc = useQueryClient();
+  const key = ["gh", repo.account, repo.owner, repo.name];
+  const refresh = useEvent(() => void qc.invalidateQueries({ queryKey: key }));
+  const changed = useEvent(() => void qc.invalidateQueries({ queryKey: [...key, "summary"] }));
   useEffect(() => {
-    window.addEventListener(GH_REFRESH, run);
-    return () => window.removeEventListener(GH_REFRESH, run);
-  }, [run]);
+    window.addEventListener(GH_REFRESH, refresh);
+    window.addEventListener(GH_EVENT, changed);
+    return () => {
+      window.removeEventListener(GH_REFRESH, refresh);
+      window.removeEventListener(GH_EVENT, changed);
+    };
+  }, [refresh, changed]);
 }
 
 export const ago = (iso: string) => relativeTime(Math.floor(Date.parse(iso) / 1000));

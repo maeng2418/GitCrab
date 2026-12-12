@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
 import { open } from "@tauri-apps/plugin-dialog";
+import { useQuery } from "@tanstack/react-query";
 import { api, type RemoteRepo } from "../api";
 import { profileKey, useProfiles } from "../profiles";
 import { t } from "../i18n";
@@ -20,7 +21,7 @@ const LIST_HEIGHT = 280;
 function useGithubRepos(enabled: boolean) {
   const { active } = useProfiles();
   const account = active?.github?.trim() || null;
-  const [cache, setCache] = useState<{ login: string; account: string | null; repos: RemoteRepo[] }>(() => {
+  const initialData = useMemo(() => {
     try {
       const saved = ReposCacheSchema.safeParse(JSON.parse(localStorage.getItem(REPOS_KEY) ?? "null"));
       // A list fetched for another account must not show under this one.
@@ -28,27 +29,23 @@ function useGithubRepos(enabled: boolean) {
     } catch {
       /* fall through */
     }
-    return { login: "", account, repos: [] };
+    return undefined;
+  }, [account]);
+  const q = useQuery({
+    queryKey: ["githubRepos", account],
+    queryFn: async () => {
+      const next = { ...(await api.githubRepos(account)), account };
+      localStorage.setItem(REPOS_KEY, JSON.stringify(next));
+      return next;
+    },
+    initialData,
+    enabled,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
   });
-  const [state, setState] = useState<"loading" | "ready" | string>("loading");
-  useEffect(() => {
-    if (!enabled) return;
-    let stale = false;
-    api
-      .githubRepos(account)
-      .then((result) => {
-        if (stale) return;
-        const next = { ...result, account };
-        setCache(next);
-        setState("ready");
-        localStorage.setItem(REPOS_KEY, JSON.stringify(next));
-      })
-      .catch((e) => !stale && setState(errorText(e)));
-    return () => {
-      stale = true;
-    };
-  }, [enabled, account]);
-  return { repos: cache.repos, login: cache.login || account || "", state };
+  const state = q.isFetching ? "loading" : q.error ? errorText(q.error) : "ready";
+  return { repos: q.data?.repos ?? [], login: q.data?.login || account || "", state };
 }
 
 /** Repositories whose "owner/name" contains every typed term; typing a URL turns the list off. */

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { clsx } from "clsx";
+import { useQuery } from "@tanstack/react-query";
 import { dispatchInputs, duration, runState, RUN_LABEL, type GhJob, type GhRun, type GithubApi, type GhWorkflow } from "../../github";
 import { t, tn, type Key } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
-import { ago, Loading, StatePill, useLoad, useRefresh, PanelToggle, CloseToGraph } from "./shared";
+import { ago, errorText, GhRepo, Loading, StatePill, useLoad, PanelToggle, CloseToGraph } from "./shared";
 import { useAct } from "./useAct";
 
 /** Events named in words; any other event (push, pull_request…) is shown by its own name. */
@@ -47,22 +48,18 @@ export function RunDetail({
   onOpenUrl: (url: string) => void;
   onError: (m: string) => void;
 }) {
-  const run = useLoad(() => api.run(id));
-  const jobs = useLoad(() => api.jobs(id).then((j) => j.jobs));
+  const run = useLoad(() => api.run(id), ["run", id], {
+    // GitHub pushes nothing: re-read while the run is still going.
+    refetchInterval: (q) => {
+      const d = q.state.data as GhRun | null;
+      return d && d.status !== "completed" ? 5000 : false;
+    },
+  });
   const [jobId, setJobId] = useState<number | null>(null);
-  useRefresh(run.reload, jobs.reload);
   const openMenu = useContextMenu();
   const active = run.data ? run.data.status !== "completed" : false;
+  const jobs = useLoad(() => api.jobs(id).then((j) => j.jobs), ["jobs", id], { refetchInterval: active ? 5000 : false });
 
-  // GitHub pushes nothing: re-read while the run is still going.
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => {
-      run.reload();
-      jobs.reload();
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [active, run.reload, jobs.reload]);
   // Tell the list when the run reaches its final state.
   useEffect(() => {
     if (run.data && !active) onChanged();
@@ -71,7 +68,7 @@ export function RunDetail({
 
   const job: GhJob | null = jobs.data?.find((j) => j.id === jobId) ?? jobs.data?.find((j) => j.status === "in_progress") ?? jobs.data?.[0] ?? null;
   const jobDone = job?.status === "completed";
-  const log = useLoad(() => (job && jobDone ? api.jobLog(job.id) : Promise.resolve(null)), [job?.id, jobDone]);
+  const log = useLoad(() => api.jobLog(job!.id), ["log", job?.id], { enabled: !!(job && jobDone) });
   const { run: act } = useAct({ onError, onSuccess: () => (run.reload(), jobs.reload(), onChanged()) });
 
   if (!run.data) return <Loading error={run.error} loading="actions.run.status.loading" failed="actions.run.error.load" />;
@@ -190,13 +187,22 @@ export function RunDetail({
 
 /** Dialog that starts a workflow which declares `workflow_dispatch`. */
 export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: GithubApi; defaultRef: string; onDone: () => void; onCancel: () => void }) {
-  const workflows = useLoad(() => api.workflows().then((w) => w.workflows.filter((x) => x.state === "active")));
+  const workflows = useLoad(() => api.workflows().then((w) => w.workflows.filter((x) => x.state === "active")), ["workflows"]);
   const [workflow, setWorkflow] = useState<GhWorkflow | null>(null);
   const [ref, setRef] = useState(defaultRef);
   const [values, setValues] = useState<Record<string, string>>({});
   const { run, busy, error } = useAct({ onSuccess: onDone, keepBusyOnSuccess: true });
   const chosen = workflow ?? workflows.data?.[0] ?? null;
-  const inputs = useLoad(() => (chosen && ref ? api.fileText(chosen.path, ref).then(dispatchInputs) : Promise.resolve(undefined)), [chosen?.id, ref]);
+  const repo = useContext(GhRepo);
+  // null = the workflow declares no dispatch inputs; undefined = not read yet (gate off or fetching).
+  const inputs = useQuery({
+    queryKey: ["gh", repo?.account ?? null, repo?.owner ?? null, repo?.name ?? null, "dispatchInputs", chosen?.id, ref],
+    queryFn: () => api.fileText(chosen!.path, ref).then(dispatchInputs),
+    enabled: !!chosen && !!ref,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
   useEffect(() => setValues({}), [chosen?.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
@@ -236,10 +242,10 @@ export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: Git
               <span>{t("actions.dispatch.label.ref")}</span>
               <input className="input mono" value={ref} onChange={(e) => setRef(e.target.value.trim())} />
             </label>
-            {inputs.loading ? (
+            {inputs.isFetching ? (
               <p className="dim small">{t("actions.dispatch.status.checking")}</p>
             ) : inputs.error ? (
-              <p className="gh-error">{t("actions.dispatch.error.readFile", { ref, error: inputs.error })}</p>
+              <p className="gh-error">{t("actions.dispatch.error.readFile", { ref, error: errorText(inputs.error) })}</p>
             ) : inputs.data === null ? (
               <p className="gh-error">{t("actions.dispatch.error.notDispatchable")}</p>
             ) : (

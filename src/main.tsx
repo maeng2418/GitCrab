@@ -1,7 +1,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
 import "./styles.css";
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 0, retry: false, refetchOnWindowFocus: false } },
+});
 
 // Branch names, paths, SHAs and commit prefixes must stay exactly as typed. Without this, macOS
 // text substitution ("Capitalize words automatically", autocorrect) rewrites them in the web view:
@@ -20,6 +25,8 @@ document.addEventListener(
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
   </React.StrictMode>,
 );

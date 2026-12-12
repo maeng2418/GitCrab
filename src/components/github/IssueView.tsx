@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { GithubApi } from "../../github";
 import { t, tn } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
-import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
+import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
 import { EditTitleBody, IssueSidebar, type DetailProps } from "./PullRequestView";
 import { useAct } from "./useAct";
 
@@ -10,9 +10,8 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
   const [editing, setEditing] = useState(false);
   const openMenu = useContextMenu();
   const panels = useGhPanels();
-  const issue = useLoad(() => api.issue(number));
-  const comments = useLoad(() => api.comments(number));
-  useRefresh(issue.reload, comments.reload);
+  const issue = useLoad(() => api.issue(number), ["issue", number]);
+  const comments = useLoad(() => api.comments(number), ["comments", number]);
   const reloadAll = () => {
     issue.reload();
     comments.reload();

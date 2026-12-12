@@ -33,7 +33,6 @@ import {
   SideSection,
   StatePill,
   useLoad,
-  useRefresh,
   PanelToggle,
   useGhPanels,
   CloseToGraph,
@@ -302,7 +301,7 @@ function FileDiff(p: {
 /** A commit of the pull request; opens to its full message and the diff of that commit alone. */
 function CommitRow({ api, commit }: { api: GithubApi; commit: GhCommit }) {
   const [open, setOpen] = useState(false);
-  const detail = useLoad(() => (open ? api.commit(commit.sha) : Promise.resolve(null)), [open]);
+  const detail = useLoad(() => api.commit(commit.sha), ["commit", commit.sha], { enabled: open });
   const [subject, ...rest] = commit.commit.message.split("\n");
   const body = rest.join("\n").trim();
   return (
@@ -343,7 +342,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const dialogs = useDialogs();
   const openMenu = useContextMenu();
 
-  const pull = useLoad(() => api.pull(number));
+  const pull = useLoad(() => api.pull(number), ["pull", number]);
   const talk = useLoad(async () => {
     const [comments, reviews, reviewComments, threads, decision] = await Promise.all([
       api.comments(number),
@@ -353,13 +352,12 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
       api.reviewDecision(number).catch(() => null),
     ]);
     return { comments, reviews, reviewComments, threads, decision };
-  });
+  }, ["talk", number]);
   const sha = pull.data?.head.sha;
-  const checks = useLoad(() => (sha ? api.checks(sha).then((c) => c.check_runs) : Promise.resolve([])), [sha]);
-  const files = useLoad(() => (tab === "files" ? api.pullFiles(number) : Promise.resolve(null)), [tab === "files"]);
-  const commits = useLoad(() => (tab === "commits" ? api.pullCommits(number) : Promise.resolve(null)), [tab === "commits"]);
-  const repoInfo = useLoad(() => api.repo());
-  useRefresh(pull.reload, talk.reload, checks.reload, files.reload, commits.reload);
+  const checks = useLoad(() => api.checks(sha!).then((c) => c.check_runs), ["checks", sha], { enabled: !!sha });
+  const files = useLoad(() => api.pullFiles(number), ["files", number], { enabled: tab === "files" });
+  const commits = useLoad(() => api.pullCommits(number), ["commits", number], { enabled: tab === "commits" });
+  const repoInfo = useLoad(() => api.repo(), ["repo"]);
   const reloadAll = () => {
     pull.reload();
     talk.reload();
@@ -889,7 +887,7 @@ export function EditTitleBody(p: { title: string; body: string; onSave: (title: 
 
 /** Form for opening a pull request from a pushed branch. */
 export function NewPull(p: { api: GithubApi; head: string | null; branches: string[]; onCreated: (number: number) => void; onCancel: () => void }) {
-  const repo = useLoad(() => p.api.repo());
+  const repo = useLoad(() => p.api.repo(), ["repo"]);
   const [title, setTitle] = useState("");
   const [head, setHead] = useState(p.head ?? "");
   const [base, setBase] = useState("");
