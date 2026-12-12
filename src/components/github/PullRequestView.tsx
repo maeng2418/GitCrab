@@ -38,6 +38,7 @@ import {
   useGhPanels,
   CloseToGraph,
 } from "./shared";
+import { useAct } from "./useAct";
 
 export interface DetailProps {
   api: GithubApi;
@@ -339,7 +340,6 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const panels = useGhPanels();
   const { prefs, update } = usePrefs();
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
   const dialogs = useDialogs();
   const openMenu = useContextMenu();
 
@@ -360,27 +360,16 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const commits = useLoad(() => (tab === "commits" ? api.pullCommits(number) : Promise.resolve(null)), [tab === "commits"]);
   const repoInfo = useLoad(() => api.repo());
   useRefresh(pull.reload, talk.reload, checks.reload, files.reload, commits.reload);
-
-  if (!pull.data) return <Loading error={pull.error} loading="pull.detail.status.loading" failed="pull.detail.error.load" />;
-  const pr: GhPull = pull.data;
-  const state = pr.merged ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "open";
   const reloadAll = () => {
     pull.reload();
     talk.reload();
     onChanged();
   };
-  /** Runs a change, then re-reads the pull request; errors go to the toast. */
-  const act = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await work();
-      reloadAll();
-    } catch (e) {
-      onError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { run: act, busy } = useAct({ onError, onSuccess: reloadAll });
+
+  if (!pull.data) return <Loading error={pull.error} loading="pull.detail.status.loading" failed="pull.detail.error.load" />;
+  const pr: GhPull = pull.data;
+  const state = pr.merged ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "open";
 
   /** Like `act`, but the error goes back to the caller (a picker shows it and restores its state). */
   const apply = (work: () => Promise<unknown>) => work().then(reloadAll);

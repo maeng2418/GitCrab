@@ -3,7 +3,8 @@ import { clsx } from "clsx";
 import { dispatchInputs, duration, runState, RUN_LABEL, type GhJob, type GhRun, type GithubApi, type GhWorkflow } from "../../github";
 import { t, tn, type Key } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
-import { ago, errorText, Loading, StatePill, useLoad, useRefresh, PanelToggle, CloseToGraph } from "./shared";
+import { ago, Loading, StatePill, useLoad, useRefresh, PanelToggle, CloseToGraph } from "./shared";
+import { useAct } from "./useAct";
 
 /** Events named in words; any other event (push, pull_request…) is shown by its own name. */
 const EVENT_LABEL: Record<string, Key> = { workflow_dispatch: "actions.event.label.manual", schedule: "actions.event.label.schedule" };
@@ -71,14 +72,11 @@ export function RunDetail({
   const job: GhJob | null = jobs.data?.find((j) => j.id === jobId) ?? jobs.data?.find((j) => j.status === "in_progress") ?? jobs.data?.[0] ?? null;
   const jobDone = job?.status === "completed";
   const log = useLoad(() => (job && jobDone ? api.jobLog(job.id) : Promise.resolve(null)), [job?.id, jobDone]);
+  const { run: act } = useAct({ onError, onSuccess: () => (run.reload(), jobs.reload(), onChanged()) });
 
   if (!run.data) return <Loading error={run.error} loading="actions.run.status.loading" failed="actions.run.error.load" />;
   const r = run.data;
   const s = runState(r.status, r.conclusion);
-  const act = (work: () => Promise<unknown>) =>
-    void work()
-      .then(() => (run.reload(), jobs.reload(), onChanged()))
-      .catch((e) => onError(errorText(e)));
   const steps = job?.steps ?? [];
   const done = steps.filter((x) => x.status === "completed").length;
   const tail = (log.data ?? "")
@@ -196,8 +194,7 @@ export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: Git
   const [workflow, setWorkflow] = useState<GhWorkflow | null>(null);
   const [ref, setRef] = useState(defaultRef);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { run, busy, error } = useAct({ onSuccess: onDone, keepBusyOnSuccess: true });
   const chosen = workflow ?? workflows.data?.[0] ?? null;
   const inputs = useLoad(() => (chosen && ref ? api.fileText(chosen.path, ref).then(dispatchInputs) : Promise.resolve(undefined)), [chosen?.id, ref]);
   useEffect(() => setValues({}), [chosen?.id]);
@@ -208,18 +205,12 @@ export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: Git
   }, [onCancel]);
 
   const runnable = Array.isArray(inputs.data);
-  const start = async () => {
+  const start = () => {
     if (!chosen || !runnable) return;
-    setBusy(true);
-    setError(null);
-    try {
+    void run(async () => {
       const sent = Object.fromEntries((inputs.data ?? []).map((i) => [i.name, values[i.name] ?? i.default]).filter(([, v]) => v !== ""));
       await api.dispatch(chosen.id, ref, sent);
-      onDone();
-    } catch (e) {
-      setError(errorText(e));
-      setBusy(false);
-    }
+    });
   };
   return (
     <div className="dialog-backdrop" onMouseDown={onCancel}>

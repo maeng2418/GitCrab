@@ -4,34 +4,24 @@ import { t, tn } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
 import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
 import { EditTitleBody, IssueSidebar, type DetailProps } from "./PullRequestView";
+import { useAct } from "./useAct";
 
 export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: DetailProps) {
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
   const openMenu = useContextMenu();
   const panels = useGhPanels();
   const issue = useLoad(() => api.issue(number));
   const comments = useLoad(() => api.comments(number));
   useRefresh(issue.reload, comments.reload);
-
-  if (!issue.data) return <Loading error={issue.error} loading="issue.detail.status.loading" failed="issue.detail.error.load" />;
-  const it = issue.data;
   const reloadAll = () => {
     issue.reload();
     comments.reload();
     onChanged();
   };
-  const act = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await work();
-      reloadAll();
-    } catch (e) {
-      onError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { run: act, busy } = useAct({ onError, onSuccess: reloadAll });
+
+  if (!issue.data) return <Loading error={issue.error} loading="issue.detail.status.loading" failed="issue.detail.error.load" />;
+  const it = issue.data;
   const close = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     openMenu({ clientX: r.left, clientY: r.top - 70 }, [

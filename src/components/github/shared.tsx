@@ -11,6 +11,7 @@ import { Resizer } from "../Resizer";
 import { CloseIcon, PanelIcon } from "../icons";
 import { t, type Key } from "../../i18n";
 import { errorText } from "../../errors";
+import { useAct } from "./useAct";
 
 export { errorText };
 
@@ -247,20 +248,10 @@ export function Composer(p: {
   /** Lets an empty text through (a description is optional). */ allowEmpty?: boolean;
 }) {
   const [body, setBody] = useState(p.initial ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    if ((!body.trim() && !p.allowEmpty) || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await p.onSubmit(body.trim());
-      setBody("");
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+  const { run, busy, error } = useAct({ onSuccess: () => setBody("") });
+  const submit = () => {
+    if (!body.trim() && !p.allowEmpty) return;
+    void run(() => p.onSubmit(body.trim()));
   };
   return (
     <div className="gh-composer">

@@ -5,6 +5,7 @@ import { api, type RemoteRepo } from "../api";
 import { profileKey, useProfiles } from "../profiles";
 import { t } from "../i18n";
 import { errorText } from "../errors";
+import { useAct } from "./github/useAct";
 import { BranchIcon, RemoteIcon } from "./icons";
 
 /** Cached per profile: each profile can list a different GitHub account. */
@@ -84,8 +85,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   const [shallow, setShallow] = useState(false);
   const [branch, setBranch] = useState("main");
   const [readme, setReadme] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { run, busy, error, reset } = useAct<string>({ onSuccess: onDone, keepBusyOnSuccess: true });
   const [listOpen, setListOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
   // Clone sources, as in GitKraken: a pasted URL, or a repository picked from GitHub.com.
@@ -147,18 +147,13 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
     const dir = await open({ directory: true, defaultPath: parent || undefined, title: clone ? t("newRepo.location.title.clone") : t("newRepo.location.title.create") });
     if (typeof dir === "string") setParent(dir);
   };
-  const submit = async () => {
+  const submit = () => {
     if (!ready) return;
-    setBusy(true);
-    setError(null);
-    try {
+    void run(async () => {
       const path = clone ? await api.cloneRepo(cloneUrl.trim(), parent, name.trim() || null, shallow) : await api.initRepo(parent, folder, branch, readme);
       localStorage.setItem(PARENT_KEY, parent);
-      onDone(path);
-    } catch (e) {
-      setError(errorText(e));
-      setBusy(false);
-    }
+      return path;
+    });
   };
 
   return (
@@ -192,7 +187,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                 disabled={busy}
                 onClick={() => {
                   setSource(id);
-                  setError(null);
+                  reset();
                 }}
               >
                 {id === "url" ? <RemoteIcon size={14} /> : <BranchIcon size={14} />}
