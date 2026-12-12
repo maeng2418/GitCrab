@@ -19,7 +19,7 @@ export const GhIssueSchema = z.looseObject({
   title: z.string(),
   body: z.string().nullable(),
   state: z.enum(["open", "closed"]),
-  user: GhUser,
+  user: GhUser.nullable(),
   labels: z.array(GhLabel),
   assignees: z.array(GhUser),
   milestone: z.looseObject({ number: z.number(), title: z.string() }).nullable(),
@@ -48,7 +48,7 @@ export const GhPullSchema = GhIssueSchema.extend({
 export const GhCommentSchema = z.looseObject({
   id: z.number(),
   body: z.string(),
-  user: GhUser,
+  user: GhUser.nullable(),
   created_at: z.string(),
 });
 
@@ -65,7 +65,7 @@ export const GhRunSchema = z.looseObject({
   created_at: z.string(),
   run_started_at: z.string(),
   updated_at: z.string(),
-  actor: GhUser,
+  actor: GhUser.nullable(),
   html_url: z.string(),
 });
 

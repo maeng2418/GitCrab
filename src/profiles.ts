@@ -2,7 +2,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { api } from "./api";
 import type { GitConfig } from "./types";
 import { lookup, resolveLanguage } from "./i18n";
-import { ProfileListSchema } from "./schemas";
+import { ProfileSchema } from "./schemas";
 
 /**
  * An app profile (e.g. work / personal). Each profile has its own preferences, open tabs and
@@ -46,11 +46,27 @@ export function initProfiles(
   makeId: () => string = newProfileId,
   defaultLabel: string = lookup("profile.default.label", "ko"),
 ): { profiles: Profile[]; activeId: string } {
-  const saved = ProfileListSchema.safeParse(parse(store.getItem(LIST_KEY)));
-  if (saved.success && saved.data.length > 0) {
-    const profiles = saved.data;
-    const active = store.getItem(ACTIVE_KEY);
-    return { profiles, activeId: profiles.some((p) => p.id === active) ? active! : profiles[0].id };
+  const raw = parse(store.getItem(LIST_KEY));
+  if (Array.isArray(raw) && raw.length > 0) {
+    // Validate per entry: one malformed profile must not wipe the whole list and orphan every
+    // profile's scoped keys. An entry with a usable id survives with its missing fields blanked.
+    const profiles: Profile[] = [];
+    for (const entry of raw) {
+      const parsed = ProfileSchema.safeParse(entry);
+      if (parsed.success) {
+        profiles.push(parsed.data);
+        continue;
+      }
+      const e = entry as Record<string, unknown> | null;
+      if (e && typeof e.id === "string") {
+        const text = (v: unknown) => (typeof v === "string" ? v : "");
+        profiles.push({ id: e.id, label: text(e.label), name: text(e.name), email: text(e.email), ...(typeof e.github === "string" ? { github: e.github } : {}) });
+      }
+    }
+    if (profiles.length > 0) {
+      const active = store.getItem(ACTIVE_KEY);
+      return { profiles, activeId: profiles.some((p) => p.id === active) ? active! : profiles[0].id };
+    }
   }
 
   const { profiles: old, ...legacyPrefs } = (parse(store.getItem("gitcrab.prefs")) ?? {}) as Record<string, unknown>;

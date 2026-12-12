@@ -39,6 +39,25 @@ describe("profiles", () => {
     const store = fakeStore({ "gitcrab.profiles": JSON.stringify([home]), "gitcrab.activeProfile": "deleted" });
     expect(initProfiles(store)).toEqual({ profiles: [home], activeId: "h" });
   });
+  it("keeps every salvageable profile when one entry is malformed", () => {
+    const store = fakeStore({
+      "gitcrab.profiles": JSON.stringify([home, { id: "w", label: "회사", name: null, email: "w@corp.example", github: null }]),
+      "gitcrab.activeProfile": "w",
+      "gitcrab.prefs:w": '{"zoom":1.2}',
+    });
+    const { profiles, activeId } = initProfiles(store, () => "fresh");
+    expect(profiles.map((p) => p.id)).toEqual(["h", "w"]);
+    expect(activeId).toBe("w");
+    expect(profiles[1]).toEqual({ id: "w", label: "회사", name: "", email: "w@corp.example" });
+    // No first-run reset: the profile's scoped keys stay reachable.
+    expect(store.data["gitcrab.prefs:w"]).toBe('{"zoom":1.2}');
+  });
+  it("starts fresh only when no saved entry has a usable id", () => {
+    const store = fakeStore({ "gitcrab.profiles": JSON.stringify([{ label: "no id" }, 42]) });
+    const { profiles, activeId } = initProfiles(store, () => "p1");
+    expect(profiles.map((p) => p.id)).toEqual(["p1"]);
+    expect(activeId).toBe("p1");
+  });
   it("writes only the author fields that differ and never blanks them", () => {
     expect(identityChanges(home, { "user.name": "Old", "user.email": "kim@home.example" })).toEqual([["user.name", "Kim"]]);
     expect(identityChanges({ ...home, name: " ", email: "" }, { "user.name": "Old" })).toEqual([]);

@@ -116,7 +116,7 @@ export function RunDetail({
           <CloseToGraph />
         </div>
         <div className="dim small">
-          <strong className="gh-strong">{r.actor.login}</strong> · {r.name} · {eventLabel(r.event)} · <span className="mono gh-ref">{r.head_branch ?? ""}</span> ·{" "}
+          <strong className="gh-strong">{r.actor?.login ?? "ghost"}</strong> · {r.name} · {eventLabel(r.event)} · <span className="mono gh-ref">{r.head_branch ?? ""}</span> ·{" "}
           {tn("actions.run.label.commit", { sha: <span className="mono">{r.head_sha.slice(0, 7)}</span> })} ·{" "}
           {active
             ? `${t("actions.run.status.elapsed", { time: duration(r.run_started_at, null) })} · ${t("actions.run.status.autoRefresh")}`

@@ -94,4 +94,30 @@ describe("keyboard navigation", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(focused()).toBe(opener);
   });
+
+  it("opens a submenu on hover without taking focus, even after keyboard use", async () => {
+    setup();
+    await waitFor(() => expect(focused()).toHaveTextContent("First"));
+    press("ArrowDown");
+    await waitFor(() => expect(focused()).toHaveTextContent("More"));
+    press("ArrowRight");
+    const nested = await screen.findByRole("menuitem", { name: "Nested" });
+    await waitFor(() => expect(focused()).toBe(nested));
+    press("ArrowLeft");
+    await waitFor(() => expect(focused()).toHaveTextContent("More"));
+    // Hover the same parent again: the submenu opens but focus stays on the parent item.
+    fireEvent.mouseOver(screen.getByText("More").closest("li")!);
+    await screen.findByRole("menuitem", { name: "Nested" });
+    expect(focused()).toHaveTextContent("More");
+  });
+
+  it("closes a hover-opened submenu when the keyboard moves on", async () => {
+    setup();
+    await waitFor(() => expect(focused()).toHaveTextContent("First"));
+    fireEvent.mouseOver(screen.getByText("More").closest("li")!);
+    await screen.findByRole("menuitem", { name: "Nested" });
+    press("ArrowDown");
+    await waitFor(() => expect(focused()).toHaveTextContent("Last"));
+    expect(screen.queryByRole("menuitem", { name: "Nested" })).toBeNull();
+  });
 });

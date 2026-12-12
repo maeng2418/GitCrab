@@ -78,6 +78,12 @@ describe("GitHub read schemas", () => {
   it("accepts a run with a null conclusion (still going)", () => {
     expect(GhRunSchema.safeParse({ ...run, status: "in_progress", conclusion: null, head_branch: null }).success).toBe(true);
   });
+  it("accepts a ghost (null) author on issues, pulls, comments and runs", () => {
+    expect(GhIssueSchema.safeParse({ ...issue, user: null }).success).toBe(true);
+    expect(GhPullSchema.safeParse({ ...pull, user: null }).success).toBe(true);
+    expect(GhCommentSchema.safeParse({ id: 1, body: "hi", user: null, created_at: "2026-01-01T00:00:00Z" }).success).toBe(true);
+    expect(GhRunSchema.safeParse({ ...run, actor: null }).success).toBe(true);
+  });
   it("accepts the runs envelope", () => {
     expect(RunsEnvelopeSchema.safeParse({ total_count: 1, workflow_runs: [run] }).success).toBe(true);
   });

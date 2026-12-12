@@ -85,13 +85,20 @@ function MenuList({
     let i = active ?? (dir > 0 ? -1 : 0);
     for (let k = 0; k < n; k++) {
       i = (i + dir + n) % n;
-      if (usable(i)) return setActive(i);
+      if (usable(i)) {
+        // Moving the highlight leaves a hover-opened submenu behind; it belongs to the old item.
+        setOpenSub(null);
+        return setActive(i);
+      }
     }
   };
   const edge = (dir: 1 | -1) => {
     for (let k = 0; k < list.length; k++) {
       const i = dir === 1 ? k : list.length - 1 - k;
-      if (usable(i)) return setActive(i);
+      if (usable(i)) {
+        setOpenSub(null);
+        return setActive(i);
+      }
     }
   };
   const openAt = (i: number) => {
@@ -158,6 +165,8 @@ function MenuList({
               if (item.disabled) return;
               setActive(i);
               setOpenSub(item.submenu ? i : null);
+              // Hover opens without taking focus: a stale enter count would focus the first item.
+              setSubEnter(0);
             }}
             onClick={(e) => {
               e.stopPropagation();
@@ -181,6 +190,7 @@ function MenuList({
                 onDone={onDone}
                 onBack={() => {
                   setOpenSub(null);
+                  setSubEnter(0);
                   setActive(i);
                   itemRefs.current[i]?.focus({ preventScroll: true });
                 }}

@@ -58,7 +58,7 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
             <h2>
               {it.title} <span className="dim">#{it.number}</span>
             </h2>
-            {it.user.login === me && (
+            {it.user?.login === me && (
               <button className="btn" onClick={() => setEditing((v) => !v)}>
                 {editing ? t("issue.detail.action.cancelEdit") : t("issue.detail.action.edit")}
               </button>
@@ -70,7 +70,8 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
             <CloseToGraph />
           </div>
           <div className="dim small">
-            {tn("issue.detail.status.openedBy", { user: <strong className="gh-strong">{it.user.login}</strong> })} · {t("issue.detail.status.commentCount", { n: it.comments })}
+            {tn("issue.detail.status.openedBy", { user: <strong className="gh-strong">{it.user?.login ?? "ghost"}</strong> })} ·{" "}
+            {t("issue.detail.status.commentCount", { n: it.comments })}
             {it.locked ? ` · ${t("issue.detail.status.locked")}` : ""}
           </div>
         </header>
@@ -84,16 +85,22 @@ export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: 
                 onSave={(title, body) => api.updateIssue(number, { title, body }).then(() => (setEditing(false), reloadAll()))}
               />
             ) : (
-              <CommentCard login={it.user.login} time={it.created_at} body={it.body} canEdit={false} onTasks={(body) => api.updateIssue(number, { body }).then(issue.reload)} />
+              <CommentCard
+                login={it.user?.login ?? "ghost"}
+                time={it.created_at}
+                body={it.body}
+                canEdit={false}
+                onTasks={(body) => api.updateIssue(number, { body }).then(issue.reload)}
+              />
             )}
             {!comments.data && <Loading error={comments.error} loading="issue.comments.status.loading" failed="issue.comments.error.load" />}
             {comments.data?.map((c) => (
               <CommentCard
                 key={c.id}
-                login={c.user.login}
+                login={c.user?.login ?? "ghost"}
                 time={c.created_at}
                 body={c.body}
-                canEdit={c.user.login === me}
+                canEdit={c.user?.login === me}
                 onEdit={(body) => api.editComment(c.id, body).then(comments.reload)}
                 onDelete={() => api.deleteComment(c.id).then(reloadAll)}
               />

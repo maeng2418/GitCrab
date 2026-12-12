@@ -23,7 +23,8 @@ export interface GhIssue {
   title: string;
   body: string | null;
   state: "open" | "closed";
-  user: GhUser;
+  /** null when the account was deleted (ghost). */
+  user: GhUser | null;
   labels: GhLabel[];
   assignees: GhUser[];
   milestone: { number: number; title: string } | null;
@@ -51,7 +52,7 @@ export interface GhPull extends GhIssue {
 export interface GhComment {
   id: number;
   body: string;
-  user: GhUser;
+  user: GhUser | null;
   created_at: string;
 }
 /** A comment attached to a line of the diff. */
@@ -67,7 +68,7 @@ export interface GhReviewComment extends GhComment {
 }
 export interface GhReview {
   id: number;
-  user: GhUser;
+  user: GhUser | null;
   state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING";
   body: string;
   submitted_at: string;
@@ -102,7 +103,7 @@ export interface GhRun {
   created_at: string;
   run_started_at: string;
   updated_at: string;
-  actor: GhUser;
+  actor: GhUser | null;
   html_url: string;
 }
 export interface GhJob {

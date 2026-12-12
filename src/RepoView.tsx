@@ -4,7 +4,7 @@ import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
 import { planRefresh, wipFlipped } from "./refreshPlan";
-import { isDialogOpen, isOverlayOpen } from "./overlayGuard";
+import { isOverlayOpen } from "./overlayGuard";
 import type {
   Action,
   UndoState,
@@ -172,8 +172,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     if (!ghRoute || !active) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      // Escape inside a field belongs to that field; a dialog or menu closes itself.
-      if (e.key === "Escape" && !isDialogOpen() && !el?.closest("input, textarea, select")) setGhRoute(null);
+      // Escape inside a field belongs to that field; the top overlay (Preferences included) closes itself.
+      if (e.key === "Escape" && !isOverlayOpen() && !el?.closest("input, textarea, select")) setGhRoute(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

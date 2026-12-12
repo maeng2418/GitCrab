@@ -155,7 +155,7 @@ function Thread(p: {
         </span>
         <span className="dim">
           {p.root.line ? `${t("pull.thread.label.line", { line: p.root.line })} · ` : ""}
-          {t("pull.thread.status.commentCount", { n: p.comments.length })} · {p.root.user.login}
+          {t("pull.thread.status.commentCount", { n: p.comments.length })} · {p.root.user?.login ?? "ghost"}
         </span>
       </button>
     );
@@ -193,10 +193,10 @@ function Thread(p: {
         <CommentCard
           key={c.id}
           bare
-          login={c.user.login}
+          login={c.user?.login ?? "ghost"}
           time={c.created_at}
           body={c.body}
-          canEdit={c.user.login === p.me}
+          canEdit={c.user?.login === p.me}
           onEdit={(body) => p.onEdit(c.id, body)}
           onDelete={() => p.onDelete(c.id)}
         />
@@ -377,7 +377,10 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const reviews = talk.data?.reviews.filter((r) => r.state !== "PENDING") ?? [];
   // Latest verdict per reviewer; plain comments do not replace an approval or a change request.
   const verdicts = new Map<string, string>();
-  for (const r of reviews) if (r.state !== "COMMENTED" || !verdicts.has(r.user.login)) verdicts.set(r.user.login, r.state);
+  for (const r of reviews) {
+    const login = r.user?.login ?? "ghost";
+    if (r.state !== "COMMENTED" || !verdicts.has(login)) verdicts.set(login, r.state);
+  }
   const approvals = [...verdicts.values()].filter((s) => s === "APPROVED").length;
   const changes = [...verdicts.values()].filter((s) => s === "CHANGES_REQUESTED").length;
   const checkStates = (checks.data ?? []).map((c) => runState(c.status, c.conclusion));
@@ -444,10 +447,10 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
       node: (
         <CommentCard
           key={`c${c.id}`}
-          login={c.user.login}
+          login={c.user?.login ?? "ghost"}
           time={c.created_at}
           body={c.body}
-          canEdit={c.user.login === me}
+          canEdit={c.user?.login === me}
           onEdit={(body) => api.editComment(c.id, body).then(talk.reload)}
           onDelete={() => api.deleteComment(c.id).then(talk.reload)}
         />
@@ -470,7 +473,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                 </span>
                 <span>
                   {tn("pull.timeline.message.review", {
-                    user: <strong>{r.user.login}</strong>,
+                    user: <strong>{r.user?.login ?? "ghost"}</strong>,
                     verdict: <span className={clsx("gh-verdict", state)}>{t(REVIEW_LABEL[r.state])}</span>,
                   })}{" "}
                   <span className="dim">· {ago(r.submitted_at)}</span>
@@ -486,8 +489,8 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           node: (
             <section key={`r${r.id}`} className={clsx("gh-review-card", state)}>
               <header className="gh-review-card-head">
-                <Avatar login={r.user.login} size={28} />
-                <strong>{r.user.login}</strong>
+                <Avatar login={r.user?.login ?? "ghost"} size={28} />
+                <strong>{r.user?.login ?? "ghost"}</strong>
                 <span className={clsx("gh-review-badge", state)}>{t(REVIEW_LABEL[r.state])}</span>
                 <span className="dim small">
                   {ago(r.submitted_at)}
@@ -552,7 +555,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             <h2>
               {pr.title} <span className="dim">#{pr.number}</span>
             </h2>
-            {pr.user.login === me && pr.state === "open" && (
+            {pr.user?.login === me && pr.state === "open" && (
               <button className="btn" onClick={() => setEditing((v) => !v)}>
                 {editing ? t("pull.detail.action.cancelEdit") : t("pull.detail.action.edit")}
               </button>
@@ -565,7 +568,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           </div>
           <div className="dim small">
             {tn("pull.detail.status.mergeRequest", {
-              user: <strong className="gh-strong">{pr.user.login}</strong>,
+              user: <strong className="gh-strong">{pr.user?.login ?? "ghost"}</strong>,
               head: <span className="mono gh-ref">{pr.head.ref}</span>,
               base: <span className="mono gh-ref">{pr.base.ref}</span>,
             })}{" "}
@@ -664,7 +667,13 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                     onSave={(title, body) => api.updatePull(number, { title, body }).then(() => (setEditing(false), reloadAll()))}
                   />
                 ) : (
-                  <CommentCard login={pr.user.login} time={pr.created_at} body={pr.body} canEdit={false} onTasks={(body) => api.updatePull(number, { body }).then(pull.reload)} />
+                  <CommentCard
+                    login={pr.user?.login ?? "ghost"}
+                    time={pr.created_at}
+                    body={pr.body}
+                    canEdit={false}
+                    onTasks={(body) => api.updatePull(number, { body }).then(pull.reload)}
+                  />
                 )}
                 {!talk.data && <Loading error={talk.error} loading="pull.talk.status.loading" failed="pull.talk.error.load" />}
                 {threads.length > 0 && (
@@ -764,7 +773,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           <span>{t("pull.sidebar.title")}</span>
         </div>
         {pr.state === "open" && (
-          <ReviewBox own={pr.user.login === me} mine={verdicts.get(me) ?? null} onSubmit={(event, body) => api.submitReview(number, event, body).then(reloadAll)} />
+          <ReviewBox own={pr.user?.login === me} mine={verdicts.get(me) ?? null} onSubmit={(event, body) => api.submitReview(number, event, body).then(reloadAll)} />
         )}
         <SideSection
           title={t("pull.reviewers.title")}
@@ -772,7 +781,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           picker={{
             placeholder: t("pull.reviewers.placeholder.search"),
             empty: t("pull.reviewers.empty"),
-            load: () => api.assignable().then((users) => users.map((u) => u.login).filter((l) => l !== pr.user.login)),
+            load: () => api.assignable().then((users) => users.map((u) => u.login).filter((l) => l !== pr.user?.login)),
             selected: pr.requested_reviewers.map((u) => u.login),
             onChange: (_next, name, on) => apply(() => (on ? api.requestReviewers(number, [name]) : api.removeReviewers(number, [name]))),
           }}
