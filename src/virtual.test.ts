@@ -18,6 +18,13 @@ test("clamps to the list", () => {
   expect(visibleRange(0, 600, 0, 28, 12, 8)).toEqual({ start: 0, end: 0 });
 });
 
+test("step 1 gives the repo picker's exact row window", () => {
+  expect(visibleRange(0, 280, 5000, 28, 6, 1)).toEqual({ start: 0, end: 16 });
+  expect(visibleRange(137, 280, 5000, 28, 6, 1)).toEqual({ start: 0, end: 21 });
+  expect(visibleRange(2800, 280, 5000, 28, 6, 1)).toEqual({ start: 94, end: 116 });
+  expect(visibleRange(99999, 280, 50, 28, 6, 1)).toEqual({ start: 50, end: 50 });
+});
+
 test("variable heights: finds the window by offset", () => {
   const heights = [28, 24, 24, 24, 28, 24, 24];
   const tops = [0, 28, 52, 76, 100, 128, 152];

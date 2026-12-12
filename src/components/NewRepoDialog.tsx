@@ -11,6 +11,7 @@ import { profileKey, useProfiles } from "../profiles";
 import { t } from "../i18n";
 import { errorText } from "../errors";
 import { ReposCacheSchema } from "../schemas";
+import { visibleRange } from "../virtual";
 import { useAct } from "./github/useAct";
 import { BranchIcon, RemoteIcon } from "./icons";
 
@@ -122,8 +123,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   }, [options]);
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
-  const first = Math.max(0, Math.floor(scrollTop / OPTION_HEIGHT) - OPTION_OVERSCAN);
-  const last = Math.min(rows.length, Math.ceil((scrollTop + LIST_HEIGHT) / OPTION_HEIGHT) + OPTION_OVERSCAN);
+  const { start, end } = visibleRange(scrollTop, LIST_HEIGHT, rows.length, OPTION_HEIGHT, OPTION_OVERSCAN, 1);
   /** Moves the keyboard cursor and keeps its row inside the viewport. */
   const moveCursor = (to: number) => {
     setCursor(to);
@@ -265,8 +265,8 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                     onMouseDown={(e) => e.preventDefault()}
                   >
                     <div style={{ height: rows.length * OPTION_HEIGHT, position: "relative" }}>
-                      {rows.slice(first, last).map((row, k) => {
-                        const top = (first + k) * OPTION_HEIGHT;
+                      {rows.slice(start, end).map((row, k) => {
+                        const top = (start + k) * OPTION_HEIGHT;
                         if (row.kind === "owner")
                           return (
                             <div key={`o:${row.owner}`} className="repo-owner" style={{ top }}>

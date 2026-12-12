@@ -145,3 +145,42 @@ describe("NewRepoDialog clone", () => {
     expect(api.cloneRepo).toHaveBeenCalledWith("https://github.com/org/picked.git", PARENT, null, false);
   });
 });
+
+describe("NewRepoDialog repo list", () => {
+  const MANY = Array.from({ length: 120 }, (_, i) => {
+    const owner = i < 60 ? "alpha" : "beta";
+    return { owner, name: `repo-${i}`, private: false, archived: false, url: `https://github.com/${owner}/repo-${i}.git` };
+  });
+
+  it("mounts only the visible window and re-windows on scroll", async () => {
+    vi.mocked(api.githubRepos).mockResolvedValue({ login: "me", repos: MANY });
+    setup("clone");
+    fireEvent.click(screen.getByRole("tab", { name: "GitHub.com" }));
+    const list = await screen.findByRole("listbox");
+    // 122 rows (2 owner headings + 120 repos), 16 mounted at the top.
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(15));
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    fireEvent.scroll(list, { target: { scrollTop: 2800 } });
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(22));
+    expect(screen.getByText("repo-92")).toBeInTheDocument();
+    expect(screen.queryByText("repo-0")).toBeNull();
+  });
+
+  it("picks the arrow-highlighted repo on Enter", async () => {
+    vi.mocked(api.githubRepos).mockResolvedValue({ login: "me", repos: MANY });
+    vi.mocked(api.cloneRepo).mockResolvedValue("/tmp/repos/repo-1");
+    const { onDone, submit } = setup("clone");
+    fireEvent.click(screen.getByRole("tab", { name: "GitHub.com" }));
+    const combo = await screen.findByRole("combobox");
+    await screen.findByRole("option", { name: /repo-0/ });
+    fireEvent.keyDown(combo, { key: "ArrowDown" });
+    const selected = screen.getAllByRole("option").filter((o) => o.getAttribute("aria-selected") === "true");
+    expect(selected).toHaveLength(1);
+    expect(selected[0].textContent).toContain("repo-1");
+    fireEvent.keyDown(combo, { key: "Enter" });
+    expect(combo).toHaveValue("alpha/repo-1");
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith("/tmp/repos/repo-1"));
+    expect(api.cloneRepo).toHaveBeenCalledWith("https://github.com/alpha/repo-1.git", PARENT, null, false);
+  });
+});
