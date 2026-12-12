@@ -136,10 +136,16 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
     if (top < el.scrollTop) el.scrollTop = top;
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
   };
+  // The listbox unmounts when closed, so the scroll offset has to reset with it or the
+  // reopened list renders a window far below its own scrollTop of 0.
+  const closeList = () => {
+    setListOpen(false);
+    setScrollTop(0);
+  };
   const pick = (r: RemoteRepo) => {
     setPicked(r);
     setQuery(`${r.owner}/${r.name}`);
-    setListOpen(false);
+    closeList();
   };
 
   const folder = clone ? name.trim() || cloneFolderName(cloneUrl) : name.trim();
@@ -229,10 +235,11 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                     setPicked(null);
                     setListOpen(true);
                     setCursor(0);
+                    setScrollTop(0);
                     if (listRef.current) listRef.current.scrollTop = 0;
                   }}
                   onFocus={() => setListOpen(true)}
-                  onBlur={() => setListOpen(false)}
+                  onBlur={closeList}
                   onKeyDown={(e) => {
                     const n = options.length;
                     if (n === 0) return;
@@ -249,7 +256,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                       // Headless UI's Escape listener lives on the window and skips prevented events.
                       e.preventDefault();
                       e.stopPropagation();
-                      setListOpen(false);
+                      closeList();
                     }
                   }}
                   disabled={busy}

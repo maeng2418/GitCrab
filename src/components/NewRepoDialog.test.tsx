@@ -166,6 +166,38 @@ describe("NewRepoDialog repo list", () => {
     expect(screen.queryByText("repo-0")).toBeNull();
   });
 
+  it("narrows a scrolled list back to the top when a search is typed", async () => {
+    vi.mocked(api.githubRepos).mockResolvedValue({ login: "me", repos: MANY });
+    setup("clone");
+    fireEvent.click(screen.getByRole("tab", { name: "GitHub.com" }));
+    const combo = await screen.findByRole("combobox");
+    const list = await screen.findByRole("listbox");
+    fireEvent.scroll(list, { target: { scrollTop: 2800 } });
+    await waitFor(() => expect(screen.getByText("repo-92")).toBeInTheDocument());
+    fireEvent.change(combo, { target: { value: "beta repo-119" } });
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    expect(screen.getByText("repo-119")).toBeInTheDocument();
+    expect(screen.getByText("beta")).toBeInTheDocument();
+    fireEvent.keyDown(combo, { key: "Enter" });
+    expect(combo).toHaveValue("beta/repo-119");
+  });
+
+  it("shows the top of the list again after it was scrolled, closed and reopened", async () => {
+    vi.mocked(api.githubRepos).mockResolvedValue({ login: "me", repos: MANY });
+    setup("clone");
+    fireEvent.click(screen.getByRole("tab", { name: "GitHub.com" }));
+    const combo = await screen.findByRole("combobox");
+    const list = await screen.findByRole("listbox");
+    fireEvent.scroll(list, { target: { scrollTop: 2800 } });
+    await waitFor(() => expect(screen.getByText("repo-92")).toBeInTheDocument());
+    fireEvent.blur(combo);
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    fireEvent.focus(combo);
+    const reopened = await screen.findByRole("listbox");
+    expect(reopened.scrollTop).toBe(0);
+    expect(screen.getAllByRole("option")[0].textContent).toContain("repo-0");
+  });
+
   it("picks the arrow-highlighted repo on Enter", async () => {
     vi.mocked(api.githubRepos).mockResolvedValue({ login: "me", repos: MANY });
     vi.mocked(api.cloneRepo).mockResolvedValue("/tmp/repos/repo-1");
