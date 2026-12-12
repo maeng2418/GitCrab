@@ -1,4 +1,5 @@
 import { memo, useEffect } from "react";
+import { clsx } from "clsx";
 import { countRender } from "../renderCount";
 import { usePrefs } from "../prefs";
 import type { FileChange, Status } from "../types";
@@ -34,7 +35,7 @@ function FileRow({
 }) {
   const { dir, name } = label;
   return (
-    <li className={`file-row${active ? " active" : ""}`} style={depth ? { paddingLeft: 10 + depth * 14 } : undefined} onClick={onOpen} title={file.path}>
+    <li className={clsx("file-row", active && "active")} style={depth ? { paddingLeft: 10 + depth * 14 } : undefined} onClick={onOpen} title={file.path}>
       <FileStatusIcon status={file.status} />
       <FileLabel dir={dir} name={name} />
       {extra && (
@@ -249,7 +250,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
             onKeyDown={onKeyDown}
             aria-label={t("commit.box.aria.summary")}
           />
-          <span className={`counter${summary.length > SUMMARY_SOFT_LIMIT ? " over" : ""}`}>{SUMMARY_SOFT_LIMIT - summary.length}</span>
+          <span className={clsx("counter", summary.length > SUMMARY_SOFT_LIMIT && "over")}>{SUMMARY_SOFT_LIMIT - summary.length}</span>
         </div>
         <textarea
           className="input"

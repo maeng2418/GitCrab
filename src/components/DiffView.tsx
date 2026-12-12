@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { countRender } from "../renderCount";
 import { capHunks, MAX_DIFF_LINES } from "../diffLimit";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
@@ -27,7 +28,7 @@ const UnifiedLines = memo(function UnifiedLines({ hunk, lang }: { hunk: Hunk; la
     <table className="hunk-lines mono">
       <tbody>
         {hunk.lines.map((line, li) => (
-          <tr key={li} className={`line ${line.kind}`}>
+          <tr key={li} className={clsx("line", line.kind)}>
             <td className="ln">{line.oldNo ?? ""}</td>
             <td className="ln">{line.newNo ?? ""}</td>
             <td className="sign">{sign(line)}</td>
@@ -48,24 +49,24 @@ function SplitHalf({ line, side, hl }: { line: DiffLine | null; side: "old" | "n
   if (!line) {
     return (
       <>
-        <td className={`ln filler ${at}`} />
-        <td className={`code filler ${at}`} />
+        <td className={clsx("ln filler", at)} />
+        <td className={clsx("code filler", at)} />
       </>
     );
   }
   if (line.kind === "meta") {
     return (
       <>
-        <td className={`ln ${at}`} />
-        <td className={`code eof-marker ${at}`}>{line.text}</td>
+        <td className={clsx("ln", at)} />
+        <td className={clsx("code eof-marker", at)}>{line.text}</td>
       </>
     );
   }
   const changed = line.kind === "add" || line.kind === "del";
   return (
     <>
-      <td className={`ln ${at} ${changed ? line.kind : ""}`}>{side === "old" ? line.oldNo : line.newNo}</td>
-      <td className={`code ${at} ${changed ? line.kind : ""}`}>
+      <td className={clsx("ln", at, changed && line.kind)}>{side === "old" ? line.oldNo : line.newNo}</td>
+      <td className={clsx("code", at, changed && line.kind)}>
         <span className="sign">{sign(line)}</span>
         <Code line={line} hl={hl} />
       </td>
@@ -228,20 +229,20 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
         <span className="spacer" />
         {canFull && !diff?.binary && (
           <div className="seg" role="group" aria-label={t("diff.header.aria.range")}>
-            <button className={`btn small${full ? "" : " on"}`} aria-pressed={!full} onClick={() => onFull(false)}>
+            <button className={clsx("btn small", !full && "on")} aria-pressed={!full} onClick={() => onFull(false)}>
               {t("diff.header.action.changes")}
             </button>
-            <button className={`btn small${full ? " on" : ""}`} aria-pressed={full} onClick={() => onFull(true)}>
+            <button className={clsx("btn small", full && "on")} aria-pressed={full} onClick={() => onFull(true)}>
               {t("diff.header.action.wholeFile")}
             </button>
           </div>
         )}
         {!diff?.binary && (
           <div className="seg" role="group" aria-label={t("diff.header.aria.viewMode")}>
-            <button className={`btn small${mode === "hunk" ? " on" : ""}`} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
+            <button className={clsx("btn small", mode === "hunk" && "on")} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
               Hunk
             </button>
-            <button className={`btn small${mode === "split" ? " on" : ""}`} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
+            <button className={clsx("btn small", mode === "split" && "on")} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
               Split
             </button>
           </div>
@@ -263,7 +264,7 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
       <div className="diff-main">
         <div
           ref={bodyRef}
-          className={`diff-body${prefs.wordWrap ? "" : " nowrap"}${prefs.showLineNumbers ? "" : " no-ln"}`}
+          className={clsx("diff-body", !prefs.wordWrap && "nowrap", !prefs.showLineNumbers && "no-ln")}
           // Split view: a drag selects only the side it started on. Set on the element directly so the
           // memoised rows do not re-render.
           onMouseDown={(e) => {

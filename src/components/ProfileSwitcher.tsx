@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { api } from "../api";
 import type { GitConfig } from "../types";
 import { appAuthor, clearLocalIdentity, effectiveIdentity, IDENTITY_EVENT, identityApplied, switchProfile, updateProfile, useProfiles, writeGlobalIdentity } from "../profiles";
@@ -6,6 +7,7 @@ import { authorColor, initials } from "../authors";
 import { useContextMenu, type MenuItem } from "./ContextMenu";
 import { ChevronDown } from "./icons";
 import { t } from "../i18n";
+import { errorText } from "../errors";
 
 interface Props {
   /** Repository of the active tab, or null on the new-tab page. */
@@ -46,7 +48,7 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
     if (name || email) updateProfile(active.id, { name, email });
   }, [config, active]);
 
-  const run = (work: Promise<void>) => void work.catch((e) => onError(String(e).replace(/^Error: /, "")));
+  const run = (work: Promise<void>) => void work.catch((e) => onError(errorText(e)));
   const identity = config ? effectiveIdentity(config, appAuthor(active, syncGitConfig)) : null;
   // Only a profile that is meant to be in ~/.gitconfig can be out of step with it.
   const outOfSync = syncGitConfig && !!active && !!config && !identityApplied(active, config);
@@ -76,7 +78,7 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
   ];
   return (
     <button
-      className={`tab-profile${outOfSync || overridden ? " warn" : ""}`}
+      className={clsx("tab-profile", (outOfSync || overridden) && "warn")}
       title={notes.filter(Boolean).join("\n")}
       aria-label={t("profile.switcher.aria.profile", { name: label })}
       onClick={(e) => {

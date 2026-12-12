@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 
 export type MenuItem =
   | "separator"
@@ -57,7 +58,7 @@ function MenuList({ items, x, y, onDone }: { items: MenuItem[]; x: number; y: nu
             role={item.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
             aria-checked={item.checked}
             aria-disabled={item.disabled}
-            className={`ctx-item${item.danger ? " danger" : ""}${item.disabled ? " disabled" : ""}${openSub === i ? " open" : ""}`}
+            className={clsx("ctx-item", item.danger && "danger", item.disabled && "disabled", openSub === i && "open")}
             onMouseEnter={() => setOpenSub(item.submenu ? i : null)}
             onClick={(e) => {
               e.stopPropagation();

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { clsx } from "clsx";
 import { api } from "../api";
 import type { RebasePlan, RebaseStep, RebaseStepKind } from "../types";
 import { t, tn, type Key } from "../i18n";
+import { errorText } from "../errors";
 
 const KINDS: { kind: RebaseStepKind; label: string; help: Key }[] = [
   { kind: "pick", label: "Pick", help: "rebase.step.help.pick" },
@@ -37,7 +39,7 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
         setPlan(p);
         setRows(p.commits.map((c) => ({ kind: "pick", sha: c.sha, message: null, original: c.message, author: c.author })));
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
   }, [repo, base]);
 
   useEffect(() => {
@@ -91,7 +93,7 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
           {rows.map((r, i) => (
             <li
               key={r.sha}
-              className={`rebase-row k-${r.kind}${dragIndex === i ? " dragging" : ""}`}
+              className={clsx("rebase-row", `k-${r.kind}`, dragIndex === i && "dragging")}
               draggable
               onDragStart={() => setDragIndex(i)}
               onDragOver={(e) => {

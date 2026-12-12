@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 import { t } from "../i18n";
 
 interface ConfirmOptions {
@@ -125,7 +126,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   <button className="btn" onClick={() => finish(false)}>
                     {t("common.ui.action.cancel")}
                   </button>
-                  <button className={`btn ${pending.opts.danger ? "danger" : "primary"}`} autoFocus onClick={() => finish(true)}>
+                  <button className={clsx("btn", pending.opts.danger ? "danger" : "primary")} autoFocus onClick={() => finish(true)}>
                     {pending.opts.confirmLabel ?? t("common.ui.action.ok")}
                   </button>
                 </div>

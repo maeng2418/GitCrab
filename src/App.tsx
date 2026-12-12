@@ -14,6 +14,7 @@ import { Preferences } from "./components/Preferences";
 import { RepoView } from "./RepoView";
 import { TooltipLayer } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
+import { errorText } from "./errors";
 
 // Tabs and recent repositories belong to the active profile.
 const TABS_KEY = profileKey("gitcrab.tabs");
@@ -21,7 +22,6 @@ const RECENT_KEY = profileKey("gitcrab.recent");
 const MAX_CLOSED = 10;
 
 const newId = () => Math.random().toString(36).slice(2, 10);
-const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
 function loadRecent(): string[] {
   try {

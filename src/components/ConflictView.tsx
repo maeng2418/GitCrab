@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { api } from "../api";
 import { markerLabel, parseConflicts, pickSide, serializeConflicts, unresolvedCount, type ConflictDoc, type ConflictSegment, type Segment, type Side } from "../conflict";
 import { usePrefs } from "../prefs";
@@ -6,17 +7,17 @@ import type { FileChange } from "../types";
 import { useEvent } from "../useEvent";
 import { FileStatusIcon } from "./DiffStats";
 import { t } from "../i18n";
+import { errorText } from "../errors";
 
 /** Unchanged lines shown on each side of a conflict; the rest is folded. */
 const CONTEXT = 3;
 /** Typing is saved this long after the last key. */
 const TYPING_DELAY = 500;
 
-const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 const rowsFor = (text: string) => Math.max(1, text.split("\n").length);
 
 function Code({ lines, tone }: { lines: string[]; tone?: "ours" | "theirs" }) {
-  return <pre className={`conflict-code mono${tone ? ` ${tone}` : ""}`}>{lines.length > 0 ? lines.join("\n") : " "}</pre>;
+  return <pre className={clsx("conflict-code mono", tone)}>{lines.length > 0 ? lines.join("\n") : " "}</pre>;
 }
 
 /** Unchanged text between conflicts: a few lines of context, the rest behind a button. */
@@ -223,7 +224,7 @@ export const ConflictView = memo(function ConflictView({ repo, file, epoch, busy
           {path}
         </span>
         {doc && (
-          <span className={`diff-scope${remaining > 0 ? " conflict-left" : ""}`}>
+          <span className={clsx("diff-scope", remaining > 0 && "conflict-left")}>
             {remaining > 0 ? t("diff.conflict.status.remaining", { n: remaining }) : t("diff.conflict.status.noneLeft")}
           </span>
         )}
@@ -231,7 +232,7 @@ export const ConflictView = memo(function ConflictView({ repo, file, epoch, busy
         {doc && (
           <>
             <button
-              className={`btn small${raw !== null ? " on" : ""}`}
+              className={clsx("btn small", raw !== null && "on")}
               aria-pressed={raw !== null}
               // Without a conflict block there is nothing but the text to show.
               disabled={raw !== null && !parseConflicts(raw).segments.some((s) => s.kind === "conflict")}
@@ -255,7 +256,7 @@ export const ConflictView = memo(function ConflictView({ repo, file, epoch, busy
           ✕
         </button>
       </div>
-      <div className={`diff-body conflict-body${prefs.wordWrap ? "" : " nowrap"}`} style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}>
+      <div className={clsx("diff-body conflict-body", !prefs.wordWrap && "nowrap")} style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}>
         {error && <div className="empty">{error}</div>}
         {!error && !doc && <div className="empty">{t("common.ui.status.loading")}</div>}
         {doc && raw !== null && (

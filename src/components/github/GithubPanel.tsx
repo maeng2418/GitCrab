@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { clsx } from "clsx";
 import { invoke } from "@tauri-apps/api/core";
 import { github, runState, RUN_LABEL, type Gh, type GhIssue } from "../../github";
 import { ChevronDown, ChevronRight, CloseIcon, PlusIcon } from "../icons";
@@ -7,6 +8,7 @@ import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
 import { useEvent } from "../../useEvent";
 import { t } from "../../i18n";
+import { errorText } from "../../errors";
 import { NewPull, PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
 import { DispatchDialog, RunDetail, RunRow } from "./ActionsView";
@@ -38,8 +40,8 @@ interface Props {
 function IssueRow({ item, selected, onClick }: { item: GhIssue; selected: boolean; onClick: () => void }) {
   return (
     <li>
-      <button className={`gh-row${selected ? " on" : ""}`} onClick={onClick}>
-        <span className={`gh-state-dot ${item.state}${item.draft ? " draft" : ""}`} aria-hidden />
+      <button className={clsx("gh-row", selected && "on")} onClick={onClick}>
+        <span className={clsx("gh-state-dot", item.state, item.draft && "draft")} aria-hidden />
         <span className="gh-row-main">
           <span className="gh-row-title">{item.title}</span>
           <span className="gh-row-meta dim small">
@@ -98,7 +100,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, []);
-  const openUrl = (url: string) => void invoke("open_url", { url }).catch((e) => onError(String(e)));
+  const openUrl = (url: string) => void invoke("open_url", { url }).catch((e) => onError(errorText(e)));
   const q = query.trim().toLowerCase();
   const match = (text: string, n: number) => !q || text.toLowerCase().includes(q) || `#${n}`.includes(q);
   const login = me.data?.login ?? "";
@@ -134,10 +136,10 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                   />
-                  <button className={`gh-chip${state === "open" ? " on" : ""}`} aria-pressed={state === "open"} onClick={() => setState("open")}>
+                  <button className={clsx("gh-chip", state === "open" && "on")} aria-pressed={state === "open"} onClick={() => setState("open")}>
                     Open
                   </button>
-                  <button className={`gh-chip${state === "closed" ? " on" : ""}`} aria-pressed={state === "closed"} onClick={() => setState("closed")}>
+                  <button className={clsx("gh-chip", state === "closed" && "on")} aria-pressed={state === "closed"} onClick={() => setState("closed")}>
                     Closed
                   </button>
                 </div>
@@ -243,7 +245,7 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
   );
   const row = (kind: GhKind, id: number, title: string, meta: React.ReactNode, dot: React.ReactNode) => (
     <li key={id}>
-      <button className={`gh-nav-pull${route?.kind === kind && route.id === id ? " on" : ""}`} title={title} onClick={() => onRoute({ kind, id })}>
+      <button className={clsx("gh-nav-pull", route?.kind === kind && route.id === id && "on")} title={title} onClick={() => onRoute({ kind, id })}>
         {dot}
         <span className="gh-nav-pull-text">
           <span className="gh-row-title">{title}</span>
@@ -286,7 +288,7 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
                 p.number,
                 p.title,
                 `#${p.number} · ${p.author?.login ?? "ghost"}${p.isDraft ? " · Draft" : ""}`,
-                <span className={`gh-state-dot open${p.isDraft ? " draft" : ""}`} aria-hidden />,
+                <span className={clsx("gh-state-dot open", p.isDraft && "draft")} aria-hidden />,
               ),
             ),
             t("github.nav.empty.pulls"),
@@ -319,7 +321,7 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
           list(
             (data?.runs ?? []).map((r) => {
               const s = runState(r.status, r.conclusion);
-              return row("actions", r.id, r.display_title, `${r.name} · ${t(RUN_LABEL[s])}`, <span className={`gh-nav-run ${s}`} aria-hidden />);
+              return row("actions", r.id, r.display_title, `${r.name} · ${t(RUN_LABEL[s])}`, <span className={clsx("gh-nav-run", s)} aria-hidden />);
             }),
             t("github.nav.empty.runs"),
           ),

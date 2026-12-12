@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { clsx } from "clsx";
 import { t } from "../i18n";
 
 interface Props {
@@ -40,7 +41,7 @@ export function Resizer({ value, min, max, onChange, onReset, invert, className,
 
   return (
     <div
-      className={`resizer${axis === "y" ? " resizer-y" : ""}${className ? ` ${className}` : ""}`}
+      className={clsx("resizer", axis === "y" && "resizer-y", className)}
       role="separator"
       aria-orientation={axis === "y" ? "horizontal" : "vertical"}
       aria-label={label}

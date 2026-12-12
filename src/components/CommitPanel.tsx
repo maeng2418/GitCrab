@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
+import { clsx } from "clsx";
 import { countRender } from "../renderCount";
 import { api } from "../api";
 import { DEFAULT_PREFS, usePrefs } from "../prefs";
@@ -177,7 +178,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
         </div>
       ) : (
         <div
-          className={`commit-message-box${rewordPlan ? " editable" : ""}`}
+          className={clsx("commit-message-box", rewordPlan && "editable")}
           style={{ maxHeight: layout.messageBox }}
           onDoubleClick={rewordPlan ? startReword : undefined}
           title={rewordPlan ? t("commit.reword.tooltip.doubleClick") : undefined}
@@ -261,7 +262,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
           defaultOpen={viewAll ? (dir) => changedDirs.has(dir) : undefined}
           renderFile={(f, { dir, name }, depth) => (
             <li
-              className={`file-row${activePath === f.path ? " active" : ""}${f.status ? "" : " unchanged"}`}
+              className={clsx("file-row", activePath === f.path && "active", !f.status && "unchanged")}
               style={depth ? { paddingLeft: 10 + depth * 14 } : undefined}
               onClick={() => onOpenFile(f)}
               title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}

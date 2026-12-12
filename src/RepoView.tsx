@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
@@ -47,6 +48,7 @@ import { canonicalRepo, githubRepo, type Gh } from "./github";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
 import { failuresBeforeWarning, fetchRound, WAKE_SETTLE_MS } from "./autoFetch";
 import { GH_REFRESH } from "./components/github/shared";
+import { errorText } from "./errors";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
 const WIP = "WIP";
@@ -61,8 +63,6 @@ export function fetchFailureReason(output: string): string {
     .filter(Boolean);
   return lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines[lines.length - 1] ?? t("repo.autoFetch.error.unknown");
 }
-
-const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
 // One whole sentence per operation: word order and particles differ by language.
 const OPERATION_STATUS: Record<Operation, Key> = {
@@ -849,7 +849,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const soloLabels = visibility.solo.map((r) => r.replace(/^refs\/(heads|remotes|tags)\//, ""));
 
   return (
-    <div className={`repo-view${busy ? " busy" : ""}`} aria-busy={!!busy}>
+    <div className={clsx("repo-view", busy && "busy")} aria-busy={!!busy}>
       <Toolbar
         repoName={repoName}
         repoPath={repo}
@@ -1099,7 +1099,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       )}
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`} role={t.kind === "error" ? "alert" : "status"}>
+          <div key={t.id} className={clsx("toast", t.kind)} role={t.kind === "error" ? "alert" : "status"}>
             <pre>{t.message}</pre>
             <button className="btn ghost small" onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
               ✕

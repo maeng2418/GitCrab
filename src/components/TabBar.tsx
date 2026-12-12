@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useContextMenu } from "./ContextMenu";
 import { t } from "../i18n";
@@ -57,7 +58,7 @@ export function TabBar(p: Props) {
             key={tab.id}
             role="tab"
             aria-selected={tab.id === p.activeId}
-            className={`tab${tab.id === p.activeId ? " active" : ""}`}
+            className={clsx("tab", tab.id === p.activeId && "active")}
             title={tab.repo ?? t("repo.tab.label.new")}
             onMouseDown={(e) => {
               if (e.button === 1) {

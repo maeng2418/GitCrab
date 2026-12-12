@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import {
   hunkTail,
   mergeBlocker,
@@ -80,7 +81,7 @@ function ReviewBox(p: { own: boolean; mine: string | null; onSubmit: (event: Rev
     <section className="gh-review" aria-label={t("pull.reviewBox.title")}>
       <div className="gh-review-head">
         <strong>{t("pull.reviewBox.title")}</strong>
-        <span className={`gh-verdict ${p.mine?.toLowerCase() ?? ""}`}>{p.mine ? t(REVIEW_LABEL[p.mine]) : t("pull.reviewBox.status.notSubmitted")}</span>
+        <span className={clsx("gh-verdict", p.mine?.toLowerCase())}>{p.mine ? t(REVIEW_LABEL[p.mine]) : t("pull.reviewBox.status.notSubmitted")}</span>
       </div>
       <textarea
         className="input"
@@ -139,7 +140,7 @@ function Thread(p: {
   const file = p.root.path.split("/").pop();
   const badge =
     p.resolved === null ? null : (
-      <span className={`gh-thread-state ${p.resolved ? "resolved" : "open"}`}>{p.resolved ? t("pull.thread.status.resolved") : t("pull.thread.status.unresolved")}</span>
+      <span className={clsx("gh-thread-state", p.resolved ? "resolved" : "open")}>{p.resolved ? t("pull.thread.status.resolved") : t("pull.thread.status.unresolved")}</span>
     );
   if (!open) {
     return (
@@ -157,7 +158,7 @@ function Thread(p: {
     );
   }
   return (
-    <div className={`gh-thread${p.resolved === false ? " open" : ""}`}>
+    <div className={clsx("gh-thread", p.resolved === false && "open")}>
       <div className="gh-thread-path">
         {p.resolved && (
           <button className="gh-link" aria-expanded onClick={() => setOpen(false)} aria-label={t("pull.thread.aria.fold")}>
@@ -254,7 +255,7 @@ function FileDiff(p: {
       <div className="gh-patch mono">
         {lines.map((l, i) => (
           <div key={i}>
-            <div className={`gh-patch-line ${l.kind}${i === focused ? " focused" : ""}`}>
+            <div className={clsx("gh-patch-line", l.kind, i === focused && "focused")}>
               {l.kind === "hunk" ? (
                 <span className="gh-patch-gutter" />
               ) : !p.onComment ? (
@@ -305,7 +306,7 @@ function CommitRow({ api, commit }: { api: GithubApi; commit: GhCommit }) {
   const body = rest.join("\n").trim();
   return (
     <li className="gh-commit">
-      <button className={`gh-row${open ? " on" : ""}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button className={clsx("gh-row", open && "on")} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <span className="gh-commit-caret" aria-hidden>
           {open ? "▾" : "▸"}
         </span>
@@ -474,13 +475,13 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
             at: r.submitted_at,
             node: (
               <div key={`r${r.id}`} className="gh-event">
-                <span className={`gh-event-dot ${state}`} aria-hidden>
+                <span className={clsx("gh-event-dot", state)} aria-hidden>
                   {r.state === "APPROVED" ? "✓" : ""}
                 </span>
                 <span>
                   {tn("pull.timeline.message.review", {
                     user: <strong>{r.user.login}</strong>,
-                    verdict: <span className={`gh-verdict ${state}`}>{t(REVIEW_LABEL[r.state])}</span>,
+                    verdict: <span className={clsx("gh-verdict", state)}>{t(REVIEW_LABEL[r.state])}</span>,
                   })}{" "}
                   <span className="dim">· {ago(r.submitted_at)}</span>
                 </span>
@@ -493,11 +494,11 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
         {
           at: r.submitted_at,
           node: (
-            <section key={`r${r.id}`} className={`gh-review-card ${state}`}>
+            <section key={`r${r.id}`} className={clsx("gh-review-card", state)}>
               <header className="gh-review-card-head">
                 <Avatar login={r.user.login} size={28} />
                 <strong>{r.user.login}</strong>
-                <span className={`gh-review-badge ${state}`}>{t(REVIEW_LABEL[r.state])}</span>
+                <span className={clsx("gh-review-badge", state)}>{t(REVIEW_LABEL[r.state])}</span>
                 <span className="dim small">
                   {ago(r.submitted_at)}
                   {own.length > 0 && ` · ${t("pull.timeline.status.codeCommentCount", { n: own.length })}`}
@@ -590,7 +591,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                 ["checks", t("pull.tabs.label.checks", { n: checks.data?.length ?? 0 })],
               ] as const
             ).map(([id, label]) => (
-              <button key={id} role="tab" aria-selected={tab === id} className={`gh-tab${tab === id ? " on" : ""}`} onClick={() => setTab(id)}>
+              <button key={id} role="tab" aria-selected={tab === id} className={clsx("gh-tab", tab === id && "on")} onClick={() => setTab(id)}>
                 {label}
               </button>
             ))}
@@ -601,7 +602,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           <div className="gh-main">
             {tab === "talk" && (
               <div className="gh-talk">
-                <div className={`gh-merge ${mergeTone}${prefs.ghMergeOpen ? " open" : ""}`}>
+                <div className={clsx("gh-merge", mergeTone, prefs.ghMergeOpen && "open")}>
                   {/* One line: the state that matters, a summary, and the actions. The rest unfolds below. */}
                   <div className="gh-merge-head" onClick={() => update({ ghMergeOpen: !prefs.ghMergeOpen })}>
                     <button className="gh-merge-toggle" aria-expanded={prefs.ghMergeOpen} aria-label={t("pull.mergeBox.aria.details")}>
@@ -628,7 +629,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                     <span className="gh-merge-actions" onClick={(e) => e.stopPropagation()}>
                       {!pr.merged && (
                         <button
-                          className={`btn${pr.state === "open" ? " danger" : ""}`}
+                          className={clsx("btn", pr.state === "open" && "danger")}
                           disabled={busy}
                           onClick={() => void (pr.state === "open" ? closePull() : act(() => api.updatePull(number, { state: "open" })))}
                         >
@@ -691,7 +692,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                     ).map(([id, label]) => (
                       <button
                         key={id}
-                        className={`gh-chip${filter === id ? " on" : ""}`}
+                        className={clsx("gh-chip", filter === id && "on")}
                         aria-pressed={filter === id}
                         disabled={id === "unresolved" && !known}
                         onClick={() => setFilter(id)}
@@ -750,9 +751,9 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
                       const s = runState(c.status, c.conclusion);
                       return (
                         <li key={c.id} className="gh-row static">
-                          <span className={`gh-run-dot ${s}`} aria-hidden />
+                          <span className={clsx("gh-run-dot", s)} aria-hidden />
                           <span className="gh-row-title">{c.name}</span>
-                          <span className={`gh-run-text ${s}`}>{t(RUN_LABEL[s])}</span>
+                          <span className={clsx("gh-run-text", s)}>{t(RUN_LABEL[s])}</span>
                         </li>
                       );
                     })}
@@ -789,7 +790,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
           {[...verdicts.entries()].map(([login, s]) => (
             <div key={login} className="gh-side-row">
               <span>{login}</span>
-              <span className={`gh-verdict ${s.toLowerCase()}`}>{t(REVIEW_LABEL[s])}</span>
+              <span className={clsx("gh-verdict", s.toLowerCase())}>{t(REVIEW_LABEL[s])}</span>
             </div>
           ))}
           {pr.requested_reviewers

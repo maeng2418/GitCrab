@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 import {
   addProfile,
   clearLocalIdentity,
@@ -13,6 +14,7 @@ import {
 } from "../profiles";
 import { useDialogs } from "./Dialogs";
 import { GithubLogin } from "./GithubLogin";
+import { errorText } from "../errors";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { UPDATE_FOUND_EVENT } from "./UpdateNotice";
@@ -70,7 +72,7 @@ function UpdateField({ auto, onAuto }: { auto: boolean; onAuto: (on: boolean) =>
       window.dispatchEvent(new CustomEvent(UPDATE_FOUND_EVENT, { detail: found }));
       setState({ kind: "found", version: found.version });
     } catch (e) {
-      setState({ kind: "error", reason: typeof e === "string" ? e : e instanceof Error ? e.message : String(e) });
+      setState({ kind: "error", reason: errorText(e) });
     }
   };
 
@@ -114,7 +116,7 @@ function CommitInput({ value, placeholder, onCommit, mono }: { value: string; pl
   useEffect(() => setDraft(value), [value]);
   return (
     <input
-      className={`input${mono ? " mono" : ""}`}
+      className={clsx("input", mono && "mono")}
       value={draft}
       placeholder={placeholder}
       onChange={(e) => setDraft(e.target.value)}
@@ -199,7 +201,7 @@ function EditorSelect({ value, onChange, onError }: { value: string; onChange: (
     try {
       onChange(await api.resolveEditorApp(picked));
     } catch (e) {
-      onError(String(e));
+      onError(errorText(e));
     }
   };
   return (
@@ -233,7 +235,7 @@ function RegisterKeyButton({ account, publicPath, registered, onError }: { accou
       await api.githubAddSshKey(account || null, publicPath, KEY_TITLE);
       setState("done");
     } catch (e) {
-      const message = String(e).replace(/^Error: /, "");
+      const message = errorText(e);
       // Sign-ins made before key upload was supported lack the permission: ask again right here.
       // The backend ends such messages with a word joiner, whatever the language.
       if (account && message.includes("\u2060")) return setState("needLogin");
@@ -436,7 +438,7 @@ function GenerateKey(p: {
         p.onRegistered();
       }
     } catch (e) {
-      p.onError(String(e).replace(/^Error: /, ""));
+      p.onError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -547,7 +549,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     api
       .gitConfig(activeRepo)
       .then(setConfig)
-      .catch((e) => onError(String(e)));
+      .catch((e) => onError(errorText(e)));
   }, [activeRepo, onError]);
   useEffect(reloadConfig, [reloadConfig]);
 
@@ -565,7 +567,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
       window.setTimeout(() => setSaved(null), 1500);
       reloadConfig();
     } catch (e) {
-      onError(String(e));
+      onError(errorText(e));
     }
   };
   const g = (key: string) => config?.global[key] ?? "";
@@ -629,7 +631,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           onChange={(on) =>
             void setSyncGitConfig(on)
               .then(reloadConfig)
-              .catch((e) => onError(String(e)))
+              .catch((e) => onError(errorText(e)))
           }
         >
           {t("prefs.profiles.option.syncGitConfig")}
@@ -644,10 +646,10 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
               if (isActive && syncGitConfig && ("name" in patch || "email" in patch))
                 void writeGlobalIdentity({ ...p, ...patch })
                   .then(reloadConfig)
-                  .catch((e) => onError(String(e)));
+                  .catch((e) => onError(errorText(e)));
             };
             return (
-              <div key={p.id} className={`profile-card${isActive ? " active" : ""}`}>
+              <div key={p.id} className={clsx("profile-card", isActive && "active")}>
                 <div className="profile-grid">
                   <label>
                     <span>{t("prefs.profiles.label.name")}</span>
@@ -681,7 +683,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
                     <span className="profile-current">{t("prefs.profiles.status.active")}</span>
                   ) : (
                     <>
-                      <button className="btn small" onClick={() => void switchProfile(p.id).catch((e) => onError(String(e)))}>
+                      <button className="btn small" onClick={() => void switchProfile(p.id).catch((e) => onError(errorText(e)))}>
                         {t("prefs.profiles.action.switch")}
                       </button>
                       <button
@@ -723,7 +725,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
               onClick={() =>
                 void clearLocalIdentity(activeRepo)
                   .then(reloadConfig)
-                  .catch((e) => onError(String(e)))
+                  .catch((e) => onError(errorText(e)))
               }
             >
               {t("prefs.profiles.action.clearOverride")}
@@ -960,7 +962,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           {t("prefs.nav.action.close")}
         </button>
         {SECTIONS.map((s) => (
-          <button key={s.id} className={`prefs-nav-item${section === s.id ? " active" : ""}`} onClick={() => setSection(s.id)}>
+          <button key={s.id} className={clsx("prefs-nav-item", section === s.id && "active")} onClick={() => setSection(s.id)}>
             {t(s.label)}
           </button>
         ))}

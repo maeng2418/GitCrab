@@ -1,4 +1,5 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 import { invoke } from "@tauri-apps/api/core";
 import { parseMarkdown, toggleTask, type Block, type Inline } from "../../markdown";
 import { authorColor, initials } from "../../authors";
@@ -9,8 +10,9 @@ import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
 import { CloseIcon, PanelIcon } from "../icons";
 import { t, type Key } from "../../i18n";
+import { errorText } from "../../errors";
 
-export const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error: /, "");
+export { errorText };
 
 /** Loads `fn` on mount and whenever `deps` change; `reload` runs it again and keeps the old data meanwhile. */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
@@ -62,7 +64,7 @@ export function LabelChip({ label }: { label: GhLabel }) {
 }
 
 export function StatePill({ kind, children }: { kind: "open" | "closed" | "merged" | "draft" | "running" | "failure" | "success" | "neutral"; children: ReactNode }) {
-  return <span className={`gh-pill ${kind}`}>{children}</span>;
+  return <span className={clsx("gh-pill", kind)}>{children}</span>;
 }
 
 const ALERT_LABEL: Record<string, Key> = {
@@ -114,7 +116,7 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
       case "h": {
         const Tag = `h${Math.min(b.level + 2, 6)}` as "h3" | "h4" | "h5" | "h6";
         return (
-          <Tag key={i} className={`md-h md-h${b.level}`}>
+          <Tag key={i} className={clsx("md-h", `md-h${b.level}`)}>
             {inlines(b.children)}
           </Tag>
         );
@@ -151,7 +153,7 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
                     onChange={() => tasks.onToggle!(index)}
                   />
                 ) : (
-                  <span className={`gh-check${it.task ? " on" : ""}`} role="img" aria-label={it.task ? t("github.task.aria.done") : t("github.task.aria.notDone")}>
+                  <span className={clsx("gh-check", it.task && "on")} role="img" aria-label={it.task ? t("github.task.aria.done") : t("github.task.aria.notDone")}>
                     {it.task ? "✓" : ""}
                   </span>
                 ))}
@@ -314,7 +316,7 @@ export function CommentCard(p: {
   const [error, setError] = useState<string | null>(null);
   const guard = (work: Promise<unknown>) => void work.catch((e) => setError(errorText(e)));
   return (
-    <div className={`gh-comment${p.bare ? " bare" : ""}`}>
+    <div className={clsx("gh-comment", p.bare && "bare")}>
       <div className="gh-comment-head">
         <Avatar login={p.login} />
         <strong>{p.login}</strong>
@@ -468,12 +470,12 @@ function Picker({ spec, onClose }: { spec: PickerSpec; onClose: () => void }) {
                 key={name}
                 role="option"
                 aria-selected={on}
-                className={`gh-picker-option${i === active ? " active" : ""}${pending === name ? " pending" : ""}`}
+                className={clsx("gh-picker-option", i === active && "active", pending === name && "pending")}
                 onMouseEnter={() => setActive(i)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => toggle(name)}
               >
-                <span className={`gh-check${on ? " on" : ""}`} aria-hidden>
+                <span className={clsx("gh-check", on && "on")} aria-hidden>
                   {on ? "✓" : ""}
                 </span>
                 <span className="gh-picker-name">{name}</span>
@@ -583,7 +585,7 @@ export function PanelToggle({
         : t("github.panelToggle.tooltip.unfoldSide");
   return (
     <button
-      className={`icon-btn gh-panel-toggle ${which}${open ? " on" : ""}`}
+      className={clsx("icon-btn gh-panel-toggle", which, open && "on")}
       aria-pressed={open}
       aria-label={label}
       title={label}

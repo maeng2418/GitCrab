@@ -1,4 +1,5 @@
 import { diffKind, type DiffKind, type DiffStats as Stats } from "../diffStats";
+import { clsx } from "clsx";
 import { STATUS_LABEL } from "../format";
 import { t, type Key } from "../i18n";
 import { AddedIcon, ConflictIcon, DeletedIcon, ModifiedIcon, RenamedIcon } from "./icons";
@@ -36,7 +37,7 @@ export function FileStatusIcon({ status }: { status: string }) {
     );
   const Icon = ICON[kind];
   return (
-    <span className={`fs-icon k-${kind}`} title={label}>
+    <span className={clsx("fs-icon", `k-${kind}`)} title={label}>
       <Icon size={13} title={label} />
     </span>
   );
@@ -47,11 +48,11 @@ export function DiffStats({ stats, verbose, className }: { stats: Stats; verbose
   const parts = ORDER.filter((k) => stats[k] > 0);
   if (parts.length === 0) return null;
   return (
-    <span className={`diff-stats${className ? ` ${className}` : ""}`}>
+    <span className={clsx("diff-stats", className)}>
       {parts.map((k) => {
         const Icon = ICON[k];
         return (
-          <span key={k} className={`ds-item k-${k}`} title={t(TOOLTIP[k], { n: stats[k] })}>
+          <span key={k} className={clsx("ds-item", `k-${k}`)} title={t(TOOLTIP[k], { n: stats[k] })}>
             <Icon size={12} />
             <span className="ds-count">{verbose ? t(VERBOSE[k], { n: stats[k] }) : stats[k]}</span>
           </span>

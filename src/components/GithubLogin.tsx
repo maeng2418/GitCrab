@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../api";
 import { t, tn } from "../i18n";
+import { errorText } from "../errors";
 
 type Phase = { kind: "idle" } | { kind: "starting" } | { kind: "code"; code: string; opened: boolean } | { kind: "error"; message: string };
 
@@ -39,7 +40,7 @@ export function GithubLogin({
       onLogin(await api.githubLogin());
       setPhase({ kind: "idle" });
     } catch (e) {
-      setPhase({ kind: "error", message: String(e).replace(/^Error: /, "") });
+      setPhase({ kind: "error", message: errorText(e) });
     } finally {
       active.current = false;
     }

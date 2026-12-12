@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { countRender } from "../renderCount";
 import type { GraphRow, RefLabel, Status } from "../types";
 import { rowPaths } from "../graphPaths";
@@ -99,7 +100,7 @@ function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: RowText; 
   return (
     <>
       <span
-        className={`ref-chip${first.tag ? " tag" : first.local ? " local" : " remote"}${first.isHead ? " head" : ""}`}
+        className={clsx("ref-chip", first.tag ? "tag" : first.local ? "local" : "remote", first.isHead && "head")}
         style={{ borderColor: laneColor(row.color), ["--chip" as string]: laneColor(row.color) }}
         title={`${groups.map((g) => describe(g, text)).join("\n")}\n${text.checkoutHint}`}
         onDoubleClick={(e) => {
@@ -181,7 +182,7 @@ const GraphRowView = memo(function GraphRowView({
   const show = (k: Sized) => shown.includes(k);
   return (
     <div
-      className={`graph-row graph-grid${selected ? " selected" : ""}${row.isWip ? " wip" : ""}${dimmed ? " others" : ""}${linked ? " linked" : ""}${match ? ` ${match}` : ""}`}
+      className={clsx("graph-row graph-grid", selected && "selected", row.isWip && "wip", dimmed && "others", linked && "linked", match)}
       style={{ top }}
       onClick={() => onSelect(row.sha)}
       onContextMenu={(e) => onContextMenu(e, row)}
@@ -219,7 +220,7 @@ const GraphRowView = memo(function GraphRowView({
         )}
       </span>
       {show("author") && (
-        <span className={`cell author${mine ? " mine" : ""}`} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
+        <span className={clsx("cell author", mine && "mine")} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
           {!row.isWip && (
             <>
               <span className="author-dot" style={{ background: authorColor(row.email, row.author) }}>
@@ -472,7 +473,7 @@ export const GraphView = memo(function GraphView({
               {t(LABEL[k])}
               {k !== "message" && (
                 <Resizer
-                  className={afterMessage ? "edge-left" : "edge-right"}
+                  className={clsx(afterMessage ? "edge-left" : "edge-right")}
                   label={t("graph.columns.label.width", { column: t(LABEL[k]) })}
                   value={k === "graph" ? graphWidth : layout[k]}
                   min={LIMITS[k][0]}

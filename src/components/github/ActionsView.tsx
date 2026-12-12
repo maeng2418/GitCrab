@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clsx } from "clsx";
 import { dispatchInputs, duration, runState, RUN_LABEL, type GhJob, type GhRun, type GithubApi, type GhWorkflow } from "../../github";
 import { t, tn, type Key } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
@@ -13,8 +14,8 @@ export function RunRow({ run, selected, onClick }: { run: GhRun; selected: boole
   const s = runState(run.status, run.conclusion);
   return (
     <li>
-      <button className={`gh-row${selected ? " on" : ""}`} onClick={onClick}>
-        <span className={`gh-run-dot ${s}`} aria-hidden>
+      <button className={clsx("gh-row", selected && "on")} onClick={onClick}>
+        <span className={clsx("gh-run-dot", s)} aria-hidden>
           {MARK[s]}
         </span>
         <span className="gh-row-main">
@@ -24,7 +25,7 @@ export function RunRow({ run, selected, onClick }: { run: GhRun; selected: boole
           </span>
         </span>
         <span className="gh-row-end">
-          <span className={`gh-run-text ${s}`}>{t(RUN_LABEL[s])}</span>
+          <span className={clsx("gh-run-text", s)}>{t(RUN_LABEL[s])}</span>
           <span className="dim small">{ago(run.created_at)}</span>
         </span>
       </button>
@@ -140,8 +141,8 @@ export function RunDetail({
           {jobs.data?.map((j) => {
             const js = runState(j.status, j.conclusion);
             return (
-              <button key={j.id} className={`gh-job${job?.id === j.id ? " on" : ""}`} onClick={() => setJobId(j.id)}>
-                <span className={`gh-run-text ${js}`} aria-hidden>
+              <button key={j.id} className={clsx("gh-job", job?.id === j.id && "on")} onClick={() => setJobId(j.id)}>
+                <span className={clsx("gh-run-text", js)} aria-hidden>
                   {MARK[js]}
                 </span>
                 <span className="gh-row-title">{j.name}</span>
@@ -161,7 +162,7 @@ export function RunDetail({
                   const ss = runState(st.status, st.conclusion);
                   return (
                     <li key={st.number} className={ss}>
-                      <span className={`gh-run-text ${ss}`} aria-hidden>
+                      <span className={clsx("gh-run-text", ss)} aria-hidden>
                         {MARK[ss]}
                       </span>
                       <span className="gh-row-title">{st.name}</span>

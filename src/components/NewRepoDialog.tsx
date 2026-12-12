@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type RemoteRepo } from "../api";
 import { profileKey, useProfiles } from "../profiles";
 import { t } from "../i18n";
+import { errorText } from "../errors";
 import { BranchIcon, RemoteIcon } from "./icons";
 
 /** Cached per profile: each profile can list a different GitHub account. */
@@ -39,7 +41,7 @@ function useGithubRepos(enabled: boolean) {
         setState("ready");
         localStorage.setItem(REPOS_KEY, JSON.stringify(next));
       })
-      .catch((e) => !stale && setState(String(e).replace(/^Error: /, "")));
+      .catch((e) => !stale && setState(errorText(e)));
     return () => {
       stale = true;
     };
@@ -154,7 +156,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
       localStorage.setItem(PARENT_KEY, parent);
       onDone(path);
     } catch (e) {
-      setError(String(e).replace(/^Error: /, ""));
+      setError(errorText(e));
       setBusy(false);
     }
   };
@@ -186,7 +188,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                 type="button"
                 role="tab"
                 aria-selected={source === id}
-                className={`clone-source${source === id ? " on" : ""}`}
+                className={clsx("clone-source", source === id && "on")}
                 disabled={busy}
                 onClick={() => {
                   setSource(id);
@@ -291,7 +293,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                             key={`${r.owner}/${r.name}`}
                             role="option"
                             aria-selected={i === cursor}
-                            className={`repo-option${i === cursor ? " on" : ""}${r.archived ? " archived" : ""}`}
+                            className={clsx("repo-option", i === cursor && "on", r.archived && "archived")}
                             style={{ top }}
                             onMouseDown={() => pick(r)}
                             onMouseMove={() => i !== cursor && setCursor(i)}

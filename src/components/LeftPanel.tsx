@@ -1,4 +1,5 @@
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 import { ChevronDown, ChevronRight, EyeIcon, EyeOffIcon, HeadIcon, LocalIcon, SoloIcon, RemoteIcon, StashIcon, TagIcon } from "./icons";
 import { countRender } from "../renderCount";
 import { flattenRefs, rowOffsets, type FlatRow, type SectionKey } from "../refTree";
@@ -156,7 +157,7 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRo
   const divided = "divided" in row && row.divided;
   return (
     <li
-      className={`lp-row${active ? " active" : ""}${dim ? " dim-row" : ""}${rowSoloed ? " soloed" : ""}${folder ? " folder" : ""}${divided ? " divided" : ""}${onClick || onDoubleClick ? "" : " static"}`}
+      className={clsx("lp-row", active && "active", dim && "dim-row", rowSoloed && "soloed", folder && "folder", divided && "divided", !onClick && !onDoubleClick && "static")}
       role="treeitem"
       aria-expanded={row.kind === "folder" ? row.open : undefined}
       style={{ top, paddingLeft: 12 + depth * 14 }}
@@ -175,7 +176,7 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRo
       {full && (
         <span className="lp-actions">
           <button
-            className={`icon-btn${soloed ? " on" : ""}`}
+            className={clsx("icon-btn", soloed && "on")}
             title={soloed ? text.unsolo : text.solo}
             onClick={(e) => {
               e.stopPropagation();
@@ -185,7 +186,7 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRo
             <SoloIcon />
           </button>
           <button
-            className={`icon-btn${dim ? " on" : ""}`}
+            className={clsx("icon-btn", dim && "on")}
             title={dim ? text.show : text.hide}
             onClick={(e) => {
               e.stopPropagation();
