@@ -956,7 +956,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   };
 
   return (
-    <div className="prefs" role="dialog" aria-label={t("prefs.nav.aria.dialog")}>
+    <div className="prefs" role="dialog" aria-modal="true" aria-label={t("prefs.nav.aria.dialog")}>
       <aside className="prefs-nav">
         <button className="btn ghost prefs-exit" onClick={onClose}>
           {t("prefs.nav.action.close")}

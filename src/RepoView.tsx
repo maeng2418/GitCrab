@@ -4,6 +4,7 @@ import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
 import { planRefresh, wipFlipped } from "./refreshPlan";
+import { isOverlayOpen } from "./overlayGuard";
 import type {
   Action,
   UndoState,
@@ -704,7 +705,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector(".dialog-backdrop, .ctx-backdrop, .prefs")) return;
+      if (isOverlayOpen()) return;
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();

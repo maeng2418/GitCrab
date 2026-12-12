@@ -15,6 +15,7 @@ import { RepoView } from "./RepoView";
 import { TooltipLayer } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { errorText } from "./errors";
+import { isDialogOpen } from "./overlayGuard";
 import { RecentSchema, TabsSchema } from "./schemas";
 
 // Tabs and recent repositories belong to the active profile.
@@ -150,7 +151,7 @@ function Shell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector(".dialog-backdrop")) return;
+      if (isDialogOpen()) return;
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       if (mod && !e.shiftKey && key === "t") {
@@ -195,7 +196,7 @@ function Shell() {
       const el = document.activeElement;
       const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
       if (typing) document.execCommand(payload);
-      else if (!prefsOpen && !document.querySelector(".dialog-backdrop")) window.dispatchEvent(new Event(`gitcrab:${payload}`));
+      else if (!prefsOpen && !isDialogOpen()) window.dispatchEvent(new Event(`gitcrab:${payload}`));
     });
     return () => void unlisten.then((f) => f());
   }, [prefsOpen]);
