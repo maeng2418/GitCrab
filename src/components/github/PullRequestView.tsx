@@ -5,7 +5,7 @@ import { usePrefs } from "../../prefs";
 import { ChevronDown, ChevronRight } from "../icons";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import { useDialogs } from "../Dialogs";
-import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
+import { ColumnResizer, ago, Avatar, Body, CommentCard, Composer, errorText, FETCH_NOW, LabelChip, Loading, SideSection, StatePill, useLoad, useRefresh, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
 
 export interface DetailProps {
   api: GithubApi;
@@ -311,7 +311,12 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   const methods = (["squash", "merge", "rebase"] as MergeMethod[]).filter((m) => !repoInfo.data || (m === "squash" ? repoInfo.data.allow_squash_merge : m === "merge" ? repoInfo.data.allow_merge_commit : repoInfo.data.allow_rebase_merge) !== false);
   const merge = async (method: MergeMethod) => {
     const ok = await dialogs.confirm({ title: t(MERGE_LABEL[method]), message: t("pull.mergeBox.confirm.merge", { number: pr.number, title: pr.title, head: pr.head.ref, base: pr.base.ref }), confirmLabel: t("pull.mergeBox.action.merge") });
-    if (ok) void act(() => api.mergePull(number, method));
+    if (ok)
+      void act(async () => {
+        await api.mergePull(number, method);
+        // The merge moved refs on origin; the graph should show it without waiting for the next auto-fetch.
+        window.dispatchEvent(new Event(FETCH_NOW));
+      });
   };
   const closePull = async () => {
     const ok = await dialogs.confirm({ title: t("pull.closeDialog.title"), message: t("pull.closeDialog.confirm", { number: pr.number, title: pr.title }), confirmLabel: t("pull.mergeBox.action.close") });

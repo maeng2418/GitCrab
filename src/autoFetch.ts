@@ -21,3 +21,22 @@ export function fetchRound(s: { lateMs: number; settled: boolean; online: boolea
   if (s.lateMs > WAKE_LATENESS_MS && !s.settled) return "settle";
   return s.online && !s.busy && s.hasRemotes ? "fetch" : "skip";
 }
+
+/** How to react to a kick (a pull request merged) given the loop's state: fetch now, wait for the running fetch, or ignore. */
+export function kickAction(s: { stopped: boolean; inFlight: boolean }): "ignore" | "defer" | "now" {
+  if (s.stopped) return "ignore";
+  return s.inFlight ? "defer" : "now";
+}
+
+/** Backoff before retrying a kick whose round was skipped (offline / busy), so it is not lost with the interval off. */
+export const KICK_RETRY_MS = 5_000;
+
+/**
+ * Delay until the next fetch round, or null to sleep until a kick. A pending kick is owed a fetch:
+ * right away if we just fetched (the change may have landed mid-fetch), after a backoff if the round
+ * was skipped. Without remotes there is nothing to fetch, so the kick is dropped instead of retried forever.
+ */
+export function nextFetchDelay(s: { pendingKick: boolean; every: number; fetched: boolean; hasRemotes: boolean }): number | null {
+  if (s.pendingKick && s.hasRemotes) return s.fetched ? 0 : KICK_RETRY_MS;
+  return s.every > 0 ? s.every : null;
+}

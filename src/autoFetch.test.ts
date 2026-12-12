@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { failuresBeforeWarning, fetchRound, isNetworkFailure } from "./autoFetch";
+import { failuresBeforeWarning, fetchRound, isNetworkFailure, kickAction, nextFetchDelay, KICK_RETRY_MS } from "./autoFetch";
 
 test("tells connection trouble from other failures", () => {
   for (const out of [
@@ -34,4 +34,29 @@ test("skips a round while offline, busy or without remotes", () => {
   expect(fetchRound({ ...base, online: false })).toBe("skip");
   expect(fetchRound({ ...base, busy: true })).toBe("skip");
   expect(fetchRound({ ...base, hasRemotes: false })).toBe("skip");
+});
+
+test("a kick fetches now, defers to a running fetch, ignores a stopped loop", () => {
+  expect(kickAction({ stopped: false, inFlight: false })).toBe("now");
+  expect(kickAction({ stopped: false, inFlight: true })).toBe("defer");
+  expect(kickAction({ stopped: true, inFlight: false })).toBe("ignore");
+  expect(kickAction({ stopped: true, inFlight: true })).toBe("ignore");
+});
+
+test("without a pending kick the interval continues, or the loop sleeps when it is off", () => {
+  expect(nextFetchDelay({ pendingKick: false, every: 60_000, fetched: true, hasRemotes: true })).toBe(60_000);
+  expect(nextFetchDelay({ pendingKick: false, every: 60_000, fetched: false, hasRemotes: true })).toBe(60_000);
+  expect(nextFetchDelay({ pendingKick: false, every: 0, fetched: true, hasRemotes: true })).toBeNull();
+});
+
+test("a pending kick is owed a fetch: at once after one, after a backoff when skipped", () => {
+  expect(nextFetchDelay({ pendingKick: true, every: 60_000, fetched: true, hasRemotes: true })).toBe(0);
+  expect(nextFetchDelay({ pendingKick: true, every: 0, fetched: true, hasRemotes: true })).toBe(0);
+  expect(nextFetchDelay({ pendingKick: true, every: 0, fetched: false, hasRemotes: true })).toBe(KICK_RETRY_MS);
+  expect(nextFetchDelay({ pendingKick: true, every: 60_000, fetched: false, hasRemotes: true })).toBe(KICK_RETRY_MS);
+});
+
+test("without remotes a pending kick is dropped, not retried forever", () => {
+  expect(nextFetchDelay({ pendingKick: true, every: 0, fetched: false, hasRemotes: false })).toBeNull();
+  expect(nextFetchDelay({ pendingKick: true, every: 60_000, fetched: false, hasRemotes: false })).toBe(60_000);
 });

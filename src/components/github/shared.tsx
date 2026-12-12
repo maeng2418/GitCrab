@@ -34,6 +34,9 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
 /** Fired to make every open GitHub list and detail read its data again (toolbar refresh, returning to the window). */
 export const GH_REFRESH = "gitcrab:github-refresh";
 
+/** Fired when origin itself changed (a pull request merged): RepoView fetches now instead of waiting for the auto-fetch timer. */
+export const FETCH_NOW = "gitcrab:fetch-now";
+
 /** Runs `reloads` whenever a refresh is asked for. Typed text and open editors are left alone. */
 export function useRefresh(...reloads: (() => void)[]) {
   const run = useEvent(() => reloads.forEach((r) => r()));
