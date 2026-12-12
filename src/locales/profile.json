@@ -2,23 +2,78 @@
   "profile.default.label": { "ko": "기본 프로필", "en": "Default profile", "zh": "默认配置文件", "ja": "既定のプロファイル" },
   "profile.switcher.aria.profile": { "ko": "프로필: {name}", "en": "Profile: {name}", "zh": "配置文件：{name}", "ja": "プロファイル: {name}" },
   "profile.switcher.label.fallback": { "ko": "프로필", "en": "Profile", "zh": "配置文件", "ja": "プロファイル" },
-  "profile.switcher.status.overridden": { "ko": "{name} · 저장소 전용 작성자", "en": "{name} · repository author", "zh": "{name} · 仓库专用作者", "ja": "{name} · リポジトリ専用の作成者" },
+  "profile.switcher.status.overridden": {
+    "ko": "{name} · 저장소 전용 작성자",
+    "en": "{name} · repository author",
+    "zh": "{name} · 仓库专用作者",
+    "ja": "{name} · リポジトリ専用の作成者"
+  },
   "profile.switcher.tooltip.profile": { "ko": "프로필: {name}", "en": "Profile: {name}", "zh": "配置文件：{name}", "ja": "プロファイル: {name}" },
-  "profile.switcher.tooltip.author": { "ko": "커밋 작성자: {name} <{email}>", "en": "Commit author: {name} <{email}>", "zh": "提交作者：{name} <{email}>", "ja": "コミット作成者: {name} <{email}>" },
-  "profile.switcher.tooltip.noAuthor": { "ko": "작성자(user.name / user.email)가 설정되지 않았습니다", "en": "No author (user.name / user.email) is set", "zh": "未设置作者 (user.name / user.email)", "ja": "作成者 (user.name / user.email) が設定されていません" },
-  "profile.switcher.tooltip.overridden": { "ko": "이 저장소는 전용 작성자 설정이 있어 프로필과 다르게 커밋됩니다. 클릭해서 해제할 수 있습니다", "en": "This repository has its own author setting, so commits differ from the profile. Click to remove it", "zh": "此仓库有专用的作者设置，提交时的作者与配置文件不同。点击即可解除", "ja": "このリポジトリには専用の作成者設定があるため、プロファイルとは異なる作成者でコミットされます。クリックして解除できます" },
-  "profile.switcher.tooltip.outOfSync": { "ko": "~/.gitconfig의 작성자가 이 프로필과 다릅니다", "en": "The author in ~/.gitconfig differs from this profile", "zh": "~/.gitconfig 中的作者与此配置文件不同", "ja": "~/.gitconfig の作成者がこのプロファイルと異なります" },
+  "profile.switcher.tooltip.author": {
+    "ko": "커밋 작성자: {name} <{email}>",
+    "en": "Commit author: {name} <{email}>",
+    "zh": "提交作者：{name} <{email}>",
+    "ja": "コミット作成者: {name} <{email}>"
+  },
+  "profile.switcher.tooltip.noAuthor": {
+    "ko": "작성자(user.name / user.email)가 설정되지 않았습니다",
+    "en": "No author (user.name / user.email) is set",
+    "zh": "未设置作者 (user.name / user.email)",
+    "ja": "作成者 (user.name / user.email) が設定されていません"
+  },
+  "profile.switcher.tooltip.overridden": {
+    "ko": "이 저장소는 전용 작성자 설정이 있어 프로필과 다르게 커밋됩니다. 클릭해서 해제할 수 있습니다",
+    "en": "This repository has its own author setting, so commits differ from the profile. Click to remove it",
+    "zh": "此仓库有专用的作者设置，提交时的作者与配置文件不同。点击即可解除",
+    "ja": "このリポジトリには専用の作成者設定があるため、プロファイルとは異なる作成者でコミットされます。クリックして解除できます"
+  },
+  "profile.switcher.tooltip.outOfSync": {
+    "ko": "~/.gitconfig의 작성자가 이 프로필과 다릅니다",
+    "en": "The author in ~/.gitconfig differs from this profile",
+    "zh": "~/.gitconfig 中的作者与此配置文件不同",
+    "ja": "~/.gitconfig の作成者がこのプロファイルと異なります"
+  },
   "profile.switcher.title": { "ko": "프로필 전환", "en": "Switch profile", "zh": "切换配置文件", "ja": "プロファイルの切り替え" },
   "profile.switcher.label.unnamed": { "ko": "이름 없는 프로필", "en": "Unnamed profile", "zh": "未命名配置文件", "ja": "名前のないプロファイル" },
-  "profile.switcher.action.reapply": { "ko": "~/.gitconfig에 이 프로필 작성자 다시 적용", "en": "Apply this profile's author to ~/.gitconfig again", "zh": "将此配置文件的作者重新应用到 ~/.gitconfig", "ja": "このプロファイルの作成者を ~/.gitconfig に再適用" },
-  "profile.switcher.action.clearOverride": { "ko": "이 저장소 전용 작성자 해제 ({email})", "en": "Remove this repository's own author ({email})", "zh": "解除此仓库的专用作者 ({email})", "ja": "このリポジトリ専用の作成者を解除 ({email})" },
+  "profile.switcher.action.reapply": {
+    "ko": "~/.gitconfig에 이 프로필 작성자 다시 적용",
+    "en": "Apply this profile's author to ~/.gitconfig again",
+    "zh": "将此配置文件的作者重新应用到 ~/.gitconfig",
+    "ja": "このプロファイルの作成者を ~/.gitconfig に再適用"
+  },
+  "profile.switcher.action.clearOverride": {
+    "ko": "이 저장소 전용 작성자 해제 ({email})",
+    "en": "Remove this repository's own author ({email})",
+    "zh": "解除此仓库的专用作者 ({email})",
+    "ja": "このリポジトリ専用の作成者を解除 ({email})"
+  },
   "profile.switcher.action.manage": { "ko": "프로필 관리…", "en": "Manage profiles…", "zh": "管理配置文件…", "ja": "プロファイルを管理…" },
   "profile.githubLogin.action.login": { "ko": "GitHub 로그인", "en": "Sign in to GitHub", "zh": "登录 GitHub", "ja": "GitHub にログイン" },
   "profile.githubLogin.action.loginOther": { "ko": "다른 계정으로 로그인", "en": "Sign in with another account", "zh": "使用其他账号登录", "ja": "別のアカウントでログイン" },
   "profile.githubLogin.status.starting": { "ko": "준비 중…", "en": "Preparing…", "zh": "准备中…", "ja": "準備中…" },
   "profile.githubLogin.label.code": { "ko": "일회용 코드 {code}", "en": "One-time code {code}", "zh": "一次性代码 {code}", "ja": "ワンタイムコード {code}" },
-  "profile.githubLogin.action.open": { "ko": "코드 복사하고 GitHub 열기", "en": "Copy code and open GitHub", "zh": "复制代码并打开 GitHub", "ja": "コードをコピーして GitHub を開く" },
-  "profile.githubLogin.help.checkAccount": { "ko": "브라우저에서 {account} 계정인지 확인한 뒤 코드를 입력하세요.", "en": "Check that the browser is signed in as {account}, then enter the code.", "zh": "请在浏览器中确认是 {account} 账号后输入代码。", "ja": "ブラウザで {account} アカウントであることを確認してから、コードを入力してください。" },
-  "profile.githubLogin.help.checkAny": { "ko": "브라우저에서 로그인할 계정을 확인한 뒤 코드를 입력하세요.", "en": "Check which account the browser is signed in as, then enter the code.", "zh": "请在浏览器中确认要登录的账号后输入代码。", "ja": "ブラウザでログインするアカウントを確認してから、コードを入力してください。" },
-  "profile.githubLogin.help.opened": { "ko": "브라우저에서 코드를 붙여 넣고 승인하면 자동으로 완료됩니다…", "en": "Paste the code in the browser and approve; this finishes automatically…", "zh": "在浏览器中粘贴代码并授权后将自动完成…", "ja": "ブラウザでコードを貼り付けて承認すると、自動的に完了します…" }
+  "profile.githubLogin.action.open": {
+    "ko": "코드 복사하고 GitHub 열기",
+    "en": "Copy code and open GitHub",
+    "zh": "复制代码并打开 GitHub",
+    "ja": "コードをコピーして GitHub を開く"
+  },
+  "profile.githubLogin.help.checkAccount": {
+    "ko": "브라우저에서 {account} 계정인지 확인한 뒤 코드를 입력하세요.",
+    "en": "Check that the browser is signed in as {account}, then enter the code.",
+    "zh": "请在浏览器中确认是 {account} 账号后输入代码。",
+    "ja": "ブラウザで {account} アカウントであることを確認してから、コードを入力してください。"
+  },
+  "profile.githubLogin.help.checkAny": {
+    "ko": "브라우저에서 로그인할 계정을 확인한 뒤 코드를 입력하세요.",
+    "en": "Check which account the browser is signed in as, then enter the code.",
+    "zh": "请在浏览器中确认要登录的账号后输入代码。",
+    "ja": "ブラウザでログインするアカウントを確認してから、コードを入力してください。"
+  },
+  "profile.githubLogin.help.opened": {
+    "ko": "브라우저에서 코드를 붙여 넣고 승인하면 자동으로 완료됩니다…",
+    "en": "Paste the code in the browser and approve; this finishes automatically…",
+    "zh": "在浏览器中粘贴代码并授权后将自动完成…",
+    "ja": "ブラウザでコードを貼り付けて承認すると、自動的に完了します…"
+  }
 }

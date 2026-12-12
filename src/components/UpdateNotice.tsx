@@ -3,6 +3,7 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { t } from "../i18n";
 import { usePrefs } from "../prefs";
+import { errorText } from "../errors";
 
 /** Fired with an `Update` when a check started elsewhere (Preferences) found one. */
 export const UPDATE_FOUND_EVENT = "gitcrab:update-found";
@@ -10,8 +11,6 @@ export const UPDATE_FOUND_EVENT = "gitcrab:update-found";
 const RECHECK_MS = 6 * 60 * 60 * 1000;
 
 type Phase = { kind: "idle" } | { kind: "downloading"; percent: number | null } | { kind: "installing" } | { kind: "error"; reason: string };
-
-const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
 /**
  * Card in the bottom-right corner when a newer release exists. Unless turned off in Preferences,

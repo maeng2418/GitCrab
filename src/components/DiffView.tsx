@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { countRender } from "../renderCount";
 import { capHunks, MAX_DIFF_LINES } from "../diffLimit";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
@@ -27,7 +28,7 @@ const UnifiedLines = memo(function UnifiedLines({ hunk, lang }: { hunk: Hunk; la
     <table className="hunk-lines mono">
       <tbody>
         {hunk.lines.map((line, li) => (
-          <tr key={li} className={`line ${line.kind}`}>
+          <tr key={li} className={clsx("line", line.kind)}>
             <td className="ln">{line.oldNo ?? ""}</td>
             <td className="ln">{line.newNo ?? ""}</td>
             <td className="sign">{sign(line)}</td>
@@ -48,24 +49,24 @@ function SplitHalf({ line, side, hl }: { line: DiffLine | null; side: "old" | "n
   if (!line) {
     return (
       <>
-        <td className={`ln filler ${at}`} />
-        <td className={`code filler ${at}`} />
+        <td className={clsx("ln filler", at)} />
+        <td className={clsx("code filler", at)} />
       </>
     );
   }
   if (line.kind === "meta") {
     return (
       <>
-        <td className={`ln ${at}`} />
-        <td className={`code eof-marker ${at}`}>{line.text}</td>
+        <td className={clsx("ln", at)} />
+        <td className={clsx("code eof-marker", at)}>{line.text}</td>
       </>
     );
   }
   const changed = line.kind === "add" || line.kind === "del";
   return (
     <>
-      <td className={`ln ${at} ${changed ? line.kind : ""}`}>{side === "old" ? line.oldNo : line.newNo}</td>
-      <td className={`code ${at} ${changed ? line.kind : ""}`}>
+      <td className={clsx("ln", at, changed && line.kind)}>{side === "old" ? line.oldNo : line.newNo}</td>
+      <td className={clsx("code", at, changed && line.kind)}>
         <span className="sign">{sign(line)}</span>
         <Code line={line} hl={hl} />
       </td>
@@ -197,10 +198,7 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
     setShownKey(targetKey);
     setShowAll(false);
   }
-  const shown = useMemo(
-    () => (diff && !showAll ? capHunks(diff.hunks, MAX_DIFF_LINES) : { hunks: diff?.hunks ?? [], hidden: 0 }),
-    [diff, showAll],
-  );
+  const shown = useMemo(() => (diff && !showAll ? capHunks(diff.hunks, MAX_DIFF_LINES) : { hunks: diff?.hunks ?? [], hidden: 0 }), [diff, showAll]);
 
   // A newly opened diff starts at its first change (whole-file view) or at the top, not where the
   // previous file was scrolled to. Once per view: a refetch of the same file must not move it.
@@ -231,20 +229,20 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
         <span className="spacer" />
         {canFull && !diff?.binary && (
           <div className="seg" role="group" aria-label={t("diff.header.aria.range")}>
-            <button className={`btn small${full ? "" : " on"}`} aria-pressed={!full} onClick={() => onFull(false)}>
+            <button className={clsx("btn small", !full && "on")} aria-pressed={!full} onClick={() => onFull(false)}>
               {t("diff.header.action.changes")}
             </button>
-            <button className={`btn small${full ? " on" : ""}`} aria-pressed={full} onClick={() => onFull(true)}>
+            <button className={clsx("btn small", full && "on")} aria-pressed={full} onClick={() => onFull(true)}>
               {t("diff.header.action.wholeFile")}
             </button>
           </div>
         )}
         {!diff?.binary && (
           <div className="seg" role="group" aria-label={t("diff.header.aria.viewMode")}>
-            <button className={`btn small${mode === "hunk" ? " on" : ""}`} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
+            <button className={clsx("btn small", mode === "hunk" && "on")} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
               Hunk
             </button>
-            <button className={`btn small${mode === "split" ? " on" : ""}`} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
+            <button className={clsx("btn small", mode === "split" && "on")} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
               Split
             </button>
           </div>
@@ -264,51 +262,42 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
         </button>
       </div>
       <div className="diff-main">
-      <div
-        ref={bodyRef}
-        className={`diff-body${prefs.wordWrap ? "" : " nowrap"}${prefs.showLineNumbers ? "" : " no-ln"}`}
-        // Split view: a drag selects only the side it started on. Set on the element directly so the
-        // memoised rows do not re-render.
-        onMouseDown={(e) => {
-          const cell = (e.target as HTMLElement).closest?.("td.side-old, td.side-new");
-          if (cell) e.currentTarget.dataset.selectSide = cell.classList.contains("side-old") ? "old" : "new";
-          else delete e.currentTarget.dataset.selectSide;
-        }}
-        style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}
-      >
-        {loading && !diff && <div className="empty">{t("common.ui.status.loading")}</div>}
-        {diff?.binary &&
-          (imageMime(file.path) ? (
-            <ImageDiff repo={repo} target={target} epoch={epoch} />
-          ) : (
-            <div className="empty">{t("diff.body.empty.binary")}</div>
+        <div
+          ref={bodyRef}
+          className={clsx("diff-body", !prefs.wordWrap && "nowrap", !prefs.showLineNumbers && "no-ln")}
+          // Split view: a drag selects only the side it started on. Set on the element directly so the
+          // memoised rows do not re-render.
+          onMouseDown={(e) => {
+            const cell = (e.target as HTMLElement).closest?.("td.side-old, td.side-new");
+            if (cell) e.currentTarget.dataset.selectSide = cell.classList.contains("side-old") ? "old" : "new";
+            else delete e.currentTarget.dataset.selectSide;
+          }}
+          style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}
+        >
+          {loading && !diff && <div className="empty">{t("common.ui.status.loading")}</div>}
+          {diff?.binary && (imageMime(file.path) ? <ImageDiff repo={repo} target={target} epoch={epoch} /> : <div className="empty">{t("diff.body.empty.binary")}</div>)}
+          {diff && !diff.binary && diff.hunks.length === 0 && <div className="empty">{t("diff.body.empty.noChanges")}</div>}
+          {/* Order and count are preserved by capHunks, so hi is the original hunk index. */}
+          {shown.hunks.map((hunk, hi) => (
+            <section key={hi} className="hunk">
+              <div className="hunk-header">
+                <span className="mono">{hunk.header}</span>
+                {hunkActions && (
+                  <button className="btn small" disabled={busy || loading} onClick={() => onHunk(hi)}>
+                    {hunkLabel}
+                  </button>
+                )}
+              </div>
+              {hunk.lines.length === 0 && shown.hidden > 0 ? null : mode === "split" ? <SplitLines hunk={hunk} lang={lang} /> : <UnifiedLines hunk={hunk} lang={lang} />}
+            </section>
           ))}
-        {diff && !diff.binary && diff.hunks.length === 0 && <div className="empty">{t("diff.body.empty.noChanges")}</div>}
-        {/* Order and count are preserved by capHunks, so hi is the original hunk index. */}
-        {shown.hunks.map((hunk, hi) => (
-          <section key={hi} className="hunk">
-            <div className="hunk-header">
-              <span className="mono">{hunk.header}</span>
-              {hunkActions && (
-                <button className="btn small" disabled={busy || loading} onClick={() => onHunk(hi)}>
-                  {hunkLabel}
-                </button>
-              )}
-            </div>
-            {hunk.lines.length === 0 && shown.hidden > 0 ? null : mode === "split" ? (
-              <SplitLines hunk={hunk} lang={lang} />
-            ) : (
-              <UnifiedLines hunk={hunk} lang={lang} />
-            )}
-          </section>
-        ))}
-        {shown.hidden > 0 && (
-          <button className="link" onClick={() => setShowAll(true)}>
-            {t("diff.body.action.showRest", { n: shown.hidden.toLocaleString() })}
-          </button>
-        )}
-      </div>
-      <Overview hunks={shown.hunks} split={mode === "split"} body={bodyRef} />
+          {shown.hidden > 0 && (
+            <button className="link" onClick={() => setShowAll(true)}>
+              {t("diff.body.action.showRest", { n: shown.hidden.toLocaleString() })}
+            </button>
+          )}
+        </div>
+        <Overview hunks={shown.hunks} split={mode === "split"} body={bodyRef} />
       </div>
     </div>
   );

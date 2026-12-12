@@ -11,31 +11,101 @@
   "newRepo.location.title.clone": { "ko": "Clone할 위치", "en": "Where to clone", "zh": "选择 Clone 位置", "ja": "Clone 先を選択" },
   "newRepo.location.title.create": { "ko": "저장소를 만들 위치", "en": "Where to create the repository", "zh": "选择仓库的创建位置", "ja": "リポジトリの作成先を選択" },
 
-  "newRepo.url.placeholder": { "ko": "git@github.com:org/repo.git 또는 https://…", "en": "git@github.com:org/repo.git or https://…", "zh": "git@github.com:org/repo.git 或 https://…", "ja": "git@github.com:org/repo.git または https://…" },
+  "newRepo.url.placeholder": {
+    "ko": "git@github.com:org/repo.git 또는 https://…",
+    "en": "git@github.com:org/repo.git or https://…",
+    "zh": "git@github.com:org/repo.git 或 https://…",
+    "ja": "git@github.com:org/repo.git または https://…"
+  },
 
   "newRepo.github.label.repository": { "ko": "Clone할 저장소", "en": "Repository to clone", "zh": "要 Clone 的仓库", "ja": "Clone するリポジトリ" },
-  "newRepo.github.placeholder.search": { "ko": "저장소 이름 검색 (조직/이름)", "en": "Search repositories (org/name)", "zh": "搜索仓库名称（组织/名称）", "ja": "リポジトリ名を検索 (組織/名前)" },
+  "newRepo.github.placeholder.search": {
+    "ko": "저장소 이름 검색 (조직/이름)",
+    "en": "Search repositories (org/name)",
+    "zh": "搜索仓库名称（组织/名称）",
+    "ja": "リポジトリ名を検索 (組織/名前)"
+  },
   "newRepo.github.tooltip.private": { "ko": "비공개", "en": "Private", "zh": "私有", "ja": "非公開" },
   "newRepo.github.tooltip.public": { "ko": "공개", "en": "Public", "zh": "公开", "ja": "公開" },
   "newRepo.github.status.archived": { "ko": "보관됨", "en": "Archived", "zh": "已归档", "ja": "アーカイブ済み" },
-  "newRepo.github.status.loading": { "ko": "GitHub 저장소 목록 불러오는 중…", "en": "Loading GitHub repositories…", "zh": "正在加载 GitHub 仓库列表…", "ja": "GitHub リポジトリ一覧を読み込み中…" },
-  "newRepo.github.status.refreshing": { "ko": "GitHub 저장소 {total}개 (목록 새로 고치는 중…)", "en": "GitHub repositories: {total} (refreshing the list…)", "zh": "GitHub 仓库 {total} 个（正在刷新列表…）", "ja": "GitHub リポジトリ {total} 件 (一覧を更新中…)" },
-  "newRepo.github.status.refreshingAccount": { "ko": "GitHub {account} 계정 저장소 {total}개 (목록 새로 고치는 중…)", "en": "Repositories of GitHub account {account}: {total} (refreshing the list…)", "zh": "GitHub 账户 {account} 的仓库 {total} 个（正在刷新列表…）", "ja": "GitHub アカウント {account} のリポジトリ {total} 件 (一覧を更新中…)" },
-  "newRepo.github.status.matched": { "ko": "GitHub 저장소 {total}개 중 {matched}개 일치", "en": "{matched} of {total} GitHub repositories match", "zh": "GitHub 仓库 {total} 个中有 {matched} 个匹配", "ja": "GitHub リポジトリ {total} 件中 {matched} 件が一致" },
-  "newRepo.github.status.matchedAccount": { "ko": "GitHub {account} 계정 저장소 {total}개 중 {matched}개 일치", "en": "{matched} of {total} repositories of GitHub account {account} match", "zh": "GitHub 账户 {account} 的仓库 {total} 个中有 {matched} 个匹配", "ja": "GitHub アカウント {account} のリポジトリ {total} 件中 {matched} 件が一致" },
-  "newRepo.github.status.count": { "ko": "GitHub 저장소 {total}개에서 검색", "en": "Searching {total} GitHub repositories", "zh": "在 {total} 个 GitHub 仓库中搜索", "ja": "GitHub リポジトリ {total} 件から検索" },
-  "newRepo.github.status.countAccount": { "ko": "GitHub {account} 계정 저장소 {total}개에서 검색", "en": "Searching {total} repositories of GitHub account {account}", "zh": "在 GitHub 账户 {account} 的 {total} 个仓库中搜索", "ja": "GitHub アカウント {account} のリポジトリ {total} 件から検索" },
-  "newRepo.github.error.load": { "ko": "GitHub 목록을 불러오지 못했습니다: {reason}", "en": "Could not load the GitHub list: {reason}", "zh": "无法加载 GitHub 列表：{reason}", "ja": "GitHub の一覧を読み込めませんでした: {reason}" },
+  "newRepo.github.status.loading": {
+    "ko": "GitHub 저장소 목록 불러오는 중…",
+    "en": "Loading GitHub repositories…",
+    "zh": "正在加载 GitHub 仓库列表…",
+    "ja": "GitHub リポジトリ一覧を読み込み中…"
+  },
+  "newRepo.github.status.refreshing": {
+    "ko": "GitHub 저장소 {total}개 (목록 새로 고치는 중…)",
+    "en": "GitHub repositories: {total} (refreshing the list…)",
+    "zh": "GitHub 仓库 {total} 个（正在刷新列表…）",
+    "ja": "GitHub リポジトリ {total} 件 (一覧を更新中…)"
+  },
+  "newRepo.github.status.refreshingAccount": {
+    "ko": "GitHub {account} 계정 저장소 {total}개 (목록 새로 고치는 중…)",
+    "en": "Repositories of GitHub account {account}: {total} (refreshing the list…)",
+    "zh": "GitHub 账户 {account} 的仓库 {total} 个（正在刷新列表…）",
+    "ja": "GitHub アカウント {account} のリポジトリ {total} 件 (一覧を更新中…)"
+  },
+  "newRepo.github.status.matched": {
+    "ko": "GitHub 저장소 {total}개 중 {matched}개 일치",
+    "en": "{matched} of {total} GitHub repositories match",
+    "zh": "GitHub 仓库 {total} 个中有 {matched} 个匹配",
+    "ja": "GitHub リポジトリ {total} 件中 {matched} 件が一致"
+  },
+  "newRepo.github.status.matchedAccount": {
+    "ko": "GitHub {account} 계정 저장소 {total}개 중 {matched}개 일치",
+    "en": "{matched} of {total} repositories of GitHub account {account} match",
+    "zh": "GitHub 账户 {account} 的仓库 {total} 个中有 {matched} 个匹配",
+    "ja": "GitHub アカウント {account} のリポジトリ {total} 件中 {matched} 件が一致"
+  },
+  "newRepo.github.status.count": {
+    "ko": "GitHub 저장소 {total}개에서 검색",
+    "en": "Searching {total} GitHub repositories",
+    "zh": "在 {total} 个 GitHub 仓库中搜索",
+    "ja": "GitHub リポジトリ {total} 件から検索"
+  },
+  "newRepo.github.status.countAccount": {
+    "ko": "GitHub {account} 계정 저장소 {total}개에서 검색",
+    "en": "Searching {total} repositories of GitHub account {account}",
+    "zh": "在 GitHub 账户 {account} 的 {total} 个仓库中搜索",
+    "ja": "GitHub アカウント {account} のリポジトリ {total} 件から検索"
+  },
+  "newRepo.github.error.load": {
+    "ko": "GitHub 목록을 불러오지 못했습니다: {reason}",
+    "en": "Could not load the GitHub list: {reason}",
+    "zh": "无法加载 GitHub 列表：{reason}",
+    "ja": "GitHub の一覧を読み込めませんでした: {reason}"
+  },
 
   "newRepo.name.label.folder": { "ko": "폴더 이름", "en": "Folder name", "zh": "文件夹名称", "ja": "フォルダ名" },
   "newRepo.name.label.repository": { "ko": "저장소 이름", "en": "Repository name", "zh": "仓库名称", "ja": "リポジトリ名" },
-  "newRepo.name.placeholder.auto": { "ko": "저장소 이름에서 자동으로 정함", "en": "Taken from the repository name", "zh": "根据仓库名称自动确定", "ja": "リポジトリ名から自動で決定" },
+  "newRepo.name.placeholder.auto": {
+    "ko": "저장소 이름에서 자동으로 정함",
+    "en": "Taken from the repository name",
+    "zh": "根据仓库名称自动确定",
+    "ja": "リポジトリ名から自動で決定"
+  },
 
   "newRepo.branch.label.default": { "ko": "기본 브랜치", "en": "Default branch", "zh": "默认分支", "ja": "デフォルトブランチ" },
 
-  "newRepo.shallow.tooltip": { "ko": "최신 커밋 하나만 받습니다 (git clone --depth 1). 빠르지만 과거 기록이 없습니다.", "en": "Fetches only the latest commit (git clone --depth 1). Fast, but without history.", "zh": "仅获取最新的一个提交 (git clone --depth 1)。速度快，但没有历史记录。", "ja": "最新のコミット 1 件だけを取得します (git clone --depth 1)。高速ですが履歴はありません。" },
-  "newRepo.shallow.label": { "ko": "Shallow Clone (최신 커밋만)", "en": "Shallow clone (latest commit only)", "zh": "Shallow Clone（仅最新提交）", "ja": "Shallow Clone (最新のコミットのみ)" },
-  "newRepo.readme.label": { "ko": "README.md로 첫 커밋 만들기", "en": "Create the first commit with README.md", "zh": "用 README.md 创建首个提交", "ja": "README.md で最初のコミットを作成" },
+  "newRepo.shallow.tooltip": {
+    "ko": "최신 커밋 하나만 받습니다 (git clone --depth 1). 빠르지만 과거 기록이 없습니다.",
+    "en": "Fetches only the latest commit (git clone --depth 1). Fast, but without history.",
+    "zh": "仅获取最新的一个提交 (git clone --depth 1)。速度快，但没有历史记录。",
+    "ja": "最新のコミット 1 件だけを取得します (git clone --depth 1)。高速ですが履歴はありません。"
+  },
+  "newRepo.shallow.label": {
+    "ko": "Shallow Clone (최신 커밋만)",
+    "en": "Shallow clone (latest commit only)",
+    "zh": "Shallow Clone（仅最新提交）",
+    "ja": "Shallow Clone (最新のコミットのみ)"
+  },
+  "newRepo.readme.label": {
+    "ko": "README.md로 첫 커밋 만들기",
+    "en": "Create the first commit with README.md",
+    "zh": "用 README.md 创建首个提交",
+    "ja": "README.md で最初のコミットを作成"
+  },
 
   "newRepo.submit.status.cloning": { "ko": "Clone 중…", "en": "Cloning…", "zh": "正在 Clone…", "ja": "Clone 中…" },
   "newRepo.submit.status.creating": { "ko": "만드는 중…", "en": "Creating…", "zh": "正在创建…", "ja": "作成中…" },

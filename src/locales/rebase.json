@@ -1,23 +1,68 @@
 {
   "rebase.dialog.aria.dialog": { "ko": "인터랙티브 리베이스", "en": "Interactive rebase", "zh": "交互式变基", "ja": "インタラクティブリベース" },
-  "rebase.dialog.title": { "ko": "인터랙티브 리베이스 {branch} ← {base} 이후", "en": "Interactive rebase {branch} ← after {base}", "zh": "交互式变基 {branch} ← {base} 之后", "ja": "インタラクティブリベース {branch} ← {base} 以降" },
-  "rebase.dialog.help.order": { "ko": "위에서 아래로 적용됩니다 (오래된 커밋이 위). 행을 끌거나 ↑↓로 순서를 바꾸세요.", "en": "Applied from top to bottom (oldest commit first). Drag a row or use ↑↓ to reorder.", "zh": "从上到下依次应用（较早的提交在上）。拖动行或使用 ↑↓ 调整顺序。", "ja": "上から下へ順に適用されます（古いコミットが上）。行をドラッグするか ↑↓ で順序を変更してください。" },
-  "rebase.dialog.message.merges": { "ko": "이 범위의 머지 커밋은 펼쳐져 일반 커밋으로 다시 쌓입니다.", "en": "Merge commits in this range are flattened and replayed as ordinary commits.", "zh": "此范围内的合并提交会被展开，并作为普通提交重新应用。", "ja": "この範囲のマージコミットは展開され、通常のコミットとして積み直されます。" },
+  "rebase.dialog.title": {
+    "ko": "인터랙티브 리베이스 {branch} ← {base} 이후",
+    "en": "Interactive rebase {branch} ← after {base}",
+    "zh": "交互式变基 {branch} ← {base} 之后",
+    "ja": "インタラクティブリベース {branch} ← {base} 以降"
+  },
+  "rebase.dialog.help.order": {
+    "ko": "위에서 아래로 적용됩니다 (오래된 커밋이 위). 행을 끌거나 ↑↓로 순서를 바꾸세요.",
+    "en": "Applied from top to bottom (oldest commit first). Drag a row or use ↑↓ to reorder.",
+    "zh": "从上到下依次应用（较早的提交在上）。拖动行或使用 ↑↓ 调整顺序。",
+    "ja": "上から下へ順に適用されます（古いコミットが上）。行をドラッグするか ↑↓ で順序を変更してください。"
+  },
+  "rebase.dialog.message.merges": {
+    "ko": "이 범위의 머지 커밋은 펼쳐져 일반 커밋으로 다시 쌓입니다.",
+    "en": "Merge commits in this range are flattened and replayed as ordinary commits.",
+    "zh": "此范围内的合并提交会被展开，并作为普通提交重新应用。",
+    "ja": "この範囲のマージコミットは展開され、通常のコミットとして積み直されます。"
+  },
 
   "rebase.step.aria.kind": { "ko": "{sha} 작업", "en": "Action for {sha}", "zh": "{sha} 的操作", "ja": "{sha} の操作" },
   "rebase.step.help.pick": { "ko": "그대로 사용", "en": "Use as is", "zh": "保持不变", "ja": "そのまま使用" },
   "rebase.step.help.reword": { "ko": "메시지 수정", "en": "Edit the message", "zh": "修改消息", "ja": "メッセージを編集" },
-  "rebase.step.help.squash": { "ko": "위 커밋에 합치기 (메시지 합침)", "en": "Combine into the commit above (merge messages)", "zh": "并入上一个提交（合并消息）", "ja": "上のコミットにまとめる（メッセージを結合）" },
-  "rebase.step.help.fixup": { "ko": "위 커밋에 합치기 (이 메시지 버림)", "en": "Combine into the commit above (discard this message)", "zh": "并入上一个提交（丢弃此消息）", "ja": "上のコミットにまとめる（このメッセージは破棄）" },
+  "rebase.step.help.squash": {
+    "ko": "위 커밋에 합치기 (메시지 합침)",
+    "en": "Combine into the commit above (merge messages)",
+    "zh": "并入上一个提交（合并消息）",
+    "ja": "上のコミットにまとめる（メッセージを結合）"
+  },
+  "rebase.step.help.fixup": {
+    "ko": "위 커밋에 합치기 (이 메시지 버림)",
+    "en": "Combine into the commit above (discard this message)",
+    "zh": "并入上一个提交（丢弃此消息）",
+    "ja": "上のコミットにまとめる（このメッセージは破棄）"
+  },
   "rebase.step.help.drop": { "ko": "커밋 제거", "en": "Remove the commit", "zh": "移除提交", "ja": "コミットを削除" },
   "rebase.step.aria.newMessage": { "ko": "새 커밋 메시지", "en": "New commit message", "zh": "新的提交消息", "ja": "新しいコミットメッセージ" },
   "rebase.step.aria.moveUp": { "ko": "위로", "en": "Move up", "zh": "上移", "ja": "上へ" },
   "rebase.step.aria.moveDown": { "ko": "아래로", "en": "Move down", "zh": "下移", "ja": "下へ" },
 
-  "rebase.dialog.error.noCommits": { "ko": "리베이스할 커밋이 없습니다.", "en": "There are no commits to rebase.", "zh": "没有可变基的提交。", "ja": "リベースするコミットがありません。" },
-  "rebase.dialog.error.allDropped": { "ko": "모든 커밋을 drop할 수는 없습니다.", "en": "You cannot drop every commit.", "zh": "不能 drop 所有提交。", "ja": "すべてのコミットを drop することはできません。" },
-  "rebase.dialog.error.firstSquash": { "ko": "첫 커밋은 squash/fixup할 수 없습니다. 합칠 이전 커밋이 없습니다.", "en": "The first commit cannot be squash/fixup: there is no earlier commit to combine it with.", "zh": "第一个提交不能 squash/fixup：没有可并入的更早提交。", "ja": "最初のコミットは squash/fixup できません。まとめる先の前のコミットがありません。" },
-  "rebase.dialog.error.emptyReword": { "ko": "Reword할 커밋의 메시지를 입력하세요.", "en": "Enter a message for the commit to reword.", "zh": "请输入要 Reword 的提交的消息。", "ja": "Reword するコミットのメッセージを入力してください。" },
+  "rebase.dialog.error.noCommits": {
+    "ko": "리베이스할 커밋이 없습니다.",
+    "en": "There are no commits to rebase.",
+    "zh": "没有可变基的提交。",
+    "ja": "リベースするコミットがありません。"
+  },
+  "rebase.dialog.error.allDropped": {
+    "ko": "모든 커밋을 drop할 수는 없습니다.",
+    "en": "You cannot drop every commit.",
+    "zh": "不能 drop 所有提交。",
+    "ja": "すべてのコミットを drop することはできません。"
+  },
+  "rebase.dialog.error.firstSquash": {
+    "ko": "첫 커밋은 squash/fixup할 수 없습니다. 합칠 이전 커밋이 없습니다.",
+    "en": "The first commit cannot be squash/fixup: there is no earlier commit to combine it with.",
+    "zh": "第一个提交不能 squash/fixup：没有可并入的更早提交。",
+    "ja": "最初のコミットは squash/fixup できません。まとめる先の前のコミットがありません。"
+  },
+  "rebase.dialog.error.emptyReword": {
+    "ko": "Reword할 커밋의 메시지를 입력하세요.",
+    "en": "Enter a message for the commit to reword.",
+    "zh": "请输入要 Reword 的提交的消息。",
+    "ja": "Reword するコミットのメッセージを入力してください。"
+  },
   "rebase.dialog.tooltip.unchanged": { "ko": "바뀐 내용이 없습니다", "en": "Nothing has changed", "zh": "没有任何更改", "ja": "変更はありません" },
   "rebase.dialog.action.start": { "ko": "리베이스 시작", "en": "Start rebase", "zh": "开始变基", "ja": "リベースを開始" }
 }

@@ -5,6 +5,7 @@ import { api } from "./api";
 import { debounced } from "./debounce";
 import type { PullMode } from "./types";
 import { resolveLanguage, setLanguage, type LangPref } from "./i18n";
+import { prefsSchema } from "./schemas";
 
 /** Preferences of the active profile, kept in localStorage. Git-level settings live in git config instead. */
 export interface Prefs {
@@ -43,7 +44,19 @@ export interface Prefs {
   /** Commit panel lists every file in the commit's tree, not only changes. */
   viewAllFiles: boolean;
   /** Pixel widths of resizable panels and graph columns. graph 0 = fit the lanes. */
-  layout: { left: number; side: number; refs: number; graph: number; author: number; date: number; sha: number; messageBox: number; /** GitHub screens: list column and detail sidebar. */ ghList: number; ghSide: number; /** Height of the left panel's GitHub zone. */ ghNav: number };
+  layout: {
+    left: number;
+    side: number;
+    refs: number;
+    graph: number;
+    author: number;
+    date: number;
+    sha: number;
+    messageBox: number;
+    /** GitHub screens: list column and detail sidebar. */ ghList: number;
+    ghSide: number;
+    /** Height of the left panel's GitHub zone. */ ghNav: number;
+  };
   /** GitHub screens: whether the list column and the detail sidebar are shown. */
   ghPanels: { list: boolean; side: boolean };
   /** Pull request merge box: unfolded to show every check, or one line. */
@@ -130,26 +143,21 @@ export function stepZoom(current: number, dir: 1 | -1): number {
 }
 
 function load(): Prefs {
+  let raw: unknown = {};
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    const prefs: Prefs = {
-      ...DEFAULT_PREFS,
-      ...saved,
-      columns: { ...DEFAULT_PREFS.columns, ...saved.columns },
-      layout: { ...DEFAULT_PREFS.layout, ...saved.layout },
-      ghNavCollapsed: { ...DEFAULT_PREFS.ghNavCollapsed, ...saved.ghNavCollapsed },
-      ghPanels: { ...DEFAULT_PREFS.ghPanels, ...saved.ghPanels },
-    };
-    // Earlier versions left "use SSH agent" on after a key was chosen, which silently ignored the
-    // key. Once per profile: a chosen key means "use this key".
-    if (!prefs.sshKeyChoiceApplied) {
-      prefs.sshKeyChoiceApplied = true;
-      if (prefs.sshPrivateKey.trim()) prefs.useSshAgent = false;
-    }
-    return prefs;
+    if (saved && typeof saved === "object" && !Array.isArray(saved)) raw = saved;
   } catch {
-    return DEFAULT_PREFS;
+    /* corrupt storage: every key falls back to its default below */
   }
+  const prefs = prefsSchema(DEFAULT_PREFS).parse(raw);
+  // Earlier versions left "use SSH agent" on after a key was chosen, which silently ignored the
+  // key. Once per profile: a chosen key means "use this key".
+  if (!prefs.sshKeyChoiceApplied) {
+    prefs.sshKeyChoiceApplied = true;
+    if (prefs.sshPrivateKey.trim()) prefs.useSshAgent = false;
+  }
+  return prefs;
 }
 
 interface PrefsContextValue {

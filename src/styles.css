@@ -1951,7 +1951,9 @@ body.resizing * {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
 }
 .tab-zoom:hover {
   background: var(--hover);
@@ -2701,7 +2703,9 @@ body.resizing-y {
   line-height: 1;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 120ms var(--ease-out), background-color 120ms var(--ease-out);
+  transition:
+    opacity 120ms var(--ease-out),
+    background-color 120ms var(--ease-out);
 }
 .recent-row:hover .recent-remove,
 .recent-remove:focus-visible {

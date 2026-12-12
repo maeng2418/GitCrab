@@ -55,7 +55,12 @@ export function NewTab({ recent, openRepos, onPick, onOpen, onRemove }: Props) {
                   <span className="dim mono small">{r}</span>
                   {openRepos.has(r) && <span className="open-pill">{t("repo.recent.status.open")}</span>}
                 </button>
-                <button className="recent-remove" title={t("repo.recent.tooltip.remove")} aria-label={t("repo.recent.aria.remove", { name: r.split("/").pop() ?? "" })} onClick={() => onRemove(r)}>
+                <button
+                  className="recent-remove"
+                  title={t("repo.recent.tooltip.remove")}
+                  aria-label={t("repo.recent.aria.remove", { name: r.split("/").pop() ?? "" })}
+                  onClick={() => onRemove(r)}
+                >
                   ×
                 </button>
               </li>

@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 import { splitPath } from "../format";
 import { buildFileTree, type DirNode } from "../fileTree";
 import { fileRows, MAX_FILE_ROWS } from "../fileRows";
@@ -76,7 +77,11 @@ export function FileList<T>({ files, pathOf, renderFile, defaultOpen, empty, sta
   if (!tree)
     return (
       <>
-        <ul>{sorted.slice(0, limit).map((f) => <Fragment key={pathOf(f)}>{renderFile(f, splitPath(pathOf(f)), 0)}</Fragment>)}</ul>
+        <ul>
+          {sorted.slice(0, limit).map((f) => (
+            <Fragment key={pathOf(f)}>{renderFile(f, splitPath(pathOf(f)), 0)}</Fragment>
+          ))}
+        </ul>
         {showRest(sorted.length)}
       </>
     );
@@ -151,7 +156,7 @@ export function FileListToolbar({ viewAll, onViewAll }: { viewAll?: boolean; onV
       </button>
       <div className="seg" role="group" aria-label={t("commit.files.aria.viewMode")}>
         {(["path", "tree"] as const).map((m) => (
-          <button key={m} className={`btn small${prefs.fileListMode === m ? " on" : ""}`} aria-pressed={prefs.fileListMode === m} onClick={() => update({ fileListMode: m })}>
+          <button key={m} className={clsx("btn small", prefs.fileListMode === m && "on")} aria-pressed={prefs.fileListMode === m} onClick={() => update({ fileListMode: m })}>
             {m === "path" ? <ListIcon /> : <TreeIcon />}
             {m === "path" ? "Path" : "Tree"}
           </button>

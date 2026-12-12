@@ -1,0 +1,10 @@
+dist
+node_modules
+coverage
+src-tauri/target
+src-tauri/gen
+.qwen
+pnpm-lock.yaml
+tsconfig.tsbuildinfo
+*.log
+*.md

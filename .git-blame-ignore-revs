@@ -1,0 +1,6 @@
+# Formatting-only commits to ignore in `git blame`.
+# GitHub honors this file automatically. To opt in locally:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: apply prettier formatting
+1167c4666c2970926be206b00e8c512d6427bdd5

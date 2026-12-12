@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../api";
 import { t, tn } from "../i18n";
+import { errorText } from "../errors";
 
 type Phase = { kind: "idle" } | { kind: "starting" } | { kind: "code"; code: string; opened: boolean } | { kind: "error"; message: string };
 
@@ -9,7 +10,15 @@ type Phase = { kind: "idle" } | { kind: "starting" } | { kind: "code"; code: str
  * Signs in a GitHub account without leaving the app: shows GitHub's one-time code, opens the
  * approval page, and reports the login once it is approved in the browser.
  */
-export function GithubLogin({ account, label, onLogin }: { account: string; /** Button text; defaults by whether an account is set. */ label?: string; onLogin: (login: string) => void }) {
+export function GithubLogin({
+  account,
+  label,
+  onLogin,
+}: {
+  account: string;
+  /** Button text; defaults by whether an account is set. */ label?: string;
+  onLogin: (login: string) => void;
+}) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const active = useRef(false);
 
@@ -31,7 +40,7 @@ export function GithubLogin({ account, label, onLogin }: { account: string; /** 
       onLogin(await api.githubLogin());
       setPhase({ kind: "idle" });
     } catch (e) {
-      setPhase({ kind: "error", message: String(e).replace(/^Error: /, "") });
+      setPhase({ kind: "error", message: errorText(e) });
     } finally {
       active.current = false;
     }
@@ -54,14 +63,18 @@ export function GithubLogin({ account, label, onLogin }: { account: string; /** 
         <button className="btn small ghost" onClick={() => void api.githubLoginCancel()}>
           {t("common.ui.action.cancel")}
         </button>
-        <span className="pref-help">{phase.opened ? t("profile.githubLogin.help.opened") : account ? t("profile.githubLogin.help.checkAccount", { account }) : t("profile.githubLogin.help.checkAny")}</span>
+        <span className="pref-help">
+          {phase.opened ? t("profile.githubLogin.help.opened") : account ? t("profile.githubLogin.help.checkAccount", { account }) : t("profile.githubLogin.help.checkAny")}
+        </span>
       </div>
     );
   }
   return (
     <div className="gh-login">
       <button className="btn small" disabled={phase.kind === "starting"} onClick={() => void start()}>
-        {phase.kind === "starting" ? t("profile.githubLogin.status.starting") : (label ?? (account ? t("profile.githubLogin.action.loginOther") : t("profile.githubLogin.action.login")))}
+        {phase.kind === "starting"
+          ? t("profile.githubLogin.status.starting")
+          : (label ?? (account ? t("profile.githubLogin.action.loginOther") : t("profile.githubLogin.action.login")))}
       </button>
       {phase.kind === "error" && <span className="pref-help gh-login-error">{phase.message}</span>}
     </div>

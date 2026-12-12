@@ -3,9 +3,26 @@ import { searchRows } from "./commitSearch";
 import type { GraphRow } from "./types";
 
 const row = (sha: string, subject: string, author = "Kim", refs: string[] = [], isWip = false): GraphRow =>
-  ({ sha, subject, author, email: `${author.toLowerCase()}@example.com`, refs: refs.map((name) => ({ name })), isWip, parents: [], timestamp: 0, column: 0, color: 0, segments: [] }) as unknown as GraphRow;
+  ({
+    sha,
+    subject,
+    author,
+    email: `${author.toLowerCase()}@example.com`,
+    refs: refs.map((name) => ({ name })),
+    isWip,
+    parents: [],
+    timestamp: 0,
+    column: 0,
+    color: 0,
+    segments: [],
+  }) as unknown as GraphRow;
 
-const rows = [row("WIP", "wip", "", [], true), row("abc1234f", "[STGL-1] feat: Add login", "Kim", ["main"]), row("def5678a", "fix: Crash on startup", "Lee", ["feature/login"]), row("0123abcd", "docs: README", "Kim")];
+const rows = [
+  row("WIP", "wip", "", [], true),
+  row("abc1234f", "[STGL-1] feat: Add login", "Kim", ["main"]),
+  row("def5678a", "fix: Crash on startup", "Lee", ["feature/login"]),
+  row("0123abcd", "docs: README", "Kim"),
+];
 
 describe("searchRows", () => {
   it("matches subject, author, ref and sha prefix, case-insensitively", () => {

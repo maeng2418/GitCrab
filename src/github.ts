@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { t, type Key } from "./i18n";
+import { z } from "zod";
+import { GhCommentSchema, GhIssueSchema, GhPullSchema, GhRunSchema, RunsEnvelopeSchema, RunningCountSchema, SummarySchema, type ResponseSchema } from "./schemas";
 
 /** A GitHub repository plus the profile account its requests are made as (null = gh's active account). */
 export interface Gh {
@@ -21,7 +23,8 @@ export interface GhIssue {
   title: string;
   body: string | null;
   state: "open" | "closed";
-  user: GhUser;
+  /** null when the account was deleted (ghost). */
+  user: GhUser | null;
   labels: GhLabel[];
   assignees: GhUser[];
   milestone: { number: number; title: string } | null;
@@ -49,7 +52,7 @@ export interface GhPull extends GhIssue {
 export interface GhComment {
   id: number;
   body: string;
-  user: GhUser;
+  user: GhUser | null;
   created_at: string;
 }
 /** A comment attached to a line of the diff. */
@@ -65,7 +68,7 @@ export interface GhReviewComment extends GhComment {
 }
 export interface GhReview {
   id: number;
-  user: GhUser;
+  user: GhUser | null;
   state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING";
   body: string;
   submitted_at: string;
@@ -100,7 +103,7 @@ export interface GhRun {
   created_at: string;
   run_started_at: string;
   updated_at: string;
-  actor: GhUser;
+  actor: GhUser | null;
   html_url: string;
 }
 export interface GhJob {
@@ -128,7 +131,15 @@ export interface GhThread {
 export type MergeMethod = "merge" | "squash" | "rebase";
 export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 
-async function call<T>(gh: Gh, method: string, path: string, body?: unknown, accept?: string, /** Return the body as text even without a text media type. */ raw = false): Promise<T> {
+async function call<T>(
+  gh: Gh,
+  method: string,
+  path: string,
+  body?: unknown,
+  accept?: string,
+  /** Return the body as text even without a text media type. */ raw = false,
+  /** Advisory validation of the parsed JSON; a mismatch is logged, never thrown (soft mode). */ schema?: ResponseSchema,
+): Promise<T> {
   const text = await invoke<string>("github_api", {
     account: gh.account,
     method,
@@ -137,13 +148,18 @@ async function call<T>(gh: Gh, method: string, path: string, body?: unknown, acc
     accept: accept ?? null,
   });
   if (raw || (accept && !accept.includes("json"))) return text as T;
-  return (text.trim() ? JSON.parse(text) : null) as T;
+  const data = (text.trim() ? JSON.parse(text) : null) as T;
+  if (schema && data !== null) {
+    const result = schema.safeParse(data);
+    if (!result.success) console.warn(`[github] ${path} response drifted from its schema`, result.error?.issues);
+  }
+  return data;
 }
 
 /** Every GitHub request the app makes, bound to one repository. */
 export function github(gh: Gh) {
   const r = `repos/${gh.owner}/${gh.name}`;
-  const get = <T,>(path: string) => call<T>(gh, "GET", path);
+  const get = <T>(path: string, schema?: ResponseSchema) => call<T>(gh, "GET", path, undefined, undefined, false, schema);
   return {
     viewer: () => get<GhUser>("user"),
     repo: () => get<{ default_branch: string; allow_squash_merge: boolean; allow_merge_commit: boolean; allow_rebase_merge: boolean }>(r),
@@ -155,17 +171,32 @@ export function github(gh: Gh) {
       type Node = { number: number; title: string; author: { login: string } | null; isDraft?: boolean };
       const none = { total_count: 0, workflow_runs: [] as GhRun[] };
       const [res, running, recent] = await Promise.all([
-        call<{ data: { repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } } }>(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name } }),
-        get<{ total_count: number }>(`${r}/actions/runs?status=in_progress&per_page=1`).catch(() => none),
-        get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=20`).catch(() => none),
+        call<{ data: { repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } } }>(
+          gh,
+          "POST",
+          "graphql",
+          { query, variables: { o: gh.owner, r: gh.name } },
+          undefined,
+          false,
+          SummarySchema,
+        ),
+        get<{ total_count: number }>(`${r}/actions/runs?status=in_progress&per_page=1`, RunningCountSchema).catch(() => none),
+        get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=20`, RunsEnvelopeSchema).catch(() => none),
       ]);
       const repo = res.data.repository;
-      return { pulls: repo.pullRequests.nodes, pullCount: repo.pullRequests.totalCount, issues: repo.issues.nodes, issueCount: repo.issues.totalCount, runs: recent.workflow_runs, running: running.total_count };
+      return {
+        pulls: repo.pullRequests.nodes,
+        pullCount: repo.pullRequests.totalCount,
+        issues: repo.issues.nodes,
+        issueCount: repo.issues.totalCount,
+        runs: recent.workflow_runs,
+        running: running.total_count,
+      };
     },
 
     // Pull requests
-    pulls: (state: "open" | "closed") => get<GhPull[]>(`${r}/pulls?state=${state}&per_page=50&sort=updated&direction=desc`),
-    pull: (n: number) => get<GhPull>(`${r}/pulls/${n}`),
+    pulls: (state: "open" | "closed") => get<GhPull[]>(`${r}/pulls?state=${state}&per_page=50&sort=updated&direction=desc`, z.array(GhPullSchema)),
+    pull: (n: number) => get<GhPull>(`${r}/pulls/${n}`, GhPullSchema),
     createPull: (p: { title: string; body: string; head: string; base: string; draft: boolean }) => call<GhPull>(gh, "POST", `${r}/pulls`, p),
     updatePull: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; base?: string }) => call<GhPull>(gh, "PATCH", `${r}/pulls/${n}`, patch),
     mergePull: (n: number, method: MergeMethod) => call<{ merged: boolean; message: string }>(gh, "PUT", `${r}/pulls/${n}/merge`, { merge_method: method }),
@@ -176,7 +207,8 @@ export function github(gh: Gh) {
     reviews: (n: number) => get<GhReview[]>(`${r}/pulls/${n}/reviews?per_page=100`),
     submitReview: (n: number, event: ReviewEvent, body: string) => call<GhReview>(gh, "POST", `${r}/pulls/${n}/reviews`, { event, body }),
     reviewComments: (n: number) => get<GhReviewComment[]>(`${r}/pulls/${n}/comments?per_page=100`),
-    addReviewComment: (n: number, c: { body: string; commit_id: string; path: string; line: number; side: "LEFT" | "RIGHT" }) => call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments`, c),
+    addReviewComment: (n: number, c: { body: string; commit_id: string; path: string; line: number; side: "LEFT" | "RIGHT" }) =>
+      call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments`, c),
     replyReviewComment: (n: number, to: number, body: string) => call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments/${to}/replies`, { body }),
     editReviewComment: (id: number, body: string) => call<GhReviewComment>(gh, "PATCH", `${r}/pulls/comments/${id}`, { body }),
     deleteReviewComment: (id: number) => call<null>(gh, "DELETE", `${r}/pulls/comments/${id}`),
@@ -194,12 +226,9 @@ export function github(gh: Gh) {
     /** Review threads with their resolved state (only GraphQL exposes it). */
     threads: async (n: number): Promise<GhThread[]> => {
       const query = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`;
-      const res = await call<{ data: { repository: { pullRequest: { reviewThreads: { nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[] } } } } }>(
-        gh,
-        "POST",
-        "graphql",
-        { query, variables: { o: gh.owner, r: gh.name, n } },
-      );
+      const res = await call<{
+        data: { repository: { pullRequest: { reviewThreads: { nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[] } } } };
+      }>(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name, n } });
       return res.data.repository.pullRequest.reviewThreads.nodes.map((t) => ({ id: t.id, isResolved: t.isResolved, rootId: t.comments.nodes[0]?.databaseId ?? 0 }));
     },
     setThreadResolved: (id: string, resolved: boolean) =>
@@ -209,12 +238,12 @@ export function github(gh: Gh) {
       }),
 
     // Issues (comments, labels and assignees work on pull requests too)
-    issues: (state: "open" | "closed") => get<GhIssue[]>(`${r}/issues?state=${state}&per_page=50&sort=updated&direction=desc`),
-    issue: (n: number) => get<GhIssue>(`${r}/issues/${n}`),
+    issues: (state: "open" | "closed") => get<GhIssue[]>(`${r}/issues?state=${state}&per_page=50&sort=updated&direction=desc`, z.array(GhIssueSchema)),
+    issue: (n: number) => get<GhIssue>(`${r}/issues/${n}`, GhIssueSchema),
     createIssue: (p: { title: string; body: string }) => call<GhIssue>(gh, "POST", `${r}/issues`, p),
     updateIssue: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; state_reason?: "completed" | "not_planned"; milestone?: number | null }) =>
       call<GhIssue>(gh, "PATCH", `${r}/issues/${n}`, patch),
-    comments: (n: number) => get<GhComment[]>(`${r}/issues/${n}/comments?per_page=100`),
+    comments: (n: number) => get<GhComment[]>(`${r}/issues/${n}/comments?per_page=100`, z.array(GhCommentSchema)),
     addComment: (n: number, body: string) => call<GhComment>(gh, "POST", `${r}/issues/${n}/comments`, { body }),
     editComment: (id: number, body: string) => call<GhComment>(gh, "PATCH", `${r}/issues/comments/${id}`, { body }),
     deleteComment: (id: number) => call<null>(gh, "DELETE", `${r}/issues/comments/${id}`),
@@ -226,8 +255,8 @@ export function github(gh: Gh) {
     milestones: () => get<{ number: number; title: string }[]>(`${r}/milestones?state=open&per_page=100`),
 
     // Actions
-    runs: () => get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=30`),
-    run: (id: number) => get<GhRun>(`${r}/actions/runs/${id}`),
+    runs: () => get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=30`, RunsEnvelopeSchema),
+    run: (id: number) => get<GhRun>(`${r}/actions/runs/${id}`, GhRunSchema),
     jobs: (id: number) => get<{ jobs: GhJob[] }>(`${r}/actions/runs/${id}/jobs?per_page=100`),
     // The endpoint rejects any Accept other than JSON, then redirects to the plain-text log.
     jobLog: (id: number) => call<string>(gh, "GET", `${r}/actions/jobs/${id}/logs`, undefined, undefined, true),
@@ -236,7 +265,8 @@ export function github(gh: Gh) {
     cancelRun: (id: number) => call<null>(gh, "POST", `${r}/actions/runs/${id}/cancel`),
     rerun: (id: number, failedOnly: boolean) => call<null>(gh, "POST", `${r}/actions/runs/${id}/${failedOnly ? "rerun-failed-jobs" : "rerun"}`),
     /** Raw text of a file on a ref, used to read a workflow's declared inputs. */
-    fileText: (path: string, ref: string) => call<string>(gh, "GET", `${r}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, undefined, "application/vnd.github.raw"),
+    fileText: (path: string, ref: string) =>
+      call<string>(gh, "GET", `${r}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`, undefined, "application/vnd.github.raw"),
   };
 }
 
@@ -359,7 +389,10 @@ export function duration(start: string | null, end: string | null, now = Date.no
  * Why a pull request cannot be merged right now, in the user's terms, or null when it can.
  * `state` is the API's `mergeable_state`; `decision` is the review decision that explains "blocked".
  */
-export function mergeBlocker(pr: { state: string; merged: boolean; draft?: boolean; mergeable: boolean | null; mergeable_state: string; base: { ref: string } }, decision: string | null): string | null {
+export function mergeBlocker(
+  pr: { state: string; merged: boolean; draft?: boolean; mergeable: boolean | null; mergeable_state: string; base: { ref: string } },
+  decision: string | null,
+): string | null {
   if (pr.merged) return t("pull.mergeBlocker.message.merged");
   if (pr.state !== "open") return t("pull.mergeBlocker.message.closed");
   if (pr.draft || pr.mergeable_state === "draft") return t("pull.mergeBlocker.message.draft");

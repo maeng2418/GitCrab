@@ -8,18 +8,43 @@
   "repo.tab.action.reopen": { "ko": "닫은 탭 다시 열기", "en": "Reopen closed tab", "zh": "重新打开关闭的标签页", "ja": "閉じたタブを開き直す" },
   "repo.tab.tooltip.new": { "ko": "새 탭 (⌘T)", "en": "New tab (⌘T)", "zh": "新标签页 (⌘T)", "ja": "新しいタブ (⌘T)" },
   "repo.tab.aria.new": { "ko": "새 탭", "en": "New tab", "zh": "新标签页", "ja": "新しいタブ" },
-  "repo.tab.error.unavailable": { "ko": "{repo}을(를) 열 수 없습니다.\n{reason}", "en": "Could not open {repo}.\n{reason}", "zh": "无法打开 {repo}。\n{reason}", "ja": "{repo} を開けません。\n{reason}" },
-  "repo.tabBar.tooltip.zoom": { "ko": "클릭: 실제 크기 (⌘0) · ⌘+ 확대 · ⌘- 축소", "en": "Click: actual size (⌘0) · ⌘+ zoom in · ⌘- zoom out", "zh": "点击：实际大小 (⌘0) · ⌘+ 放大 · ⌘- 缩小", "ja": "クリック: 実際のサイズ (⌘0) · ⌘+ 拡大 · ⌘- 縮小" },
+  "repo.tab.error.unavailable": {
+    "ko": "{repo}을(를) 열 수 없습니다.\n{reason}",
+    "en": "Could not open {repo}.\n{reason}",
+    "zh": "无法打开 {repo}。\n{reason}",
+    "ja": "{repo} を開けません。\n{reason}"
+  },
+  "repo.tabBar.tooltip.zoom": {
+    "ko": "클릭: 실제 크기 (⌘0) · ⌘+ 확대 · ⌘- 축소",
+    "en": "Click: actual size (⌘0) · ⌘+ zoom in · ⌘- zoom out",
+    "zh": "点击：实际大小 (⌘0) · ⌘+ 放大 · ⌘- 缩小",
+    "ja": "クリック: 実際のサイズ (⌘0) · ⌘+ 拡大 · ⌘- 縮小"
+  },
   "repo.tabBar.tooltip.prefs": { "ko": "환경설정 (⌘,)", "en": "Preferences (⌘,)", "zh": "偏好设置 (⌘,)", "ja": "環境設定 (⌘,)" },
   "repo.tabBar.aria.prefs": { "ko": "환경설정", "en": "Preferences", "zh": "偏好设置", "ja": "環境設定" },
 
-  "repo.welcome.help": { "ko": "저장소를 열어 그래프, 스테이징, 브랜치 작업을 시작하세요.", "en": "Open a repository to start working with the graph, staging and branches.", "zh": "打开仓库，开始使用提交图、暂存和分支。", "ja": "リポジトリを開いて、グラフ、ステージ、ブランチの操作を始めましょう。" },
+  "repo.welcome.help": {
+    "ko": "저장소를 열어 그래프, 스테이징, 브랜치 작업을 시작하세요.",
+    "en": "Open a repository to start working with the graph, staging and branches.",
+    "zh": "打开仓库，开始使用提交图、暂存和分支。",
+    "ja": "リポジトリを開いて、グラフ、ステージ、ブランチの操作を始めましょう。"
+  },
   "repo.welcome.action.open": { "ko": "열기", "en": "Open", "zh": "打开", "ja": "開く" },
   "repo.welcome.action.create": { "ko": "새로 만들기", "en": "Create new", "zh": "新建", "ja": "新規作成" },
   "repo.recent.placeholder": { "ko": "최근 저장소 검색", "en": "Search recent repositories", "zh": "搜索最近的仓库", "ja": "最近のリポジトリを検索" },
   "repo.recent.status.open": { "ko": "열림", "en": "Open", "zh": "已打开", "ja": "開いています" },
-  "repo.recent.tooltip.remove": { "ko": "최근 목록에서 제거 (저장소는 그대로 둡니다)", "en": "Remove from the recent list (the repository is left untouched)", "zh": "从最近列表中移除（不会改动仓库）", "ja": "最近の一覧から削除 (リポジトリはそのまま残ります)" },
-  "repo.recent.aria.remove": { "ko": "{name} 최근 목록에서 제거", "en": "Remove {name} from the recent list", "zh": "从最近列表中移除 {name}", "ja": "{name} を最近の一覧から削除" },
+  "repo.recent.tooltip.remove": {
+    "ko": "최근 목록에서 제거 (저장소는 그대로 둡니다)",
+    "en": "Remove from the recent list (the repository is left untouched)",
+    "zh": "从最近列表中移除（不会改动仓库）",
+    "ja": "最近の一覧から削除 (リポジトリはそのまま残ります)"
+  },
+  "repo.recent.aria.remove": {
+    "ko": "{name} 최근 목록에서 제거",
+    "en": "Remove {name} from the recent list",
+    "zh": "从最近列表中移除 {name}",
+    "ja": "{name} を最近の一覧から削除"
+  },
   "repo.recent.empty": { "ko": "일치하는 저장소가 없습니다", "en": "No matching repositories", "zh": "没有匹配的仓库", "ja": "一致するリポジトリがありません" },
 
   "repo.dialog.error.empty": { "ko": "값을 입력하세요", "en": "Enter a value", "zh": "请输入内容", "ja": "値を入力してください" },
@@ -44,7 +69,12 @@
   "repo.toolbar.tooltip.search": { "ko": "커밋 검색 (⌘F)", "en": "Search commits (⌘F)", "zh": "搜索提交 (⌘F)", "ja": "コミットを検索 (⌘F)" },
 
   "repo.pullMode.option.fetch": { "ko": "Fetch All", "en": "Fetch All", "zh": "Fetch All", "ja": "Fetch All" },
-  "repo.pullMode.option.merge": { "ko": "Pull (가능하면 fast-forward)", "en": "Pull (fast-forward if possible)", "zh": "Pull (尽可能 fast-forward)", "ja": "Pull (可能なら fast-forward)" },
+  "repo.pullMode.option.merge": {
+    "ko": "Pull (가능하면 fast-forward)",
+    "en": "Pull (fast-forward if possible)",
+    "zh": "Pull (尽可能 fast-forward)",
+    "ja": "Pull (可能なら fast-forward)"
+  },
   "repo.pullMode.option.ffOnly": { "ko": "Pull (fast-forward만)", "en": "Pull (fast-forward only)", "zh": "Pull (仅 fast-forward)", "ja": "Pull (fast-forward のみ)" },
   "repo.pullMode.option.rebase": { "ko": "Pull (rebase)", "en": "Pull (rebase)", "zh": "Pull (rebase)", "ja": "Pull (rebase)" },
 
@@ -61,27 +91,72 @@
   "repo.busy.status.redo": { "ko": "다시 실행 중", "en": "Redoing", "zh": "正在重做", "ja": "やり直し中" },
   "repo.busy.status.commit": { "ko": "커밋 중", "en": "Committing", "zh": "正在提交", "ja": "コミット中" },
 
-  "repo.autoFetch.error.repeated": { "ko": "자동 fetch가 계속 실패합니다: {reason}", "en": "Auto-fetch keeps failing: {reason}", "zh": "自动 fetch 持续失败：{reason}", "ja": "自動 fetch が失敗し続けています: {reason}" },
+  "repo.autoFetch.error.repeated": {
+    "ko": "자동 fetch가 계속 실패합니다: {reason}",
+    "en": "Auto-fetch keeps failing: {reason}",
+    "zh": "自动 fetch 持续失败：{reason}",
+    "ja": "自動 fetch が失敗し続けています: {reason}"
+  },
   "repo.autoFetch.error.unknown": { "ko": "원인을 알 수 없습니다", "en": "Unknown cause", "zh": "原因未知", "ja": "原因不明" },
-  "repo.graph.message.commitHidden": { "ko": "그래프에 보이지 않는 커밋입니다. Solo/숨김 설정이나 커밋 수 제한을 확인하세요.", "en": "This commit is not shown in the graph. Check the Solo/hide settings or the commit limit.", "zh": "该提交未显示在图中。请检查 Solo/隐藏设置或提交数量限制。", "ja": "このコミットはグラフに表示されていません。Solo/非表示の設定やコミット数の上限を確認してください。" },
+  "repo.graph.message.commitHidden": {
+    "ko": "그래프에 보이지 않는 커밋입니다. Solo/숨김 설정이나 커밋 수 제한을 확인하세요.",
+    "en": "This commit is not shown in the graph. Check the Solo/hide settings or the commit limit.",
+    "zh": "该提交未显示在图中。请检查 Solo/隐藏设置或提交数量限制。",
+    "ja": "このコミットはグラフに表示されていません。Solo/非表示の設定やコミット数の上限を確認してください。"
+  },
   "repo.undo.message.nothingToUndo": { "ko": "실행 취소할 작업이 없습니다", "en": "Nothing to undo", "zh": "没有可撤销的操作", "ja": "取り消す操作がありません" },
   "repo.undo.message.nothingToRedo": { "ko": "다시 실행할 작업이 없습니다", "en": "Nothing to redo", "zh": "没有可重做的操作", "ja": "やり直す操作がありません" },
   "repo.commit.message.done": { "ko": "커밋 완료", "en": "Committed", "zh": "提交完成", "ja": "コミットしました" },
-  "repo.discardAll.confirm": { "ko": "변경된 파일 {n}개를 모두 버릴까요?", "en": "Discard all changes ({n} changed files)?", "zh": "要丢弃全部 {n} 个已更改的文件吗？", "ja": "変更されたファイル {n} 件をすべて破棄しますか？" },
-  "repo.discardAll.help": { "ko": "staged·unstaged 변경과 새로 만든 파일이 전부 삭제됩니다. 이 작업은 되돌릴 수 없습니다. (.gitignore로 무시되는 파일은 남습니다.)", "en": "Staged and unstaged changes and newly created files are all deleted. This cannot be undone. (Files ignored by .gitignore are kept.)", "zh": "staged、unstaged 的更改以及新建的文件将全部删除。此操作无法撤销。（被 .gitignore 忽略的文件会保留。）", "ja": "staged・unstaged の変更と新しく作成したファイルがすべて削除されます。この操作は元に戻せません。(.gitignore で無視されるファイルは残ります。)" },
+  "repo.discardAll.confirm": {
+    "ko": "변경된 파일 {n}개를 모두 버릴까요?",
+    "en": "Discard all changes ({n} changed files)?",
+    "zh": "要丢弃全部 {n} 个已更改的文件吗？",
+    "ja": "変更されたファイル {n} 件をすべて破棄しますか？"
+  },
+  "repo.discardAll.help": {
+    "ko": "staged·unstaged 변경과 새로 만든 파일이 전부 삭제됩니다. 이 작업은 되돌릴 수 없습니다. (.gitignore로 무시되는 파일은 남습니다.)",
+    "en": "Staged and unstaged changes and newly created files are all deleted. This cannot be undone. (Files ignored by .gitignore are kept.)",
+    "zh": "staged、unstaged 的更改以及新建的文件将全部删除。此操作无法撤销。（被 .gitignore 忽略的文件会保留。）",
+    "ja": "staged・unstaged の変更と新しく作成したファイルがすべて削除されます。この操作は元に戻せません。(.gitignore で無視されるファイルは残ります。)"
+  },
   "repo.discardAll.action": { "ko": "모두 버리기", "en": "Discard all", "zh": "全部丢弃", "ja": "すべて破棄" },
   "repo.restoreConflict.confirm": { "ko": "충돌을 다시 만들까요?", "en": "Restore the conflict?", "zh": "要恢复冲突吗？", "ja": "コンフリクトを復元しますか？" },
-  "repo.restoreConflict.help": { "ko": "이 파일에서 지금까지 해결한 내용이 사라지고 충돌 표시가 다시 들어갑니다.", "en": "What you resolved in this file so far is lost and the conflict markers are written again.", "zh": "此文件中目前已解决的内容将丢失，并重新写入冲突标记。", "ja": "このファイルでこれまでに解決した内容が失われ、コンフリクトマーカーが書き直されます。" },
+  "repo.restoreConflict.help": {
+    "ko": "이 파일에서 지금까지 해결한 내용이 사라지고 충돌 표시가 다시 들어갑니다.",
+    "en": "What you resolved in this file so far is lost and the conflict markers are written again.",
+    "zh": "此文件中目前已解决的内容将丢失，并重新写入冲突标记。",
+    "ja": "このファイルでこれまでに解決した内容が失われ、コンフリクトマーカーが書き直されます。"
+  },
   "repo.restoreConflict.action": { "ko": "다시 만들기", "en": "Restore", "zh": "恢复", "ja": "復元" },
-  "repo.mergeTool.message.opening": { "ko": "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.", "en": "Opening the merge tool… Save and close it to mark the file as resolved.", "zh": "正在打开合并工具… 保存并关闭后将标记为已解决。", "ja": "マージツールを開いています… 保存して閉じると解決済みになります。" },
+  "repo.mergeTool.message.opening": {
+    "ko": "머지 도구를 여는 중… 저장하고 닫으면 해결로 표시됩니다.",
+    "en": "Opening the merge tool… Save and close it to mark the file as resolved.",
+    "zh": "正在打开合并工具… 保存并关闭后将标记为已解决。",
+    "ja": "マージツールを開いています… 保存して閉じると解決済みになります。"
+  },
 
   "repo.operation.status.merge": { "ko": "머지 진행 중", "en": "Merge in progress", "zh": "正在进行合并", "ja": "マージ進行中" },
   "repo.operation.status.rebase": { "ko": "리베이스 진행 중", "en": "Rebase in progress", "zh": "正在进行变基", "ja": "リベース進行中" },
   "repo.operation.status.cherryPick": { "ko": "체리픽 진행 중", "en": "Cherry-pick in progress", "zh": "正在进行拣选", "ja": "チェリーピック進行中" },
   "repo.operation.status.revert": { "ko": "리버트 진행 중", "en": "Revert in progress", "zh": "正在进行还原", "ja": "リバート進行中" },
-  "repo.operation.help.conflicts": { "ko": "충돌 파일 {n}개를 해결하고 스테이징하세요.", "en": "Resolve and stage the conflicted files ({n}).", "zh": "请解决并暂存 {n} 个冲突文件。", "ja": "コンフリクトしたファイル {n} 件を解決してステージしてください。" },
-  "repo.operation.help.resolvedMerge": { "ko": "충돌이 해결되었습니다. 커밋하면 머지가 완료됩니다.", "en": "Conflicts are resolved. Commit to complete the merge.", "zh": "冲突已解决。提交后即可完成合并。", "ja": "コンフリクトは解決されました。コミットするとマージが完了します。" },
-  "repo.operation.help.resolved": { "ko": "충돌이 해결되었습니다. 계속 진행할 수 있습니다.", "en": "Conflicts are resolved. You can continue.", "zh": "冲突已解决。可以继续。", "ja": "コンフリクトは解決されました。続行できます。" },
+  "repo.operation.help.conflicts": {
+    "ko": "충돌 파일 {n}개를 해결하고 스테이징하세요.",
+    "en": "Resolve and stage the conflicted files ({n}).",
+    "zh": "请解决并暂存 {n} 个冲突文件。",
+    "ja": "コンフリクトしたファイル {n} 件を解決してステージしてください。"
+  },
+  "repo.operation.help.resolvedMerge": {
+    "ko": "충돌이 해결되었습니다. 커밋하면 머지가 완료됩니다.",
+    "en": "Conflicts are resolved. Commit to complete the merge.",
+    "zh": "冲突已解决。提交后即可完成合并。",
+    "ja": "コンフリクトは解決されました。コミットするとマージが完了します。"
+  },
+  "repo.operation.help.resolved": {
+    "ko": "충돌이 해결되었습니다. 계속 진행할 수 있습니다.",
+    "en": "Conflicts are resolved. You can continue.",
+    "zh": "冲突已解决。可以继续。",
+    "ja": "コンフリクトは解決されました。続行できます。"
+  },
   "repo.operation.action.continueRebase": { "ko": "리베이스 계속", "en": "Continue rebase", "zh": "继续变基", "ja": "リベースを続行" },
   "repo.operation.action.continueCherryPick": { "ko": "체리픽 계속", "en": "Continue cherry-pick", "zh": "继续拣选", "ja": "チェリーピックを続行" },
   "repo.operation.action.continueRevert": { "ko": "리버트 계속", "en": "Continue revert", "zh": "继续还原", "ja": "リバートを続行" },
@@ -93,7 +168,12 @@
   "repo.operation.confirm.abortRebase": { "ko": "리베이스를 중단할까요?", "en": "Abort the rebase?", "zh": "要中止变基吗？", "ja": "リベースを中止しますか？" },
   "repo.operation.confirm.abortCherryPick": { "ko": "체리픽을 중단할까요?", "en": "Abort the cherry-pick?", "zh": "要中止拣选吗？", "ja": "チェリーピックを中止しますか？" },
   "repo.operation.confirm.abortRevert": { "ko": "리버트를 중단할까요?", "en": "Abort the revert?", "zh": "要中止还原吗？", "ja": "リバートを中止しますか？" },
-  "repo.operation.help.abort": { "ko": "작업 시작 전 상태로 돌아갑니다. 해결한 충돌 내용도 사라집니다.", "en": "Returns to the state before the operation started. Resolved conflicts are lost too.", "zh": "将恢复到操作开始前的状态。已解决的冲突内容也会丢失。", "ja": "操作を始める前の状態に戻ります。解決したコンフリクトの内容も失われます。" },
+  "repo.operation.help.abort": {
+    "ko": "작업 시작 전 상태로 돌아갑니다. 해결한 충돌 내용도 사라집니다.",
+    "en": "Returns to the state before the operation started. Resolved conflicts are lost too.",
+    "zh": "将恢复到操作开始前的状态。已解决的冲突内容也会丢失。",
+    "ja": "操作を始める前の状態に戻ります。解決したコンフリクトの内容も失われます。"
+  },
 
   "repo.layout.aria.leftWidth": { "ko": "왼쪽 패널 너비", "en": "Left panel width", "zh": "左侧面板宽度", "ja": "左パネルの幅" },
   "repo.layout.aria.rightWidth": { "ko": "오른쪽 패널 너비", "en": "Right panel width", "zh": "右侧面板宽度", "ja": "右パネルの幅" },

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { clsx } from "clsx";
 import { countRender } from "../renderCount";
 import type { GraphRow, RefLabel, Status } from "../types";
 import { rowPaths } from "../graphPaths";
@@ -46,23 +47,13 @@ function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width
   const cx = laneX(row.column, lane);
   const cy = ROW_HEIGHT / 2;
   const color = laneColor(row.color);
-  const paths = useMemo(
-    () => rowPaths(row.segments, lane, LANE_PAD, ROW_HEIGHT, LANE_COLORS.length, row.isWip),
-    [row.segments, lane, row.isWip],
-  );
+  const paths = useMemo(() => rowPaths(row.segments, lane, LANE_PAD, ROW_HEIGHT, LANE_COLORS.length, row.isWip), [row.segments, lane, row.isWip]);
   return (
     <svg width={width} height={ROW_HEIGHT} className="graph-svg" aria-hidden>
       {/* GitKraken-style strip from the node to the column edge, shown on hover / selection. */}
       <rect className="lane-band" x={cx} y={1} width={Math.max(0, width - cx)} height={ROW_HEIGHT - 2} fill={color} />
       {paths.map((p) => (
-        <path
-          key={`${p.color}${p.dashed ? "d" : ""}`}
-          d={p.d}
-          stroke={LANE_COLORS[p.color]}
-          strokeDasharray={p.dashed ? "3 3" : undefined}
-          strokeWidth={2}
-          fill="none"
-        />
+        <path key={`${p.color}${p.dashed ? "d" : ""}`} d={p.d} stroke={LANE_COLORS[p.color]} strokeDasharray={p.dashed ? "3 3" : undefined} strokeWidth={2} fill="none" />
       ))}
       {row.isWip ? (
         <circle cx={cx} cy={cy} r={6} fill="var(--bg)" stroke={color} strokeWidth={2} strokeDasharray="3 2" />
@@ -109,7 +100,7 @@ function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: RowText; 
   return (
     <>
       <span
-        className={`ref-chip${first.tag ? " tag" : first.local ? " local" : " remote"}${first.isHead ? " head" : ""}`}
+        className={clsx("ref-chip", first.tag ? "tag" : first.local ? "local" : "remote", first.isHead && "head")}
         style={{ borderColor: laneColor(row.color), ["--chip" as string]: laneColor(row.color) }}
         title={`${groups.map((g) => describe(g, text)).join("\n")}\n${text.checkoutHint}`}
         onDoubleClick={(e) => {
@@ -164,13 +155,34 @@ interface RowViewProps {
   onWipSummary: (summary: string) => void;
 }
 
-const GraphRowView = memo(function GraphRowView({ row, top, selected, linked, isHead, mine, dimmed, match, cols, graphWidth, lane, avatars, relativeDates, wipSummary, wipStats, text, onSelect, onContextMenu, onRefDoubleClick, onWipSummary }: RowViewProps) {
+const GraphRowView = memo(function GraphRowView({
+  row,
+  top,
+  selected,
+  linked,
+  isHead,
+  mine,
+  dimmed,
+  match,
+  cols,
+  graphWidth,
+  lane,
+  avatars,
+  relativeDates,
+  wipSummary,
+  wipStats,
+  text,
+  onSelect,
+  onContextMenu,
+  onRefDoubleClick,
+  onWipSummary,
+}: RowViewProps) {
   countRender("GraphRow");
   const shown = cols.split(",");
   const show = (k: Sized) => shown.includes(k);
   return (
     <div
-      className={`graph-row graph-grid${selected ? " selected" : ""}${row.isWip ? " wip" : ""}${dimmed ? " others" : ""}${linked ? " linked" : ""}${match ? ` ${match}` : ""}`}
+      className={clsx("graph-row graph-grid", selected && "selected", row.isWip && "wip", dimmed && "others", linked && "linked", match)}
       style={{ top }}
       onClick={() => onSelect(row.sha)}
       onContextMenu={(e) => onContextMenu(e, row)}
@@ -208,7 +220,7 @@ const GraphRowView = memo(function GraphRowView({ row, top, selected, linked, is
         )}
       </span>
       {show("author") && (
-        <span className={`cell author${mine ? " mine" : ""}`} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
+        <span className={clsx("cell author", mine && "mine")} title={row.isWip ? "" : `${row.author} <${row.email}>`}>
           {!row.isWip && (
             <>
               <span className="author-dot" style={{ background: authorColor(row.email, row.author) }}>
@@ -256,14 +268,38 @@ interface Props {
 type Column = "refs" | "graph" | "message" | "author" | "date" | "sha";
 type Sized = Exclude<Column, "message">;
 const ORDER: Column[] = ["refs", "graph", "message", "author", "date", "sha"];
-const LABEL: Record<Column, Key> = { refs: "graph.columns.label.refs", graph: "graph.columns.label.graph", message: "graph.columns.label.message", author: "graph.columns.label.author", date: "graph.columns.label.date", sha: "graph.columns.label.sha" };
+const LABEL: Record<Column, Key> = {
+  refs: "graph.columns.label.refs",
+  graph: "graph.columns.label.graph",
+  message: "graph.columns.label.message",
+  author: "graph.columns.label.author",
+  date: "graph.columns.label.date",
+  sha: "graph.columns.label.sha",
+};
 const MIN_MESSAGE = 180;
 /** Graph row right padding. */
 const ROW_PAD = 8;
 const DROP_ORDER: Sized[] = ["sha", "date", "author", "refs", "graph"];
 const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 600], author: [40, 400], date: [50, 260], sha: [40, 200] };
 
-export const GraphView = memo(function GraphView({ rows, columns, head, status, selected, onSelect, onRowContextMenu, onRefDoubleClick, truncated, loadingMore, onLoadMore, me, linked, matches, wipSummary, onWipSummary }: Props) {
+export const GraphView = memo(function GraphView({
+  rows,
+  columns,
+  head,
+  status,
+  selected,
+  onSelect,
+  onRowContextMenu,
+  onRefDoubleClick,
+  truncated,
+  loadingMore,
+  onLoadMore,
+  me,
+  linked,
+  matches,
+  wipSummary,
+  onWipSummary,
+}: Props) {
   countRender("GraphView");
   const { prefs, update } = usePrefs();
   const openMenu = useContextMenu();
@@ -437,7 +473,7 @@ export const GraphView = memo(function GraphView({ rows, columns, head, status, 
               {t(LABEL[k])}
               {k !== "message" && (
                 <Resizer
-                  className={afterMessage ? "edge-left" : "edge-right"}
+                  className={clsx(afterMessage ? "edge-left" : "edge-right")}
                   label={t("graph.columns.label.width", { column: t(LABEL[k]) })}
                   value={k === "graph" ? graphWidth : layout[k]}
                   min={LIMITS[k][0]}

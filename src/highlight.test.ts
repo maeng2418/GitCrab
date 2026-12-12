@@ -3,7 +3,14 @@ import { highlightHunk, languageOf, splitHtmlLines } from "./highlight";
 import type { DiffLine, Hunk } from "./types";
 
 const line = (kind: DiffLine["kind"], text: string): DiffLine => ({ kind, oldNo: null, newNo: null, text });
-const plain = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+const plain = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&");
 
 test("picks the language from the extension or the file name", () => {
   expect(languageOf("src/components/GraphView.tsx")).toBe("typescript");
@@ -15,11 +22,7 @@ test("picks the language from the extension or the file name", () => {
 });
 
 test("closes a span at a line break and reopens it on the next line", () => {
-  expect(splitHtmlLines('a <span class="c">/* x\ny */</span> b\nc')).toEqual([
-    'a <span class="c">/* x</span>',
-    '<span class="c">y */</span> b',
-    "c",
-  ]);
+  expect(splitHtmlLines('a <span class="c">/* x\ny */</span> b\nc')).toEqual(['a <span class="c">/* x</span>', '<span class="c">y */</span> b', "c"]);
 });
 
 test("gives every line its own text back, with tokens marked", () => {

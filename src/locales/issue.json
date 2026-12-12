@@ -1,6 +1,11 @@
 {
   "issue.detail.status.loading": { "ko": "이슈를 불러오는 중…", "en": "Loading the Issue…", "zh": "正在加载 Issue…", "ja": "Issue を読み込み中…" },
-  "issue.detail.error.load": { "ko": "이슈를 불러오지 못했습니다: {error}", "en": "Could not load the Issue: {error}", "zh": "无法加载 Issue：{error}", "ja": "Issue を読み込めませんでした: {error}" },
+  "issue.detail.error.load": {
+    "ko": "이슈를 불러오지 못했습니다: {error}",
+    "en": "Could not load the Issue: {error}",
+    "zh": "无法加载 Issue：{error}",
+    "ja": "Issue を読み込めませんでした: {error}"
+  },
   "issue.detail.action.edit": { "ko": "편집", "en": "Edit", "zh": "编辑", "ja": "編集" },
   "issue.detail.action.cancelEdit": { "ko": "편집 취소", "en": "Cancel editing", "zh": "取消编辑", "ja": "編集をキャンセル" },
   "issue.detail.action.openInBrowser": { "ko": "브라우저에서 열기", "en": "Open in browser", "zh": "在浏览器中打开", "ja": "ブラウザで開く" },
@@ -8,13 +13,23 @@
   "issue.detail.status.commentCount": { "ko": "댓글 {n}개", "en": "Comments: {n}", "zh": "{n} 条评论", "ja": "コメント {n}件" },
   "issue.detail.status.locked": { "ko": "대화 잠김", "en": "Conversation locked", "zh": "对话已锁定", "ja": "会話はロック中" },
   "issue.comments.status.loading": { "ko": "댓글을 불러오는 중…", "en": "Loading comments…", "zh": "正在加载评论…", "ja": "コメントを読み込み中…" },
-  "issue.comments.error.load": { "ko": "댓글을 불러오지 못했습니다: {error}", "en": "Could not load comments: {error}", "zh": "无法加载评论：{error}", "ja": "コメントを読み込めませんでした: {error}" },
+  "issue.comments.error.load": {
+    "ko": "댓글을 불러오지 못했습니다: {error}",
+    "en": "Could not load comments: {error}",
+    "zh": "无法加载评论：{error}",
+    "ja": "コメントを読み込めませんでした: {error}"
+  },
   "issue.composer.placeholder": { "ko": "댓글 작성…", "en": "Write a comment…", "zh": "撰写评论…", "ja": "コメントを書く…" },
   "issue.composer.action.submit": { "ko": "댓글 달기", "en": "Comment", "zh": "发表评论", "ja": "コメントする" },
   "issue.composer.action.close": { "ko": "이슈 닫기 ▾", "en": "Close Issue ▾", "zh": "关闭 Issue ▾", "ja": "Issue を閉じる ▾" },
   "issue.composer.action.reopen": { "ko": "다시 열기", "en": "Reopen", "zh": "重新打开", "ja": "再オープン" },
   "issue.closeMenu.action.completed": { "ko": "완료로 닫기", "en": "Close as completed", "zh": "关闭并标记为已完成", "ja": "完了としてクローズ" },
-  "issue.closeMenu.action.notPlanned": { "ko": "하지 않기로 닫기 (not planned)", "en": "Close as not planned", "zh": "关闭并标记为不计划处理 (not planned)", "ja": "対応しないとしてクローズ (not planned)" },
+  "issue.closeMenu.action.notPlanned": {
+    "ko": "하지 않기로 닫기 (not planned)",
+    "en": "Close as not planned",
+    "zh": "关闭并标记为不计划处理 (not planned)",
+    "ja": "対応しないとしてクローズ (not planned)"
+  },
   "issue.sidebar.title": { "ko": "상세 정보", "en": "Details", "zh": "详细信息", "ja": "詳細" },
   "issue.milestone.title": { "ko": "마일스톤", "en": "Milestone", "zh": "里程碑", "ja": "マイルストーン" },
   "issue.milestone.action.set": { "ko": "설정", "en": "Set", "zh": "设置", "ja": "設定" },
@@ -26,7 +41,12 @@
   "issue.conversation.action.unlock": { "ko": "대화 잠금 해제", "en": "Unlock conversation", "zh": "解锁对话", "ja": "会話のロックを解除" },
   "issue.newIssue.title": { "ko": "새 이슈", "en": "New Issue", "zh": "新建 Issue", "ja": "新規 Issue" },
   "issue.newIssue.label.title": { "ko": "제목", "en": "Title", "zh": "标题", "ja": "タイトル" },
-  "issue.newIssue.placeholder.body": { "ko": "설명 (재현 방법, 기대한 동작 등)", "en": "Description (steps to reproduce, expected behavior, etc.)", "zh": "描述（重现步骤、预期行为等）", "ja": "説明（再現手順、期待する動作など）" },
+  "issue.newIssue.placeholder.body": {
+    "ko": "설명 (재현 방법, 기대한 동작 등)",
+    "en": "Description (steps to reproduce, expected behavior, etc.)",
+    "zh": "描述（重现步骤、预期行为等）",
+    "ja": "説明（再現手順、期待する動作など）"
+  },
   "issue.newIssue.action.submit": { "ko": "이슈 만들기", "en": "Create Issue", "zh": "创建 Issue", "ja": "Issue を作成" },
   "issue.newIssue.error.titleRequired": { "ko": "제목을 입력하세요", "en": "Enter a title", "zh": "请输入标题", "ja": "タイトルを入力してください" }
 }

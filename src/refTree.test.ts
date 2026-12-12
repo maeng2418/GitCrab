@@ -6,7 +6,15 @@ const local = (name: string, isHead = false): LocalBranch => ({ name, sha: name,
 const remote = (branch: string): RemoteBranch => ({ name: `origin/${branch}`, remote: "origin", branch, sha: branch });
 const refs = (over: Partial<Refs>): Refs => ({ locals: [], remotes: [], tags: [], stashes: [], remoteNames: [], ...over });
 const brief = (r: ReturnType<typeof flattenRefs>) =>
-  r.map((x) => (x.kind === "section" ? `#${x.key}` : x.kind === "folder" ? `${" ".repeat(x.depth)}${x.name}/${x.divided ? " |" : ""}` : "name" in x ? `${" ".repeat(x.depth)}${x.name}${x.divided ? " |" : ""}` : x.kind));
+  r.map((x) =>
+    x.kind === "section"
+      ? `#${x.key}`
+      : x.kind === "folder"
+        ? `${" ".repeat(x.depth)}${x.name}/${x.divided ? " |" : ""}`
+        : "name" in x
+          ? `${" ".repeat(x.depth)}${x.name}${x.divided ? " |" : ""}`
+          : x.kind,
+  );
 
 test("folders first, dividers around top-level folder groups, tags collapsed", () => {
   const rows = flattenRefs({
@@ -28,7 +36,13 @@ test("remote folders start one level in and collapse by key", () => {
 
 test("a query filters, and opens collapsed folders and non-empty sections", () => {
   const rows = flattenRefs({
-    refs: refs({ locals: [local("feat/login"), local("main")], tags: [{ name: "login-v1", sha: "t" }, { name: "v2", sha: "u" }] }),
+    refs: refs({
+      locals: [local("feat/login"), local("main")],
+      tags: [
+        { name: "login-v1", sha: "t" },
+        { name: "v2", sha: "u" },
+      ],
+    }),
     collapsed: new Set(["tags", "local/feat"]),
     query: " LOGIN ",
   });

@@ -1,5 +1,6 @@
 import type { PullMode } from "../types";
 import type { ReactNode } from "react";
+import { clsx } from "clsx";
 import { useContextMenu } from "./ContextMenu";
 import { t, type Key } from "../i18n";
 import {
@@ -74,7 +75,13 @@ export function Toolbar(p: Props) {
 
   return (
     <header className="toolbar">
-      <button className={`tool-btn${p.leftOpen ? " on" : ""}`} aria-pressed={p.leftOpen} onClick={p.onToggleLeft} title={t("repo.toolbar.tooltip.leftPanel")} aria-label={t("repo.toolbar.aria.leftPanel")}>
+      <button
+        className={clsx("tool-btn", p.leftOpen && "on")}
+        aria-pressed={p.leftOpen}
+        onClick={p.onToggleLeft}
+        title={t("repo.toolbar.tooltip.leftPanel")}
+        aria-label={t("repo.toolbar.aria.leftPanel")}
+      >
         <span className="tool-icon">
           <PanelIcon size={16} />
         </span>
@@ -86,7 +93,7 @@ export function Toolbar(p: Props) {
       <span className="crumb-sep">›</span>
       <div className="repo-crumb">
         <span className="crumb-label">{t("repo.toolbar.label.branch")}</span>
-        <span className={`crumb-value mono${p.branch ? "" : " warn"}`}>{p.branch ?? t("repo.toolbar.status.detached")}</span>
+        <span className={clsx("crumb-value mono", !p.branch && "warn")}>{p.branch ?? t("repo.toolbar.status.detached")}</span>
       </div>
       <span className="spacer" />
       <ToolButton

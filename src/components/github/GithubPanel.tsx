@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
+import { clsx } from "clsx";
 import { invoke } from "@tauri-apps/api/core";
-import { github, runState, RUN_LABEL, type Gh, type GhIssue } from "../../github";
+import { github, runState, RUN_LABEL, type Gh, type GhIssue, type GhRun } from "../../github";
 import { ChevronDown, ChevronRight, CloseIcon, PlusIcon } from "../icons";
-import { ago, ColumnResizer, GhClose, PanelToggle, GH_REFRESH, LabelChip, Loading, useLoad, useRefresh } from "./shared";
+import { ago, ColumnResizer, GhClose, GhRepo, PanelToggle, GH_EVENT, GH_REFRESH, LabelChip, Loading, useGhBus, useLoad } from "./shared";
 import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
 import { useEvent } from "../../useEvent";
 import { t } from "../../i18n";
+import { errorText } from "../../errors";
 import { NewPull, PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
 import { DispatchDialog, RunDetail, RunRow } from "./ActionsView";
@@ -19,7 +21,6 @@ export interface GhRoute {
 }
 
 /** Fired after something changed on GitHub so counts elsewhere refresh. */
-export const GH_EVENT = "gitcrab:github";
 const changed = () => window.dispatchEvent(new Event(GH_EVENT));
 
 const TITLE: Record<GhKind, string> = { pulls: "Pull Requests", issues: "Issues", actions: "Actions" };
@@ -38,12 +39,12 @@ interface Props {
 function IssueRow({ item, selected, onClick }: { item: GhIssue; selected: boolean; onClick: () => void }) {
   return (
     <li>
-      <button className={`gh-row${selected ? " on" : ""}`} onClick={onClick}>
-        <span className={`gh-state-dot ${item.state}${item.draft ? " draft" : ""}`} aria-hidden />
+      <button className={clsx("gh-row", selected && "on")} onClick={onClick}>
+        <span className={clsx("gh-state-dot", item.state, item.draft && "draft")} aria-hidden />
         <span className="gh-row-main">
           <span className="gh-row-title">{item.title}</span>
           <span className="gh-row-meta dim small">
-            #{item.number} · {item.user.login} · {ago(item.updated_at)}
+            #{item.number} · {item.user?.login ?? "ghost"} · {ago(item.updated_at)}
             {item.draft && " · Draft"}
             {item.labels.slice(0, 3).map((l) => (
               <LabelChip key={l.name} label={l} />
@@ -57,36 +58,43 @@ function IssueRow({ item, selected, onClick }: { item: GhIssue; selected: boolea
 }
 
 /** Pull requests, issues and Actions of the repository: a list on the left, the chosen item on the right. */
-export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheckout, onError }: Props) {
+export function GithubPanel(props: Props) {
+  // The provider must wrap the component that calls useLoad, not just its output: the query keys
+  // read the repo from context, and a null repo would key every tab's lists into one shared entry
+  // that no refresh or mutation event ever reaches.
+  return (
+    <GhRepo.Provider value={props.gh}>
+      <GithubPanelBody {...props} />
+    </GhRepo.Provider>
+  );
+}
+
+function GithubPanelBody({ gh, route, onRoute, branch, localBranches, onCheckout, onError }: Props) {
   const { prefs } = usePrefs();
   // With nothing selected the list is the only way forward, so it always shows.
   const listOpen = prefs.ghPanels.list || route.id === undefined;
   const api = useMemo(() => github(gh), [gh]);
+  useGhBus(gh);
   const [state, setState] = useState<"open" | "closed">("open");
   const [query, setQuery] = useState("");
   const [dispatching, setDispatching] = useState(false);
-  const me = useLoad(() => api.viewer(), [api]);
+  const me = useLoad(() => api.viewer(), ["viewer"]);
   const kind = route.kind;
 
-  const pulls = useLoad(() => (kind === "pulls" ? api.pulls(state) : Promise.resolve(null)), [api, kind, state]);
-  const issues = useLoad(() => (kind === "issues" ? api.issues(state).then((list) => list.filter((i) => !i.pull_request)) : Promise.resolve(null)), [api, kind, state]);
-  const runs = useLoad(() => (kind === "actions" ? api.runs().then((r) => r.workflow_runs) : Promise.resolve(null)), [api, kind]);
-  const list = kind === "pulls" ? pulls : kind === "issues" ? issues : runs;
-
+  const pulls = useLoad(() => api.pulls(state), ["pulls", state], { enabled: kind === "pulls" });
+  const issues = useLoad(() => api.issues(state).then((list) => list.filter((i) => !i.pull_request)), ["issues", state], { enabled: kind === "issues" });
   // Runs change on their own: re-read often while one is going, otherwise once a minute.
-  const anyActive = !!runs.data?.some((r) => r.status !== "completed");
-  useEffect(() => {
-    if (kind !== "actions") return;
-    const timer = window.setInterval(runs.reload, anyActive ? 8000 : 60000);
-    return () => window.clearInterval(timer);
-  }, [kind, anyActive, runs.reload]);
+  const runs = useLoad(() => api.runs().then((r) => r.workflow_runs), ["runs"], {
+    enabled: kind === "actions",
+    refetchInterval: (q) => ((q.state.data as GhRun[] | null)?.some((r) => r.status !== "completed") ? 8000 : 60000),
+  });
+  const list = kind === "pulls" ? pulls : kind === "issues" ? issues : runs;
 
   const close = useEvent(() => onRoute(null));
   const refresh = () => {
     list.reload();
     changed();
   };
-  useRefresh(list.reload);
   // Coming back from the browser: whatever was changed there should show without a click.
   useEffect(() => {
     let last = 0;
@@ -98,7 +106,7 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, []);
-  const openUrl = (url: string) => void invoke("open_url", { url }).catch((e) => onError(String(e)));
+  const openUrl = (url: string) => void invoke("open_url", { url }).catch((e) => onError(errorText(e)));
   const q = query.trim().toLowerCase();
   const match = (text: string, n: number) => !q || text.toLowerCase().includes(q) || `#${n}`.includes(q);
   const login = me.data?.login ?? "";
@@ -106,98 +114,114 @@ export function GithubPanel({ gh, route, onRoute, branch, localBranches, onCheck
 
   return (
     <GhClose.Provider value={close}>
-    <div className="gh-view" style={{ ["--gh-list-w" as string]: `${prefs.layout.ghList}px`, ["--gh-side-w" as string]: `${prefs.layout.ghSide}px` }}>
-      {listOpen && (
-      <div className="gh-list">
-        <div className="gh-list-head">
-          <div className="gh-list-title">
-            {route.id !== undefined && <PanelToggle which="list" only="open" />}
-            <h1>{TITLE[kind]}</h1>
-            <span className="dim small">
-              {gh.owner}/{gh.name}
-            </span>
-            <span className="spacer" />
-            <button className="btn primary small" onClick={() => (kind === "actions" ? setDispatching(true) : onRoute({ kind, id: "new" }))}>
-              <PlusIcon size={13} /> {kind === "pulls" ? t("github.list.action.newPull") : kind === "issues" ? t("github.list.action.newIssue") : t("github.list.action.runWorkflow")}
-            </button>
-            <button className="icon-btn" aria-label={t("github.closeToGraph.aria")} title={t("github.closeToGraph.tooltip")} onClick={() => onRoute(null)}>
-              <CloseIcon size={14} />
-            </button>
-          </div>
-          {kind !== "actions" && (
-            <div className="gh-filters">
-              <input className="input small-input" placeholder={t("github.list.placeholder.search")} aria-label={t("github.list.aria.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
-              <button className={`gh-chip${state === "open" ? " on" : ""}`} aria-pressed={state === "open"} onClick={() => setState("open")}>
-                Open
-              </button>
-              <button className={`gh-chip${state === "closed" ? " on" : ""}`} aria-pressed={state === "closed"} onClick={() => setState("closed")}>
-                Closed
-              </button>
+      <div className="gh-view" style={{ ["--gh-list-w" as string]: `${prefs.layout.ghList}px`, ["--gh-side-w" as string]: `${prefs.layout.ghSide}px` }}>
+        {listOpen && (
+          <div className="gh-list">
+            <div className="gh-list-head">
+              <div className="gh-list-title">
+                {route.id !== undefined && <PanelToggle which="list" only="open" />}
+                <h1>{TITLE[kind]}</h1>
+                <span className="dim small">
+                  {gh.owner}/{gh.name}
+                </span>
+                <span className="spacer" />
+                <button className="btn primary small" onClick={() => (kind === "actions" ? setDispatching(true) : onRoute({ kind, id: "new" }))}>
+                  <PlusIcon size={13} />{" "}
+                  {kind === "pulls" ? t("github.list.action.newPull") : kind === "issues" ? t("github.list.action.newIssue") : t("github.list.action.runWorkflow")}
+                </button>
+                <button className="icon-btn" aria-label={t("github.closeToGraph.aria")} title={t("github.closeToGraph.tooltip")} onClick={() => onRoute(null)}>
+                  <CloseIcon size={14} />
+                </button>
+              </div>
+              {kind !== "actions" && (
+                <div className="gh-filters">
+                  <input
+                    className="input small-input"
+                    placeholder={t("github.list.placeholder.search")}
+                    aria-label={t("github.list.aria.search")}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <button className={clsx("gh-chip", state === "open" && "on")} aria-pressed={state === "open"} onClick={() => setState("open")}>
+                    Open
+                  </button>
+                  <button className={clsx("gh-chip", state === "closed" && "on")} aria-pressed={state === "closed"} onClick={() => setState("closed")}>
+                    Closed
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <ul className="gh-rows gh-list-rows">
-          {!list.data && (
-            <li>
-              <Loading error={list.error} loading="github.list.status.loading" failed="github.list.error.load" />
-            </li>
-          )}
-          {kind === "pulls" && pulls.data?.filter((p) => match(p.title, p.number)).map((p) => <IssueRow key={p.number} item={p} selected={route.id === p.number} onClick={() => onRoute({ kind, id: p.number })} />)}
-          {kind === "issues" && issues.data?.filter((i) => match(i.title, i.number)).map((i) => <IssueRow key={i.number} item={i} selected={route.id === i.number} onClick={() => onRoute({ kind, id: i.number })} />)}
-          {kind === "actions" && runs.data?.map((r) => <RunRow key={r.id} run={r} selected={route.id === r.id} onClick={() => onRoute({ kind, id: r.id })} />)}
-          {list.data?.length === 0 && <li className="gh-empty dim">{kind === "actions" ? t("github.list.empty.runs") : state === "open" ? t("github.list.empty.open") : t("github.list.empty.closed")}</li>}
-        </ul>
-      </div>
-      )}
-      {listOpen && <ColumnResizer which="ghList" />}
+            <ul className="gh-rows gh-list-rows">
+              {!list.data && (
+                <li>
+                  <Loading error={list.error} loading="github.list.status.loading" failed="github.list.error.load" />
+                </li>
+              )}
+              {kind === "pulls" &&
+                pulls.data
+                  ?.filter((p) => match(p.title, p.number))
+                  .map((p) => <IssueRow key={p.number} item={p} selected={route.id === p.number} onClick={() => onRoute({ kind, id: p.number })} />)}
+              {kind === "issues" &&
+                issues.data
+                  ?.filter((i) => match(i.title, i.number))
+                  .map((i) => <IssueRow key={i.number} item={i} selected={route.id === i.number} onClick={() => onRoute({ kind, id: i.number })} />)}
+              {kind === "actions" && runs.data?.map((r) => <RunRow key={r.id} run={r} selected={route.id === r.id} onClick={() => onRoute({ kind, id: r.id })} />)}
+              {list.data?.length === 0 && (
+                <li className="gh-empty dim">
+                  {kind === "actions" ? t("github.list.empty.runs") : state === "open" ? t("github.list.empty.open") : t("github.list.empty.closed")}
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
+        {listOpen && <ColumnResizer which="ghList" />}
 
-      {route.id === undefined ? (
-        <div className="gh-detail gh-placeholder dim">{t("github.detail.empty")}</div>
-      ) : route.id === "new" ? (
-        kind === "pulls" ? (
-          <NewPull api={api} head={branch} branches={localBranches} onCancel={() => onRoute({ kind })} onCreated={(n) => (refresh(), onRoute({ kind, id: n }))} />
+        {route.id === undefined ? (
+          <div className="gh-detail gh-placeholder dim">{t("github.detail.empty")}</div>
+        ) : route.id === "new" ? (
+          kind === "pulls" ? (
+            <NewPull api={api} head={branch} branches={localBranches} onCancel={() => onRoute({ kind })} onCreated={(n) => (refresh(), onRoute({ kind, id: n }))} />
+          ) : (
+            <NewIssue api={api} onCancel={() => onRoute({ kind })} onCreated={(n) => (refresh(), onRoute({ kind, id: n }))} />
+          )
+        ) : kind === "pulls" ? (
+          <PullDetail key={route.id} number={route.id} onCheckout={onCheckout} {...detail} />
+        ) : kind === "issues" ? (
+          <IssueDetail key={route.id} number={route.id} {...detail} />
         ) : (
-          <NewIssue api={api} onCancel={() => onRoute({ kind })} onCreated={(n) => (refresh(), onRoute({ kind, id: n }))} />
-        )
-      ) : kind === "pulls" ? (
-        <PullDetail key={route.id} number={route.id} onCheckout={onCheckout} {...detail} />
-      ) : kind === "issues" ? (
-        <IssueDetail key={route.id} number={route.id} {...detail} />
-      ) : (
-        <RunDetail key={route.id} api={api} id={route.id} onChanged={refresh} onOpenUrl={openUrl} onError={onError} />
-      )}
+          <RunDetail key={route.id} api={api} id={route.id} onChanged={refresh} onOpenUrl={openUrl} onError={onError} />
+        )}
 
-      {dispatching && (
-        <DispatchDialog
-          api={api}
-          defaultRef={branch ?? ""}
-          onCancel={() => setDispatching(false)}
-          onDone={() => {
-            setDispatching(false);
-            // The new run takes a moment to appear in the list.
-            window.setTimeout(refresh, 2500);
-          }}
-        />
-      )}
-    </div>
+        {dispatching && (
+          <DispatchDialog
+            api={api}
+            defaultRef={branch ?? ""}
+            onCancel={() => setDispatching(false)}
+            onDone={() => {
+              setDispatching(false);
+              // The new run takes a moment to appear in the list.
+              window.setTimeout(refresh, 2500);
+            }}
+          />
+        )}
+      </div>
     </GhClose.Provider>
   );
 }
 
 /** Left-panel block: open pull requests, issue count and running workflows, each opening its screen. */
-export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | null; onRoute: (route: GhRoute) => void }) {
+export function GithubNav(props: { gh: Gh; route: GhRoute | null; onRoute: (route: GhRoute) => void }) {
+  return (
+    <GhRepo.Provider value={props.gh}>
+      <GithubNavBody {...props} />
+    </GhRepo.Provider>
+  );
+}
+
+function GithubNavBody({ gh, route, onRoute }: { gh: Gh; route: GhRoute | null; onRoute: (route: GhRoute) => void }) {
   const api = useMemo(() => github(gh), [gh]);
-  const summary = useLoad(() => api.summary(), [api]);
-  useEffect(() => {
-    const timer = window.setInterval(() => document.hasFocus() && summary.reload(), 60000);
-    window.addEventListener(GH_EVENT, summary.reload);
-    window.addEventListener(GH_REFRESH, summary.reload);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener(GH_EVENT, summary.reload);
-      window.removeEventListener(GH_REFRESH, summary.reload);
-    };
-  }, [summary.reload]);
+  useGhBus(gh);
+  const summary = useLoad(() => api.summary(), ["summary"], { refetchInterval: 60000, refetchIntervalInBackground: false });
 
   const { prefs, update } = usePrefs();
   const folded = prefs.ghNavCollapsed;
@@ -207,7 +231,12 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
     <section className="gh-nav-section">
       <div className="gh-nav-head">
         {/* Like the ref groups above: the header only folds the section; an item opens the screen. */}
-        <button className="gh-nav-open" aria-expanded={!folded[kind]} title={folded[kind] ? t("github.nav.tooltip.unfold") : t("github.nav.tooltip.fold")} onClick={() => update({ ghNavCollapsed: { ...folded, [kind]: !folded[kind] } })}>
+        <button
+          className="gh-nav-open"
+          aria-expanded={!folded[kind]}
+          title={folded[kind] ? t("github.nav.tooltip.unfold") : t("github.nav.tooltip.fold")}
+          onClick={() => update({ ghNavCollapsed: { ...folded, [kind]: !folded[kind] } })}
+        >
           <span className="gh-nav-fold" aria-hidden>
             {folded[kind] ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
           </span>
@@ -221,7 +250,7 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
   );
   const row = (kind: GhKind, id: number, title: string, meta: React.ReactNode, dot: React.ReactNode) => (
     <li key={id}>
-      <button className={`gh-nav-pull${route?.kind === kind && route.id === id ? " on" : ""}`} title={title} onClick={() => onRoute({ kind, id })}>
+      <button className={clsx("gh-nav-pull", route?.kind === kind && route.id === id && "on")} title={title} onClick={() => onRoute({ kind, id })}>
         {dot}
         <span className="gh-nav-pull-text">
           <span className="gh-row-title">{title}</span>
@@ -246,55 +275,68 @@ export function GithubNav({ gh, route, onRoute }: { gh: Gh; route: GhRoute | nul
         onChange={(ghNav) => update({ layout: { ...prefs.layout, ghNav } })}
         onReset={() => update({ layout: { ...prefs.layout, ghNav: DEFAULT_PREFS.layout.ghNav } })}
       />
-    <div className="gh-nav" aria-label="GitHub" style={allFolded ? undefined : { height: prefs.layout.ghNav }}>
-      <div className="gh-nav-title">
-        <strong>GitHub</strong>
-        <span className="dim" title={`${gh.owner}/${gh.name}`}>
-          {gh.owner}/{gh.name}
-        </span>
-      </div>
-      {section(
-        "pulls",
-        "PULL REQUESTS",
-        data ? data.pullCount : "",
-        list(
-          (data?.pulls ?? []).map((p) => row("pulls", p.number, p.title, `#${p.number} · ${p.author?.login ?? "ghost"}${p.isDraft ? " · Draft" : ""}`, <span className={`gh-state-dot open${p.isDraft ? " draft" : ""}`} aria-hidden />)),
-          t("github.nav.empty.pulls"),
-        ),
-        <button className="gh-nav-add" aria-label={t("github.nav.tooltip.newPull")} title={t("github.nav.tooltip.newPull")} onClick={() => onRoute({ kind: "pulls", id: "new" })}>
-          <PlusIcon size={12} />
-        </button>,
-      )}
-      {section(
-        "issues",
-        "ISSUES",
-        data ? data.issueCount : "",
-        list(
-          (data?.issues ?? []).map((i) => row("issues", i.number, i.title, `#${i.number} · ${i.author?.login ?? "ghost"}`, <span className="gh-state-dot open" aria-hidden />)),
-          t("github.nav.empty.issues"),
-        ),
-        <button className="gh-nav-add" aria-label={t("github.nav.tooltip.newIssue")} title={t("github.nav.tooltip.newIssue")} onClick={() => onRoute({ kind: "issues", id: "new" })}>
-          <PlusIcon size={12} />
-        </button>,
-      )}
-      {section(
-        "actions",
-        "ACTIONS",
-        data ? data.running > 0 ? <span className="gh-run-text running">{t("github.nav.status.running", { n: data.running })}</span> : "" : "",
-        list(
-          (data?.runs ?? []).map((r) => {
-            const s = runState(r.status, r.conclusion);
-            return row("actions", r.id, r.display_title, `${r.name} · ${t(RUN_LABEL[s])}`, <span className={`gh-nav-run ${s}`} aria-hidden />);
-          }),
-          t("github.nav.empty.runs"),
-        ),
-      )}
-      {summary.error && !data && (
-        <div className="gh-nav-error" title={summary.error}>
-          {t("github.nav.error.load")}
+      <div className="gh-nav" aria-label="GitHub" style={allFolded ? undefined : { height: prefs.layout.ghNav }}>
+        <div className="gh-nav-title">
+          <strong>GitHub</strong>
+          <span className="dim" title={`${gh.owner}/${gh.name}`}>
+            {gh.owner}/{gh.name}
+          </span>
         </div>
-      )}
-    </div>
+        {section(
+          "pulls",
+          "PULL REQUESTS",
+          data ? data.pullCount : "",
+          list(
+            (data?.pulls ?? []).map((p) =>
+              row(
+                "pulls",
+                p.number,
+                p.title,
+                `#${p.number} · ${p.author?.login ?? "ghost"}${p.isDraft ? " · Draft" : ""}`,
+                <span className={clsx("gh-state-dot open", p.isDraft && "draft")} aria-hidden />,
+              ),
+            ),
+            t("github.nav.empty.pulls"),
+          ),
+          <button className="gh-nav-add" aria-label={t("github.nav.tooltip.newPull")} title={t("github.nav.tooltip.newPull")} onClick={() => onRoute({ kind: "pulls", id: "new" })}>
+            <PlusIcon size={12} />
+          </button>,
+        )}
+        {section(
+          "issues",
+          "ISSUES",
+          data ? data.issueCount : "",
+          list(
+            (data?.issues ?? []).map((i) => row("issues", i.number, i.title, `#${i.number} · ${i.author?.login ?? "ghost"}`, <span className="gh-state-dot open" aria-hidden />)),
+            t("github.nav.empty.issues"),
+          ),
+          <button
+            className="gh-nav-add"
+            aria-label={t("github.nav.tooltip.newIssue")}
+            title={t("github.nav.tooltip.newIssue")}
+            onClick={() => onRoute({ kind: "issues", id: "new" })}
+          >
+            <PlusIcon size={12} />
+          </button>,
+        )}
+        {section(
+          "actions",
+          "ACTIONS",
+          data ? data.running > 0 ? <span className="gh-run-text running">{t("github.nav.status.running", { n: data.running })}</span> : "" : "",
+          list(
+            (data?.runs ?? []).map((r) => {
+              const s = runState(r.status, r.conclusion);
+              return row("actions", r.id, r.display_title, `${r.name} · ${t(RUN_LABEL[s])}`, <span className={clsx("gh-nav-run", s)} aria-hidden />);
+            }),
+            t("github.nav.empty.runs"),
+          ),
+        )}
+        {summary.error && !data && (
+          <div className="gh-nav-error" title={summary.error}>
+            {t("github.nav.error.load")}
+          </div>
+        )}
+      </div>
     </>
   );
 }

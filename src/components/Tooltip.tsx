@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { clsx } from "clsx";
 
 const SHOW_DELAY = 450;
 /** After one tooltip closes, neighbours open instantly for this long (toolbar scanning). */
@@ -100,7 +101,7 @@ export function TooltipLayer() {
   return (
     <div
       ref={bubble}
-      className={`tooltip${pos ? " shown" : ""}${pos?.above ? " above" : ""}`}
+      className={clsx("tooltip", pos && "shown", pos?.above && "above")}
       role="tooltip"
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}
     >

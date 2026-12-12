@@ -10,7 +10,12 @@
   "actions.duration.label.seconds": { "ko": "{s}초", "en": "{s}s", "zh": "{s} 秒", "ja": "{s}秒" },
   "actions.duration.label.minutes": { "ko": "{m}분 {s}초", "en": "{m}m {s}s", "zh": "{m} 分 {s} 秒", "ja": "{m}分 {s}秒" },
   "actions.run.status.loading": { "ko": "실행 정보를 불러오는 중…", "en": "Loading the run…", "zh": "正在加载运行信息…", "ja": "実行情報を読み込み中…" },
-  "actions.run.error.load": { "ko": "실행 정보를 불러오지 못했습니다: {error}", "en": "Could not load the run: {error}", "zh": "无法加载运行信息：{error}", "ja": "実行情報を読み込めませんでした: {error}" },
+  "actions.run.error.load": {
+    "ko": "실행 정보를 불러오지 못했습니다: {error}",
+    "en": "Could not load the run: {error}",
+    "zh": "无法加载运行信息：{error}",
+    "ja": "実行情報を読み込めませんでした: {error}"
+  },
   "actions.run.action.cancel": { "ko": "실행 취소", "en": "Cancel run", "zh": "取消运行", "ja": "実行をキャンセル" },
   "actions.run.action.rerun": { "ko": "다시 실행 ▾", "en": "Re-run ▾", "zh": "重新运行 ▾", "ja": "再実行 ▾" },
   "actions.run.action.rerunAll": { "ko": "모든 job 다시 실행", "en": "Re-run all jobs", "zh": "重新运行所有 job", "ja": "すべての job を再実行" },
@@ -21,20 +26,55 @@
   "actions.run.status.autoRefresh": { "ko": "5초마다 갱신", "en": "refreshes every 5 seconds", "zh": "每 5 秒刷新", "ja": "5秒ごとに更新" },
   "actions.run.aria.progress": { "ko": "현재 job 진행률", "en": "Current job progress", "zh": "当前 job 进度", "ja": "現在の job の進捗" },
   "actions.jobs.status.loading": { "ko": "job을 불러오는 중…", "en": "Loading jobs…", "zh": "正在加载 job…", "ja": "job を読み込み中…" },
-  "actions.jobs.error.load": { "ko": "job을 불러오지 못했습니다: {error}", "en": "Could not load jobs: {error}", "zh": "无法加载 job：{error}", "ja": "job を読み込めませんでした: {error}" },
+  "actions.jobs.error.load": {
+    "ko": "job을 불러오지 못했습니다: {error}",
+    "en": "Could not load jobs: {error}",
+    "zh": "无法加载 job：{error}",
+    "ja": "job を読み込めませんでした: {error}"
+  },
   "actions.log.aria": { "ko": "job 로그", "en": "Job log", "zh": "job 日志", "ja": "job のログ" },
-  "actions.log.help.afterFinish": { "ko": "GitHub는 job이 끝난 뒤에 로그를 제공합니다. 진행 상황은 위 단계 목록에서 확인하세요.", "en": "GitHub provides logs after the job finishes. Follow the progress in the step list above.", "zh": "GitHub 在 job 结束后才提供日志。请在上方的步骤列表中查看进度。", "ja": "GitHub は job の終了後にログを提供します。進行状況は上のステップ一覧で確認してください。" },
-  "actions.log.error.load": { "ko": "로그를 불러오지 못했습니다: {error}", "en": "Could not load the log: {error}", "zh": "无法加载日志：{error}", "ja": "ログを読み込めませんでした: {error}" },
+  "actions.log.help.afterFinish": {
+    "ko": "GitHub는 job이 끝난 뒤에 로그를 제공합니다. 진행 상황은 위 단계 목록에서 확인하세요.",
+    "en": "GitHub provides logs after the job finishes. Follow the progress in the step list above.",
+    "zh": "GitHub 在 job 结束后才提供日志。请在上方的步骤列表中查看进度。",
+    "ja": "GitHub は job の終了後にログを提供します。進行状況は上のステップ一覧で確認してください。"
+  },
+  "actions.log.error.load": {
+    "ko": "로그를 불러오지 못했습니다: {error}",
+    "en": "Could not load the log: {error}",
+    "zh": "无法加载日志：{error}",
+    "ja": "ログを読み込めませんでした: {error}"
+  },
   "actions.log.status.loading": { "ko": "로그 불러오는 중…", "en": "Loading log…", "zh": "正在加载日志…", "ja": "ログを読み込み中…" },
   "actions.dispatch.title": { "ko": "워크플로 실행", "en": "Run workflow", "zh": "运行工作流", "ja": "ワークフローを実行" },
   "actions.dispatch.status.loading": { "ko": "워크플로를 불러오는 중…", "en": "Loading workflows…", "zh": "正在加载工作流…", "ja": "ワークフローを読み込み中…" },
-  "actions.dispatch.error.load": { "ko": "워크플로를 불러오지 못했습니다: {error}", "en": "Could not load workflows: {error}", "zh": "无法加载工作流：{error}", "ja": "ワークフローを読み込めませんでした: {error}" },
-  "actions.dispatch.empty": { "ko": "이 저장소에는 활성화된 워크플로가 없습니다.", "en": "This repository has no active workflows.", "zh": "此仓库没有已启用的工作流。", "ja": "このリポジトリには有効なワークフローがありません。" },
+  "actions.dispatch.error.load": {
+    "ko": "워크플로를 불러오지 못했습니다: {error}",
+    "en": "Could not load workflows: {error}",
+    "zh": "无法加载工作流：{error}",
+    "ja": "ワークフローを読み込めませんでした: {error}"
+  },
+  "actions.dispatch.empty": {
+    "ko": "이 저장소에는 활성화된 워크플로가 없습니다.",
+    "en": "This repository has no active workflows.",
+    "zh": "此仓库没有已启用的工作流。",
+    "ja": "このリポジトリには有効なワークフローがありません。"
+  },
   "actions.dispatch.label.workflow": { "ko": "워크플로", "en": "Workflow", "zh": "工作流", "ja": "ワークフロー" },
   "actions.dispatch.label.ref": { "ko": "브랜치 또는 태그", "en": "Branch or tag", "zh": "分支或标签", "ja": "ブランチまたはタグ" },
   "actions.dispatch.status.checking": { "ko": "워크플로 정의 확인 중…", "en": "Checking the workflow definition…", "zh": "正在检查工作流定义…", "ja": "ワークフロー定義を確認中…" },
-  "actions.dispatch.error.readFile": { "ko": "{ref} 에서 워크플로 파일을 읽지 못했습니다: {error}", "en": "Could not read the workflow file at {ref}: {error}", "zh": "无法从 {ref} 读取工作流文件：{error}", "ja": "{ref} からワークフローファイルを読み取れませんでした: {error}" },
-  "actions.dispatch.error.notDispatchable": { "ko": "이 워크플로는 workflow_dispatch를 선언하지 않아 직접 실행할 수 없습니다.", "en": "This workflow does not declare workflow_dispatch, so it cannot be run manually.", "zh": "此工作流未声明 workflow_dispatch，无法手动运行。", "ja": "このワークフローは workflow_dispatch を宣言していないため、手動で実行できません。" },
+  "actions.dispatch.error.readFile": {
+    "ko": "{ref} 에서 워크플로 파일을 읽지 못했습니다: {error}",
+    "en": "Could not read the workflow file at {ref}: {error}",
+    "zh": "无法从 {ref} 读取工作流文件：{error}",
+    "ja": "{ref} からワークフローファイルを読み取れませんでした: {error}"
+  },
+  "actions.dispatch.error.notDispatchable": {
+    "ko": "이 워크플로는 workflow_dispatch를 선언하지 않아 직접 실행할 수 없습니다.",
+    "en": "This workflow does not declare workflow_dispatch, so it cannot be run manually.",
+    "zh": "此工作流未声明 workflow_dispatch，无法手动运行。",
+    "ja": "このワークフローは workflow_dispatch を宣言していないため、手動で実行できません。"
+  },
   "actions.dispatch.status.requesting": { "ko": "요청 중…", "en": "Requesting…", "zh": "正在请求…", "ja": "リクエスト中…" },
   "actions.dispatch.action.run": { "ko": "실행", "en": "Run", "zh": "运行", "ja": "実行" }
 }

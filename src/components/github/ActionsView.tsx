@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { Dialog, DialogPanel } from "@headlessui/react";
+import { clsx } from "clsx";
+import { useQuery } from "@tanstack/react-query";
 import { dispatchInputs, duration, runState, RUN_LABEL, type GhJob, type GhRun, type GithubApi, type GhWorkflow } from "../../github";
 import { t, tn, type Key } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
-import { ago, errorText, Loading, StatePill, useLoad, useRefresh, PanelToggle, CloseToGraph } from "./shared";
+import { ago, errorText, GhRepo, Loading, StatePill, useLoad, PanelToggle, CloseToGraph } from "./shared";
+import { useAct } from "./useAct";
 
 /** Events named in words; any other event (push, pull_request…) is shown by its own name. */
 const EVENT_LABEL: Record<string, Key> = { workflow_dispatch: "actions.event.label.manual", schedule: "actions.event.label.schedule" };
@@ -13,8 +17,8 @@ export function RunRow({ run, selected, onClick }: { run: GhRun; selected: boole
   const s = runState(run.status, run.conclusion);
   return (
     <li>
-      <button className={`gh-row${selected ? " on" : ""}`} onClick={onClick}>
-        <span className={`gh-run-dot ${s}`} aria-hidden>
+      <button className={clsx("gh-row", selected && "on")} onClick={onClick}>
+        <span className={clsx("gh-run-dot", s)} aria-hidden>
           {MARK[s]}
         </span>
         <span className="gh-row-main">
@@ -24,7 +28,7 @@ export function RunRow({ run, selected, onClick }: { run: GhRun; selected: boole
           </span>
         </span>
         <span className="gh-row-end">
-          <span className={`gh-run-text ${s}`}>{t(RUN_LABEL[s])}</span>
+          <span className={clsx("gh-run-text", s)}>{t(RUN_LABEL[s])}</span>
           <span className="dim small">{ago(run.created_at)}</span>
         </span>
       </button>
@@ -32,23 +36,31 @@ export function RunRow({ run, selected, onClick }: { run: GhRun; selected: boole
   );
 }
 
-export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: GithubApi; id: number; onChanged: () => void; onOpenUrl: (url: string) => void; onError: (m: string) => void }) {
-  const run = useLoad(() => api.run(id));
-  const jobs = useLoad(() => api.jobs(id).then((j) => j.jobs));
+export function RunDetail({
+  api,
+  id,
+  onChanged,
+  onOpenUrl,
+  onError,
+}: {
+  api: GithubApi;
+  id: number;
+  onChanged: () => void;
+  onOpenUrl: (url: string) => void;
+  onError: (m: string) => void;
+}) {
+  const run = useLoad(() => api.run(id), ["run", id], {
+    // GitHub pushes nothing: re-read while the run is still going.
+    refetchInterval: (q) => {
+      const d = q.state.data as GhRun | null;
+      return d && d.status !== "completed" ? 5000 : false;
+    },
+  });
   const [jobId, setJobId] = useState<number | null>(null);
-  useRefresh(run.reload, jobs.reload);
   const openMenu = useContextMenu();
   const active = run.data ? run.data.status !== "completed" : false;
+  const jobs = useLoad(() => api.jobs(id).then((j) => j.jobs), ["jobs", id], { refetchInterval: active ? 5000 : false });
 
-  // GitHub pushes nothing: re-read while the run is still going.
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => {
-      run.reload();
-      jobs.reload();
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [active, run.reload, jobs.reload]);
   // Tell the list when the run reaches its final state.
   useEffect(() => {
     if (run.data && !active) onChanged();
@@ -57,15 +69,12 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
 
   const job: GhJob | null = jobs.data?.find((j) => j.id === jobId) ?? jobs.data?.find((j) => j.status === "in_progress") ?? jobs.data?.[0] ?? null;
   const jobDone = job?.status === "completed";
-  const log = useLoad(() => (job && jobDone ? api.jobLog(job.id) : Promise.resolve(null)), [job?.id, jobDone]);
+  const log = useLoad(() => api.jobLog(job!.id), ["log", job?.id], { enabled: !!(job && jobDone) });
+  const { run: act } = useAct({ onError, onSuccess: () => (run.reload(), jobs.reload(), onChanged()) });
 
   if (!run.data) return <Loading error={run.error} loading="actions.run.status.loading" failed="actions.run.error.load" />;
   const r = run.data;
   const s = runState(r.status, r.conclusion);
-  const act = (work: () => Promise<unknown>) =>
-    void work()
-      .then(() => (run.reload(), jobs.reload(), onChanged()))
-      .catch((e) => onError(errorText(e)));
   const steps = job?.steps ?? [];
   const done = steps.filter((x) => x.status === "completed").length;
   const tail = (log.data ?? "")
@@ -107,7 +116,11 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
           <CloseToGraph />
         </div>
         <div className="dim small">
-          <strong className="gh-strong">{r.actor.login}</strong> · {r.name} · {eventLabel(r.event)} · <span className="mono gh-ref">{r.head_branch ?? ""}</span> · {tn("actions.run.label.commit", { sha: <span className="mono">{r.head_sha.slice(0, 7)}</span> })} · {active ? `${t("actions.run.status.elapsed", { time: duration(r.run_started_at, null) })} · ${t("actions.run.status.autoRefresh")}` : duration(r.run_started_at, r.updated_at)}
+          <strong className="gh-strong">{r.actor?.login ?? "ghost"}</strong> · {r.name} · {eventLabel(r.event)} · <span className="mono gh-ref">{r.head_branch ?? ""}</span> ·{" "}
+          {tn("actions.run.label.commit", { sha: <span className="mono">{r.head_sha.slice(0, 7)}</span> })} ·{" "}
+          {active
+            ? `${t("actions.run.status.elapsed", { time: duration(r.run_started_at, null) })} · ${t("actions.run.status.autoRefresh")}`
+            : duration(r.run_started_at, r.updated_at)}
         </div>
         {active && steps.length > 0 && (
           <div className="gh-progress" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done} aria-label={t("actions.run.aria.progress")}>
@@ -124,8 +137,8 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
           {jobs.data?.map((j) => {
             const js = runState(j.status, j.conclusion);
             return (
-              <button key={j.id} className={`gh-job${job?.id === j.id ? " on" : ""}`} onClick={() => setJobId(j.id)}>
-                <span className={`gh-run-text ${js}`} aria-hidden>
+              <button key={j.id} className={clsx("gh-job", job?.id === j.id && "on")} onClick={() => setJobId(j.id)}>
+                <span className={clsx("gh-run-text", js)} aria-hidden>
                   {MARK[js]}
                 </span>
                 <span className="gh-row-title">{j.name}</span>
@@ -145,7 +158,7 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
                   const ss = runState(st.status, st.conclusion);
                   return (
                     <li key={st.number} className={ss}>
-                      <span className={`gh-run-text ${ss}`} aria-hidden>
+                      <span className={clsx("gh-run-text", ss)} aria-hidden>
                         {MARK[ss]}
                       </span>
                       <span className="gh-row-title">{st.name}</span>
@@ -175,38 +188,35 @@ export function RunDetail({ api, id, onChanged, onOpenUrl, onError }: { api: Git
 
 /** Dialog that starts a workflow which declares `workflow_dispatch`. */
 export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: GithubApi; defaultRef: string; onDone: () => void; onCancel: () => void }) {
-  const workflows = useLoad(() => api.workflows().then((w) => w.workflows.filter((x) => x.state === "active")));
+  const workflows = useLoad(() => api.workflows().then((w) => w.workflows.filter((x) => x.state === "active")), ["workflows"]);
   const [workflow, setWorkflow] = useState<GhWorkflow | null>(null);
   const [ref, setRef] = useState(defaultRef);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { run, busy, error } = useAct({ onSuccess: onDone, keepBusyOnSuccess: true });
   const chosen = workflow ?? workflows.data?.[0] ?? null;
-  const inputs = useLoad(() => (chosen && ref ? api.fileText(chosen.path, ref).then(dispatchInputs) : Promise.resolve(undefined)), [chosen?.id, ref]);
+  const repo = useContext(GhRepo);
+  // null = the workflow declares no dispatch inputs; undefined = not read yet (gate off or fetching).
+  const inputs = useQuery({
+    queryKey: ["gh", repo?.account ?? null, repo?.owner ?? null, repo?.name ?? null, "dispatchInputs", chosen?.id, ref],
+    queryFn: () => api.fileText(chosen!.path, ref).then(dispatchInputs),
+    enabled: !!chosen && !!ref,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
   useEffect(() => setValues({}), [chosen?.id]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
 
   const runnable = Array.isArray(inputs.data);
-  const start = async () => {
+  const start = () => {
     if (!chosen || !runnable) return;
-    setBusy(true);
-    setError(null);
-    try {
+    void run(async () => {
       const sent = Object.fromEntries((inputs.data ?? []).map((i) => [i.name, values[i.name] ?? i.default]).filter(([, v]) => v !== ""));
       await api.dispatch(chosen.id, ref, sent);
-      onDone();
-    } catch (e) {
-      setError(errorText(e));
-      setBusy(false);
-    }
+    });
   };
   return (
-    <div className="dialog-backdrop" onMouseDown={onCancel}>
-      <div className="dialog gh-dispatch" role="dialog" aria-modal="true" aria-label={t("actions.dispatch.title")} onMouseDown={(e) => e.stopPropagation()}>
+    <Dialog open onClose={() => !busy && onCancel()} className="dialog-backdrop" aria-label={t("actions.dispatch.title")}>
+      <DialogPanel className="dialog gh-dispatch">
         <h3>{t("actions.dispatch.title")}</h3>
         {!workflows.data ? (
           <Loading error={workflows.error} loading="actions.dispatch.status.loading" failed="actions.dispatch.error.load" />
@@ -228,10 +238,10 @@ export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: Git
               <span>{t("actions.dispatch.label.ref")}</span>
               <input className="input mono" value={ref} onChange={(e) => setRef(e.target.value.trim())} />
             </label>
-            {inputs.loading ? (
+            {inputs.isFetching ? (
               <p className="dim small">{t("actions.dispatch.status.checking")}</p>
             ) : inputs.error ? (
-              <p className="gh-error">{t("actions.dispatch.error.readFile", { ref, error: inputs.error })}</p>
+              <p className="gh-error">{t("actions.dispatch.error.readFile", { ref, error: errorText(inputs.error) })}</p>
             ) : inputs.data === null ? (
               <p className="gh-error">{t("actions.dispatch.error.notDispatchable")}</p>
             ) : (
@@ -260,7 +270,7 @@ export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: Git
             {busy ? t("actions.dispatch.status.requesting") : t("actions.dispatch.action.run")}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogPanel>
+    </Dialog>
   );
 }

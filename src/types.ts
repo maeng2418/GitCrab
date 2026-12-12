@@ -75,9 +75,7 @@ export interface CommitDetail {
 }
 
 /** What the center diff view is showing. */
-export type DiffTarget =
-  | { kind: "working"; file: FileChange; staged: boolean }
-  | { kind: "commit"; sha: string; file: FileChange };
+export type DiffTarget = { kind: "working"; file: FileChange; staged: boolean } | { kind: "commit"; sha: string; file: FileChange };
 
 export interface LocalBranch {
   name: string;

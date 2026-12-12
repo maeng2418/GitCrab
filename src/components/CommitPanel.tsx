@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
+import { clsx } from "clsx";
 import { countRender } from "../renderCount";
 import { api } from "../api";
 import { DEFAULT_PREFS, usePrefs } from "../prefs";
@@ -105,7 +106,12 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
   // Leaving the commit cancels an unfinished edit.
   const editing = reword && reword.sha === sha ? reword : null;
 
-  if (!detail) return <div className="panel"><div className="empty">{t("common.ui.status.loading")}</div></div>;
+  if (!detail)
+    return (
+      <div className="panel">
+        <div className="empty">{t("common.ui.status.loading")}</div>
+      </div>
+    );
 
   const startReword = () => {
     if (editing || busy || !rewordPlan) return;
@@ -172,7 +178,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
         </div>
       ) : (
         <div
-          className={`commit-message-box${rewordPlan ? " editable" : ""}`}
+          className={clsx("commit-message-box", rewordPlan && "editable")}
           style={{ maxHeight: layout.messageBox }}
           onDoubleClick={rewordPlan ? startReword : undefined}
           title={rewordPlan ? t("commit.reword.tooltip.doubleClick") : undefined}
@@ -198,9 +204,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
       />
       {editing && (
         <div className="reword-actions">
-          <p className="reword-note">
-            {t("commit.reword.help.rebase", { n: editing.plan.commits.length })}
-          </p>
+          <p className="reword-note">{t("commit.reword.help.rebase", { n: editing.plan.commits.length })}</p>
           <div className="reword-buttons">
             <button className="btn reword-ok" disabled={!editing.summary.trim() || !rewordChanged || busy} onClick={submitReword} title="⌘Enter">
               {t("commit.reword.action.submit")}
@@ -219,9 +223,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
           <div className="commit-author-name" title={`${detail.author} <${detail.email}>`}>
             {detail.author}
           </div>
-          <div className="dim small">
-            {tn("commit.detail.label.authored", { date: <span className="commit-date">{fullDate(detail.authorTime)}</span> })}
-          </div>
+          <div className="dim small">{tn("commit.detail.label.authored", { date: <span className="commit-date">{fullDate(detail.authorTime)}</span> })}</div>
           {(detail.committer !== detail.author || detail.commitTime !== detail.authorTime) && (
             <div className="dim small">
               {detail.committer !== detail.author
@@ -260,7 +262,7 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
           defaultOpen={viewAll ? (dir) => changedDirs.has(dir) : undefined}
           renderFile={(f, { dir, name }, depth) => (
             <li
-              className={`file-row${activePath === f.path ? " active" : ""}${f.status ? "" : " unchanged"}`}
+              className={clsx("file-row", activePath === f.path && "active", !f.status && "unchanged")}
               style={depth ? { paddingLeft: 10 + depth * 14 } : undefined}
               onClick={() => onOpenFile(f)}
               title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}

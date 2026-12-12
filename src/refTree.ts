@@ -28,7 +28,7 @@ interface TreeNode<T> {
   folders: Map<string, TreeNode<T>>;
 }
 
-const makeNode = <T,>(name: string, path: string): TreeNode<T> => ({ name, path, children: [], folders: new Map() });
+const makeNode = <T>(name: string, path: string): TreeNode<T> => ({ name, path, children: [], folders: new Map() });
 
 /** Groups "feat/a", "feat/b", "main" into folders like a file tree. */
 function buildTree<T>(items: readonly T[], nameOf: (t: T) => string): TreeNode<T>[] {
@@ -80,13 +80,7 @@ export function flattenRefs({ refs, collapsed, query }: RefTreeInput): FlatRow[]
   };
 
   /** Emits `nodes` and their open descendants. `scope` is the collapse-key prefix; `topDepth` is the container's first level. */
-  const walk = <T,>(
-    nodes: readonly TreeNode<T>[],
-    depth: number,
-    topDepth: number,
-    scope: string,
-    leaf: (item: T, n: TreeNode<T>, depth: number, divided: boolean) => FlatRow,
-  ) => {
+  const walk = <T>(nodes: readonly TreeNode<T>[], depth: number, topDepth: number, scope: string, leaf: (item: T, n: TreeNode<T>, depth: number, divided: boolean) => FlatRow) => {
     nodes.forEach((n, i) => {
       // Only the top level of a container is divided: around each folder group.
       const divided = depth === topDepth && i > 0 && (!n.item || !nodes[i - 1].item);
@@ -102,14 +96,20 @@ export function flattenRefs({ refs, collapsed, query }: RefTreeInput): FlatRow[]
   };
 
   if (section("local", locals.length)) {
-    walk(buildTree(locals, (b) => b.name), 0, 0, "local", (item, n, depth, divided) => ({
-      kind: "local",
-      key: `local-ref:${item.name}`,
-      item,
-      name: n.name,
-      depth,
-      divided,
-    }));
+    walk(
+      buildTree(locals, (b) => b.name),
+      0,
+      0,
+      "local",
+      (item, n, depth, divided) => ({
+        kind: "local",
+        key: `local-ref:${item.name}`,
+        item,
+        name: n.name,
+        depth,
+        divided,
+      }),
+    );
   }
 
   if (section("remote", remotes.length)) {
@@ -125,14 +125,20 @@ export function flattenRefs({ refs, collapsed, query }: RefTreeInput): FlatRow[]
       const open = !collapsed.has(key) || !!q;
       out.push({ kind: "folder", key, name, depth: 0, open, divided: false, count: branches.length });
       if (open) {
-        walk(buildTree(branches, (r) => r.branch), 1, 1, key, (item, n, depth, divided) => ({
-          kind: "remote",
-          key: `remote-ref:${item.name}`,
-          item,
-          name: n.name,
-          depth,
-          divided,
-        }));
+        walk(
+          buildTree(branches, (r) => r.branch),
+          1,
+          1,
+          key,
+          (item, n, depth, divided) => ({
+            kind: "remote",
+            key: `remote-ref:${item.name}`,
+            item,
+            name: n.name,
+            depth,
+            divided,
+          }),
+        );
       }
     }
   }

@@ -28,13 +28,11 @@ export const api = {
   githubRepos: (account: string | null) => invoke<{ login: string; repos: RemoteRepo[] }>("list_github_repos", { account }),
   initRepo: (parent: string, name: string, branch: string, readme: boolean) => invoke<string>("init_repo", { parent, name, branch, readme }),
   initialRepo: () => invoke<string | null>("initial_repo"),
-  repoState: (repo: string, limit?: number, visibility?: Visibility, passive?: boolean) =>
-    invoke<RepoState>("get_repo_state", { repo, limit, visibility, passive }),
+  repoState: (repo: string, limit?: number, visibility?: Visibility, passive?: boolean) => invoke<RepoState>("get_repo_state", { repo, limit, visibility, passive }),
   statusState: (repo: string, passive?: boolean) => invoke<StatusState>("get_status_state", { repo, passive }),
   fingerprint: (repo: string) => invoke<Fingerprint>("get_fingerprint", { repo }),
   action: (repo: string, action: Action) => invoke<Outcome>("run_action", { repo, action }),
-  generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) =>
-    invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
+  generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) => invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
   /** Resolves with the signed-in login once the browser step is approved. */
   githubLogin: () => invoke<string>("github_login"),
   /** Registers `publicKey` (a .pub file path) as an SSH key of `account` (null = gh's active account). */
@@ -46,18 +44,14 @@ export const api = {
   githubLoginCancel: () => invoke<void>("github_login_cancel"),
   openGithubDevicePage: () => invoke<void>("open_github_device_page"),
   listSshKeys: () => invoke<SshKey[]>("list_ssh_keys"),
-  openDiffTool: (
-    repo: string,
-    tool: string,
-    spec: { kind: "working"; path: string; staged: boolean } | { kind: "commit"; sha: string; path: string },
-  ) => invoke<void>("open_diff_tool", { repo, tool, spec }),
+  openDiffTool: (repo: string, tool: string, spec: { kind: "working"; path: string; staged: boolean } | { kind: "commit"; sha: string; path: string }) =>
+    invoke<void>("open_diff_tool", { repo, tool, spec }),
   openMergeTool: (repo: string, tool: string, path: string) => invoke<void>("open_merge_tool", { repo, tool, path }),
   rebasePlan: (repo: string, base: string) => invoke<RebasePlan>("get_rebase_plan", { repo, base }),
   undo: (repo: string) => invoke<string>("undo_last", { repo }),
   redo: (repo: string) => invoke<string>("redo_last", { repo }),
   /** `full` asks for the whole file around the changes instead of a few lines of context. */
-  workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean, full: boolean) =>
-    invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked, full }),
+  workingDiff: (repo: string, path: string, staged: boolean, untracked: boolean, full: boolean) => invoke<FileDiff>("get_working_diff", { repo, path, staged, untracked, full }),
   /** Raw bytes of an image. `rev`: null = work tree file, "" = index, a sha = that commit. */
   fileImage: (repo: string, path: string, rev: string | null) => invoke<ArrayBuffer>("get_file_image", { repo, path, rev }),
   /** Text of a work tree file (conflict editor). Fails for files that are not UTF-8 text. */
@@ -69,23 +63,18 @@ export const api = {
   unstage: (repo: string, paths: string[]) => invoke<void>("unstage_files", { repo, paths }),
   stageAll: (repo: string) => invoke<void>("stage_all", { repo }),
   unstageAll: (repo: string) => invoke<void>("unstage_all", { repo }),
-  applyHunk: (repo: string, path: string, index: number, unstage: boolean) =>
-    invoke<void>("apply_hunk", { repo, path, index, unstage }),
-  commit: (repo: string, message: string, options: { noVerify: boolean; stripComments: boolean }) =>
-    invoke<void>("commit", { repo, message, options }),
+  applyHunk: (repo: string, path: string, index: number, unstage: boolean) => invoke<void>("apply_hunk", { repo, path, index, unstage }),
+  commit: (repo: string, message: string, options: { noVerify: boolean; stripComments: boolean }) => invoke<void>("commit", { repo, message, options }),
   commitDetail: (repo: string, sha: string) => invoke<CommitDetail>("get_commit", { repo, sha }),
-  commitDiff: (repo: string, sha: string, path: string, origPath: string | null, full: boolean) =>
-    invoke<FileDiff>("get_commit_diff", { repo, sha, path, origPath, full }),
+  commitDiff: (repo: string, sha: string, path: string, origPath: string | null, full: boolean) => invoke<FileDiff>("get_commit_diff", { repo, sha, path, origPath, full }),
   commitTree: (repo: string, sha: string) => invoke<string[]>("get_commit_tree", { repo, sha }),
   fileAt: (repo: string, sha: string, path: string) => invoke<FileDiff>("get_file_at", { repo, sha, path }),
   setRuntimeSettings: (settings: { useSshAgent: boolean; sshPrivateKey: string | null; authorName: string | null; authorEmail: string | null }) =>
     invoke<void>("set_runtime_settings", { settings }),
   setLanguage: (lang: string) => invoke<void>("set_language", { lang }),
   gitConfig: (repo: string | null) => invoke<GitConfig>("get_git_config", { repo }),
-  setGitConfig: (repo: string | null, scope: "global" | "local", key: string, value: string | null) =>
-    invoke<void>("set_git_config", { repo, scope, key, value }),
-  openExternal: (repo: string, kind: "editor" | "terminal" | "folder", command?: string) =>
-    invoke<void>("open_external", { repo, kind, command }),
+  setGitConfig: (repo: string | null, scope: "global" | "local", key: string, value: string | null) => invoke<void>("set_git_config", { repo, scope, key, value }),
+  openExternal: (repo: string, kind: "editor" | "terminal" | "folder", command?: string) => invoke<void>("open_external", { repo, kind, command }),
   detectEditors: () => invoke<EditorApp[]>("detect_editors"),
   resolveEditorApp: (path: string) => invoke<string>("resolve_editor_app", { path }),
 };

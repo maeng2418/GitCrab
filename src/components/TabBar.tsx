@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useContextMenu } from "./ContextMenu";
 import { t } from "../i18n";
@@ -50,19 +51,14 @@ export function TabBar(p: Props) {
   return (
     // The bar doubles as the window title bar: empty areas drag the window.
     // Window buttons do not scale with the web view zoom, so the inset is divided by it.
-    <div
-      className="tab-bar"
-      role="tablist"
-      data-tauri-drag-region
-      style={IS_MAC && !fullscreen ? { paddingLeft: TRAFFIC_LIGHTS_WIDTH / p.zoom } : undefined}
-    >
+    <div className="tab-bar" role="tablist" data-tauri-drag-region style={IS_MAC && !fullscreen ? { paddingLeft: TRAFFIC_LIGHTS_WIDTH / p.zoom } : undefined}>
       <div className="tabs" data-tauri-drag-region>
         {p.tabs.map((tab, i) => (
           <div
             key={tab.id}
             role="tab"
             aria-selected={tab.id === p.activeId}
-            className={`tab${tab.id === p.activeId ? " active" : ""}`}
+            className={clsx("tab", tab.id === p.activeId && "active")}
             title={tab.repo ?? t("repo.tab.label.new")}
             onMouseDown={(e) => {
               if (e.button === 1) {

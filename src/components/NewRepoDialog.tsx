@@ -1,8 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { Dialog, DialogPanel } from "@headlessui/react";
+import { clsx } from "clsx";
 import { open } from "@tauri-apps/plugin-dialog";
+import { useQuery } from "@tanstack/react-query";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { api, type RemoteRepo } from "../api";
 import { profileKey, useProfiles } from "../profiles";
 import { t } from "../i18n";
+import { errorText } from "../errors";
+import { ReposCacheSchema } from "../schemas";
+import { visibleRange } from "../virtual";
+import { useAct } from "./github/useAct";
 import { BranchIcon, RemoteIcon } from "./icons";
 
 /** Cached per profile: each profile can list a different GitHub account. */
@@ -16,35 +26,31 @@ const LIST_HEIGHT = 280;
 function useGithubRepos(enabled: boolean) {
   const { active } = useProfiles();
   const account = active?.github?.trim() || null;
-  const [cache, setCache] = useState<{ login: string; account: string | null; repos: RemoteRepo[] }>(() => {
+  const initialData = useMemo(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(REPOS_KEY) ?? "null");
+      const saved = ReposCacheSchema.safeParse(JSON.parse(localStorage.getItem(REPOS_KEY) ?? "null"));
       // A list fetched for another account must not show under this one.
-      if (saved && Array.isArray(saved.repos) && (saved.account ?? null) === account) return saved;
+      if (saved.success && saved.data.account === account) return saved.data;
     } catch {
       /* fall through */
     }
-    return { login: "", account, repos: [] };
+    return undefined;
+  }, [account]);
+  const q = useQuery({
+    queryKey: ["githubRepos", account],
+    queryFn: async () => {
+      const next = { ...(await api.githubRepos(account)), account };
+      localStorage.setItem(REPOS_KEY, JSON.stringify(next));
+      return next;
+    },
+    initialData,
+    enabled,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
   });
-  const [state, setState] = useState<"loading" | "ready" | string>("loading");
-  useEffect(() => {
-    if (!enabled) return;
-    let stale = false;
-    api
-      .githubRepos(account)
-      .then((result) => {
-        if (stale) return;
-        const next = { ...result, account };
-        setCache(next);
-        setState("ready");
-        localStorage.setItem(REPOS_KEY, JSON.stringify(next));
-      })
-      .catch((e) => !stale && setState(String(e).replace(/^Error: /, "")));
-    return () => {
-      stale = true;
-    };
-  }, [enabled, account]);
-  return { repos: cache.repos, login: cache.login || account || "", state };
+  const state = q.isFetching ? "loading" : q.error ? errorText(q.error) : "ready";
+  return { repos: q.data?.repos ?? [], login: q.data?.login || account || "", state };
 }
 
 /** Repositories whose "owner/name" contains every typed term; typing a URL turns the list off. */
@@ -76,20 +82,31 @@ interface Props {
 
 /** Clone a repository from a URL, or create an empty one, then open it. */
 export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) {
-  const [parent, setParent] = useState(() => localStorage.getItem(PARENT_KEY) || defaultParent);
-  const [url, setUrl] = useState("");
-  const [name, setName] = useState("");
-  const [shallow, setShallow] = useState(false);
-  const [branch, setBranch] = useState("main");
-  const [readme, setReadme] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const clone = mode === "clone";
+  const { run, busy, error, reset } = useAct<string>({ onSuccess: onDone, keepBusyOnSuccess: true });
   const [listOpen, setListOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
   // Clone sources, as in GitKraken: a pasted URL, or a repository picked from GitHub.com.
   const [source, setSource] = useState<"url" | "github">("url");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<RemoteRepo | null>(null);
+  // A picked GitHub repository supplies the URL, so the schema follows the source tab.
+  const schema = useMemo(
+    () =>
+      z.object({ parent: z.string().trim().min(1), url: z.string(), name: z.string(), shallow: z.boolean(), branch: z.string(), readme: z.boolean() }).superRefine((v, ctx) => {
+        const url = source === "github" ? (picked?.url ?? "") : v.url;
+        const folder = clone ? v.name.trim() || cloneFolderName(url) : v.name.trim();
+        if (!folder) ctx.addIssue({ code: "custom", path: ["name"], message: "required" });
+        if (clone && !url.trim()) ctx.addIssue({ code: "custom", path: ["url"], message: "required" });
+      }),
+    [clone, source, picked],
+  );
+  const { register, handleSubmit, control, setValue } = useForm({
+    mode: "onChange",
+    resolver: zodResolver(schema),
+    defaultValues: { parent: localStorage.getItem(PARENT_KEY) || defaultParent, url: "", name: "", shallow: false, branch: "main", readme: true },
+  });
+  const [parent, url, name] = useWatch({ control, name: ["parent", "url", "name"] });
   const github = useGithubRepos(mode === "clone" && source === "github");
   const account = github.login;
   const total = github.repos.length.toLocaleString();
@@ -106,8 +123,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   }, [options]);
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
-  const first = Math.max(0, Math.floor(scrollTop / OPTION_HEIGHT) - OPTION_OVERSCAN);
-  const last = Math.min(rows.length, Math.ceil((scrollTop + LIST_HEIGHT) / OPTION_HEIGHT) + OPTION_OVERSCAN);
+  const { start, end } = visibleRange(scrollTop, LIST_HEIGHT, rows.length, OPTION_HEIGHT, OPTION_OVERSCAN, 1);
   /** Moves the keyboard cursor and keeps its row inside the viewport. */
   const moveCursor = (to: number) => {
     setCursor(to);
@@ -120,57 +136,42 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
     if (top < el.scrollTop) el.scrollTop = top;
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
   };
+  // The listbox unmounts when closed, so the scroll offset has to reset with it or the
+  // reopened list renders a window far below its own scrollTop of 0.
+  const closeList = () => {
+    setListOpen(false);
+    setScrollTop(0);
+  };
   const pick = (r: RemoteRepo) => {
     setPicked(r);
     setQuery(`${r.owner}/${r.name}`);
-    setListOpen(false);
+    closeList();
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy && !document.querySelector(".repo-options")) {
-        e.stopPropagation();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onCancel, busy]);
-
-  const clone = mode === "clone";
   const folder = clone ? name.trim() || cloneFolderName(cloneUrl) : name.trim();
-  const ready = !!parent && !!folder && (!clone || !!cloneUrl.trim()) && !busy;
+  // Synchronous gate: the resolver's isValid settles a render later and would flicker the button.
+  const ready = !!parent.trim() && !!folder && (!clone || !!cloneUrl.trim()) && !busy;
 
   const browse = async () => {
     const dir = await open({ directory: true, defaultPath: parent || undefined, title: clone ? t("newRepo.location.title.clone") : t("newRepo.location.title.create") });
-    if (typeof dir === "string") setParent(dir);
+    if (typeof dir === "string") setValue("parent", dir, { shouldValidate: true });
   };
-  const submit = async () => {
+  const submit = handleSubmit((v) => {
     if (!ready) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const path = clone ? await api.cloneRepo(cloneUrl.trim(), parent, name.trim() || null, shallow) : await api.initRepo(parent, folder, branch, readme);
-      localStorage.setItem(PARENT_KEY, parent);
-      onDone(path);
-    } catch (e) {
-      setError(String(e).replace(/^Error: /, ""));
-      setBusy(false);
-    }
-  };
+    void run(async () => {
+      const path = clone ? await api.cloneRepo(cloneUrl.trim(), v.parent, v.name.trim() || null, v.shallow) : await api.initRepo(v.parent, folder, v.branch, v.readme);
+      localStorage.setItem(PARENT_KEY, v.parent);
+      return path;
+    });
+  });
 
   return (
-    <div className="dialog-backdrop" onMouseDown={busy ? undefined : onCancel}>
-      <form
+    <Dialog open onClose={() => !busy && onCancel()} className="dialog-backdrop">
+      <DialogPanel
+        as="form"
         className="dialog newrepo-dialog"
-        role="dialog"
-        aria-modal
         aria-label={clone ? t("newRepo.dialog.title.clone") : t("newRepo.dialog.title.create")}
-        onMouseDown={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
+        onSubmit={(e) => void submit(e)}
       >
         <h3>{clone ? t("newRepo.dialog.title.clone") : t("newRepo.dialog.title.create")}</h3>
         {clone && (
@@ -186,11 +187,11 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                 type="button"
                 role="tab"
                 aria-selected={source === id}
-                className={`clone-source${source === id ? " on" : ""}`}
+                className={clsx("clone-source", source === id && "on")}
                 disabled={busy}
                 onClick={() => {
                   setSource(id);
-                  setError(null);
+                  reset();
                 }}
               >
                 {id === "url" ? <RemoteIcon size={14} /> : <BranchIcon size={14} />}
@@ -202,7 +203,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
         <label className="newrepo-field">
           <span>{clone ? t("newRepo.location.label.clone") : t("newRepo.location.label.create")}</span>
           <span className="newrepo-row">
-            <input className="input mono" value={parent} onChange={(e) => setParent(e.target.value)} placeholder="/Users/…" disabled={busy} />
+            <input className="input mono" {...register("parent")} placeholder="/Users/…" disabled={busy} />
             <button type="button" className="btn" onClick={() => void browse()} disabled={busy}>
               {t("newRepo.location.action.browse")}
             </button>
@@ -212,16 +213,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
           (source === "url" ? (
             <label className="newrepo-field">
               <span>URL</span>
-              <input
-                className="input mono"
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={t("newRepo.url.placeholder")}
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                disabled={busy}
-              />
+              <input className="input mono" data-autofocus autoComplete="off" spellCheck={false} placeholder={t("newRepo.url.placeholder")} {...register("url")} disabled={busy} />
             </label>
           ) : (
             <div className="newrepo-field">
@@ -230,7 +222,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                 <input
                   id="newrepo-url"
                   className="input mono"
-                  autoFocus
+                  data-autofocus
                   role="combobox"
                   aria-expanded={options.length > 0}
                   aria-controls="newrepo-options"
@@ -243,10 +235,11 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                     setPicked(null);
                     setListOpen(true);
                     setCursor(0);
+                    setScrollTop(0);
                     if (listRef.current) listRef.current.scrollTop = 0;
                   }}
                   onFocus={() => setListOpen(true)}
-                  onBlur={() => setListOpen(false)}
+                  onBlur={closeList}
                   onKeyDown={(e) => {
                     const n = options.length;
                     if (n === 0) return;
@@ -260,8 +253,10 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                       e.preventDefault();
                       pick(options[Math.min(cursor, n - 1)]);
                     } else if (e.key === "Escape") {
+                      // Headless UI's Escape listener lives on the window and skips prevented events.
+                      e.preventDefault();
                       e.stopPropagation();
-                      setListOpen(false);
+                      closeList();
                     }
                   }}
                   disabled={busy}
@@ -277,8 +272,8 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                     onMouseDown={(e) => e.preventDefault()}
                   >
                     <div style={{ height: rows.length * OPTION_HEIGHT, position: "relative" }}>
-                      {rows.slice(first, last).map((row, k) => {
-                        const top = (first + k) * OPTION_HEIGHT;
+                      {rows.slice(start, end).map((row, k) => {
+                        const top = (start + k) * OPTION_HEIGHT;
                         if (row.kind === "owner")
                           return (
                             <div key={`o:${row.owner}`} className="repo-owner" style={{ top }}>
@@ -291,7 +286,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                             key={`${r.owner}/${r.name}`}
                             role="option"
                             aria-selected={i === cursor}
-                            className={`repo-option${i === cursor ? " on" : ""}${r.archived ? " archived" : ""}`}
+                            className={clsx("repo-option", i === cursor && "on", r.archived && "archived")}
                             style={{ top }}
                             onMouseDown={() => pick(r)}
                             onMouseMove={() => i !== cursor && setCursor(i)}
@@ -331,9 +326,8 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
           <span>{clone ? t("newRepo.name.label.folder") : t("newRepo.name.label.repository")}</span>
           <input
             className="input mono"
-            autoFocus={!clone}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            data-autofocus={!clone || undefined}
+            {...register("name")}
             placeholder={clone ? cloneFolderName(cloneUrl) || t("newRepo.name.placeholder.auto") : "my-project"}
             disabled={busy}
           />
@@ -341,17 +335,17 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
         {!clone && (
           <label className="newrepo-field">
             <span>{t("newRepo.branch.label.default")}</span>
-            <input className="input mono" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" disabled={busy} />
+            <input className="input mono" {...register("branch")} placeholder="main" disabled={busy} />
           </label>
         )}
         {clone ? (
           <label className="check" title={t("newRepo.shallow.tooltip")}>
-            <input type="checkbox" checked={shallow} onChange={(e) => setShallow(e.target.checked)} disabled={busy} />
+            <input type="checkbox" {...register("shallow")} disabled={busy} />
             {t("newRepo.shallow.label")}
           </label>
         ) : (
           <label className="check">
-            <input type="checkbox" checked={readme} onChange={(e) => setReadme(e.target.checked)} disabled={busy} />
+            <input type="checkbox" {...register("readme")} disabled={busy} />
             {t("newRepo.readme.label")}
           </label>
         )}
@@ -369,7 +363,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
             {busy ? (clone ? t("newRepo.submit.status.cloning") : t("newRepo.submit.status.creating")) : clone ? "Clone" : t("newRepo.submit.action.create")}
           </button>
         </div>
-      </form>
-    </div>
+      </DialogPanel>
+    </Dialog>
   );
 }

@@ -14,6 +14,9 @@ import { Preferences } from "./components/Preferences";
 import { RepoView } from "./RepoView";
 import { TooltipLayer } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
+import { errorText } from "./errors";
+import { isDialogOpen } from "./overlayGuard";
+import { RecentSchema, TabsSchema } from "./schemas";
 
 // Tabs and recent repositories belong to the active profile.
 const TABS_KEY = profileKey("gitcrab.tabs");
@@ -21,11 +24,11 @@ const RECENT_KEY = profileKey("gitcrab.recent");
 const MAX_CLOSED = 10;
 
 const newId = () => Math.random().toString(36).slice(2, 10);
-const errorText = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
 function loadRecent(): string[] {
   try {
-    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    const saved = RecentSchema.safeParse(JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"));
+    return saved.success ? saved.data : [];
   } catch {
     return [];
   }
@@ -34,8 +37,8 @@ function loadRecent(): string[] {
 function loadTabs(remember: boolean): { tabs: TabInfo[]; activeId: string } {
   if (remember) {
     try {
-      const saved = JSON.parse(localStorage.getItem(TABS_KEY) ?? "null");
-      if (saved?.tabs?.length) return saved;
+      const saved = TabsSchema.safeParse(JSON.parse(localStorage.getItem(TABS_KEY) ?? "null"));
+      if (saved.success && saved.data.tabs.length) return saved.data;
     } catch {
       /* fall through */
     }
@@ -148,7 +151,7 @@ function Shell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector(".dialog-backdrop")) return;
+      if (isDialogOpen()) return;
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       if (mod && !e.shiftKey && key === "t") {
@@ -193,7 +196,7 @@ function Shell() {
       const el = document.activeElement;
       const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
       if (typing) document.execCommand(payload);
-      else if (!prefsOpen && !document.querySelector(".dialog-backdrop")) window.dispatchEvent(new Event(`gitcrab:${payload}`));
+      else if (!prefsOpen && !isDialogOpen()) window.dispatchEvent(new Event(`gitcrab:${payload}`));
     });
     return () => void unlisten.then((f) => f());
   }, [prefsOpen]);

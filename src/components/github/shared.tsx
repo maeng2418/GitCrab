@@ -1,49 +1,73 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
 import { invoke } from "@tauri-apps/api/core";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { parseMarkdown, toggleTask, type Block, type Inline } from "../../markdown";
 import { authorColor, initials } from "../../authors";
 import { relativeTime } from "../../format";
-import type { GhLabel } from "../../github";
+import type { Gh, GhLabel } from "../../github";
 import { useEvent } from "../../useEvent";
 import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
 import { CloseIcon, PanelIcon } from "../icons";
 import { t, type Key } from "../../i18n";
+import { errorText } from "../../errors";
+import { useAct } from "./useAct";
 
-export const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).replace(/^Error: /, "");
+export { errorText };
 
-/** Loads `fn` on mount and whenever `deps` change; `reload` runs it again and keeps the old data meanwhile. */
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: true });
-  const [tick, setTick] = useState(0);
-  const run = useEvent(fn);
-  useEffect(() => {
-    let stale = false;
-    setState((s) => ({ ...s, loading: true }));
-    run()
-      .then((data) => !stale && setState({ data, error: null, loading: false }))
-      .catch((e) => !stale && setState((s) => ({ data: s.data, error: errorText(e), loading: false })));
-    return () => {
-      stale = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick]);
-  return { ...state, reload: useCallback(() => setTick((t) => t + 1), []) };
-}
+/** Repository identity for query keys; provided by GithubPanel and GithubNav so details need not pass `gh`. */
+export const GhRepo = createContext<Gh | null>(null);
 
 /** Fired to make every open GitHub list and detail read its data again (toolbar refresh, returning to the window). */
 export const GH_REFRESH = "gitcrab:github-refresh";
+/** Fired after a GitHub mutation so the counts in the left panel refresh. */
+export const GH_EVENT = "gitcrab:github";
 
 /** Fired when origin itself changed (a pull request merged): RepoView fetches now instead of waiting for the auto-fetch timer. */
 export const FETCH_NOW = "gitcrab:fetch-now";
 
-/** Runs `reloads` whenever a refresh is asked for. Typed text and open editors are left alone. */
-export function useRefresh(...reloads: (() => void)[]) {
-  const run = useEvent(() => reloads.forEach((r) => r()));
+type LoadOpts = {
+  enabled?: boolean;
+  // Structural, not react-query's `Query<T>`: that generic is invariant in its persister option.
+  refetchInterval?: number | false | ((query: { state: { data: unknown } }) => number | false);
+  refetchIntervalInBackground?: boolean;
+};
+
+/** Loads `fn` on mount and whenever `deps` change; `reload` runs it again and keeps the old data meanwhile. */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], opts: LoadOpts = {}) {
+  const repo = useContext(GhRepo);
+  const run = useEvent(fn);
+  const q = useQuery({
+    queryKey: ["gh", repo?.account ?? null, repo?.owner ?? null, repo?.name ?? null, ...deps],
+    queryFn: run,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    placeholderData: keepPreviousData,
+    enabled: opts.enabled ?? true,
+    refetchInterval: opts.refetchInterval ?? false,
+    refetchIntervalInBackground: opts.refetchIntervalInBackground ?? false,
+  });
+  const refetch = q.refetch;
+  const reload = useCallback(() => void refetch(), [refetch]);
+  return { data: (q.data ?? null) as T | null, error: q.error ? errorText(q.error) : null, loading: q.isFetching, reload };
+}
+
+/** One listener per repo: a refresh re-reads every cached query, a mutation only the summary counts. */
+export function useGhBus(repo: Gh) {
+  const qc = useQueryClient();
+  const key = ["gh", repo.account, repo.owner, repo.name];
+  const refresh = useEvent(() => void qc.invalidateQueries({ queryKey: key }));
+  const changed = useEvent(() => void qc.invalidateQueries({ queryKey: [...key, "summary"] }));
   useEffect(() => {
-    window.addEventListener(GH_REFRESH, run);
-    return () => window.removeEventListener(GH_REFRESH, run);
-  }, [run]);
+    window.addEventListener(GH_REFRESH, refresh);
+    window.addEventListener(GH_EVENT, changed);
+    return () => {
+      window.removeEventListener(GH_REFRESH, refresh);
+      window.removeEventListener(GH_EVENT, changed);
+    };
+  }, [refresh, changed]);
 }
 
 export const ago = (iso: string) => relativeTime(Math.floor(Date.parse(iso) / 1000));
@@ -65,10 +89,16 @@ export function LabelChip({ label }: { label: GhLabel }) {
 }
 
 export function StatePill({ kind, children }: { kind: "open" | "closed" | "merged" | "draft" | "running" | "failure" | "success" | "neutral"; children: ReactNode }) {
-  return <span className={`gh-pill ${kind}`}>{children}</span>;
+  return <span className={clsx("gh-pill", kind)}>{children}</span>;
 }
 
-const ALERT_LABEL: Record<string, Key> = { NOTE: "github.alert.label.note", TIP: "github.alert.label.tip", IMPORTANT: "github.alert.label.important", WARNING: "github.alert.label.warning", CAUTION: "github.alert.label.caution" };
+const ALERT_LABEL: Record<string, Key> = {
+  NOTE: "github.alert.label.note",
+  TIP: "github.alert.label.tip",
+  IMPORTANT: "github.alert.label.important",
+  WARNING: "github.alert.label.warning",
+  CAUTION: "github.alert.label.caution",
+};
 
 function inlines(nodes: Inline[]): ReactNode {
   return nodes.map((n, i) => {
@@ -111,7 +141,7 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
       case "h": {
         const Tag = `h${Math.min(b.level + 2, 6)}` as "h3" | "h4" | "h5" | "h6";
         return (
-          <Tag key={i} className={`md-h md-h${b.level}`}>
+          <Tag key={i} className={clsx("md-h", `md-h${b.level}`)}>
             {inlines(b.children)}
           </Tag>
         );
@@ -139,9 +169,16 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
             <li key={j} className={it.task === null ? undefined : "md-task"}>
               {it.task !== null &&
                 (tasks.onToggle ? (
-                  <input type="checkbox" className="md-task-box" checked={it.task} disabled={tasks.busy} aria-label={it.task ? t("github.task.aria.uncheck") : t("github.task.aria.check")} onChange={() => tasks.onToggle!(index)} />
+                  <input
+                    type="checkbox"
+                    className="md-task-box"
+                    checked={it.task}
+                    disabled={tasks.busy}
+                    aria-label={it.task ? t("github.task.aria.uncheck") : t("github.task.aria.check")}
+                    onChange={() => tasks.onToggle!(index)}
+                  />
                 ) : (
-                  <span className={`gh-check${it.task ? " on" : ""}`} role="img" aria-label={it.task ? t("github.task.aria.done") : t("github.task.aria.notDone")}>
+                  <span className={clsx("gh-check", it.task && "on")} role="img" aria-label={it.task ? t("github.task.aria.done") : t("github.task.aria.notDone")}>
                     {it.task ? "✓" : ""}
                   </span>
                 ))}
@@ -185,7 +222,13 @@ function blocks(list: Block[], tasks: TaskContext): ReactNode {
 }
 
 /** Comment text rendered as GitHub-flavoured Markdown. Built from React elements: HTML in the text is never executed. */
-export const Body = memo(function Body({ text, onChange }: { text: string | null; /** Saves the text after a task checkbox was toggled; omit for read-only text. */ onChange?: (text: string) => Promise<unknown> }) {
+export const Body = memo(function Body({
+  text,
+  onChange,
+}: {
+  text: string | null;
+  /** Saves the text after a task checkbox was toggled; omit for read-only text. */ onChange?: (text: string) => Promise<unknown>;
+}) {
   // Shown at once while the save is on its way; dropped when the saved text arrives.
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -216,22 +259,43 @@ export const Body = memo(function Body({ text, onChange }: { text: string | null
   );
 });
 
-/** Text box with a submit button; clears itself after a successful submit. */
-export function Composer(p: { placeholder: string; submitLabel: string; onSubmit: (body: string) => Promise<unknown>; rows?: number; extra?: ReactNode; autoFocus?: boolean; onCancel?: () => void; initial?: string; /** Lets an empty text through (a description is optional). */ allowEmpty?: boolean }) {
-  const [body, setBody] = useState(p.initial ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/**
+ * Text box with a submit button; clears itself after a successful submit.
+ * Standalone it owns the text and the submit state; inside a form the owner passes `value`/`onChange`
+ * and takes over `busy`/`error`, so the whole form submits as one.
+ */
+export function Composer(p: {
+  placeholder: string;
+  submitLabel: string;
+  onSubmit: (body: string) => Promise<unknown>;
+  rows?: number;
+  extra?: ReactNode;
+  autoFocus?: boolean;
+  onCancel?: () => void;
+  initial?: string;
+  /** Lets an empty text through (a description is optional). */ allowEmpty?: boolean;
+  value?: string;
+  onChange?: (body: string) => void;
+  busy?: boolean;
+  error?: string | null;
+}) {
+  const controlled = p.value !== undefined;
+  const [own, setOwn] = useState(p.initial ?? "");
+  const body = controlled ? p.value! : own;
+  const act = useAct({ onSuccess: () => setOwn("") });
+  const busy = controlled ? !!p.busy : act.busy;
+  const error = controlled ? (p.error ?? null) : act.error;
+  const locked = useRef(false);
   const submit = async () => {
-    if ((!body.trim() && !p.allowEmpty) || busy) return;
-    setBusy(true);
-    setError(null);
+    if (!body.trim() && !p.allowEmpty) return;
+    if (!controlled) return void act.run(() => p.onSubmit(body.trim()));
+    // The form's submit state updates a render later; this lock stops a double Cmd+Enter meanwhile.
+    if (locked.current) return;
+    locked.current = true;
     try {
       await p.onSubmit(body.trim());
-      setBody("");
-    } catch (e) {
-      setError(errorText(e));
     } finally {
-      setBusy(false);
+      locked.current = false;
     }
   };
   return (
@@ -243,7 +307,7 @@ export function Composer(p: { placeholder: string; submitLabel: string; onSubmit
         placeholder={p.placeholder}
         aria-label={p.placeholder}
         autoFocus={p.autoFocus}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={(e) => (controlled ? p.onChange?.(e.target.value) : setOwn(e.target.value))}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void submit();
           if (e.key === "Escape" && p.onCancel) p.onCancel();
@@ -272,13 +336,23 @@ export function Composer(p: { placeholder: string; submitLabel: string; onSubmit
 }
 
 /** One comment with edit and delete for its author. */
-export function CommentCard(p: { login: string; time: string; body: string | null; note?: ReactNode; canEdit: boolean; onEdit?: (body: string) => Promise<unknown>; onDelete?: () => Promise<unknown>; bare?: boolean; /** Saves the text after a task checkbox toggle when there is no `onEdit` (a pull request or issue body). */ onTasks?: (body: string) => Promise<unknown> }) {
+export function CommentCard(p: {
+  login: string;
+  time: string;
+  body: string | null;
+  note?: ReactNode;
+  canEdit: boolean;
+  onEdit?: (body: string) => Promise<unknown>;
+  onDelete?: () => Promise<unknown>;
+  bare?: boolean;
+  /** Saves the text after a task checkbox toggle when there is no `onEdit` (a pull request or issue body). */ onTasks?: (body: string) => Promise<unknown>;
+}) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const guard = (work: Promise<unknown>) => void work.catch((e) => setError(errorText(e)));
   return (
-    <div className={`gh-comment${p.bare ? " bare" : ""}`}>
+    <div className={clsx("gh-comment", p.bare && "bare")}>
       <div className="gh-comment-head">
         <Avatar login={p.login} />
         <strong>{p.login}</strong>
@@ -290,7 +364,8 @@ export function CommentCard(p: { login: string; time: string; body: string | nul
             {t("github.comment.action.edit")}
           </button>
         )}
-        {p.canEdit && p.onDelete &&
+        {p.canEdit &&
+          p.onDelete &&
           (confirming ? (
             <>
               <button className="gh-link danger" onClick={() => guard(p.onDelete!())}>
@@ -307,7 +382,14 @@ export function CommentCard(p: { login: string; time: string; body: string | nul
           ))}
       </div>
       {editing && p.onEdit ? (
-        <Composer placeholder={t("github.comment.placeholder.edit")} submitLabel={t("common.ui.action.save")} initial={p.body ?? ""} autoFocus onCancel={() => setEditing(false)} onSubmit={(body) => p.onEdit!(body).then(() => setEditing(false))} />
+        <Composer
+          placeholder={t("github.comment.placeholder.edit")}
+          submitLabel={t("common.ui.action.save")}
+          initial={p.body ?? ""}
+          autoFocus
+          onCancel={() => setEditing(false)}
+          onSubmit={(body) => p.onEdit!(body).then(() => setEditing(false))}
+        />
       ) : (
         <Body text={p.body} onChange={p.onTasks ?? (p.canEdit ? p.onEdit : undefined)} />
       )}
@@ -420,8 +502,16 @@ function Picker({ spec, onClose }: { spec: PickerSpec; onClose: () => void }) {
           {shown.map((name, i) => {
             const on = chosen.includes(name);
             return (
-              <li key={name} role="option" aria-selected={on} className={`gh-picker-option${i === active ? " active" : ""}${pending === name ? " pending" : ""}`} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => toggle(name)}>
-                <span className={`gh-check${on ? " on" : ""}`} aria-hidden>
+              <li
+                key={name}
+                role="option"
+                aria-selected={on}
+                className={clsx("gh-picker-option", i === active && "active", pending === name && "pending")}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => toggle(name)}
+              >
+                <span className={clsx("gh-check", on && "on")} aria-hidden>
                   {on ? "✓" : ""}
                 </span>
                 <span className="gh-picker-name">{name}</span>
@@ -437,7 +527,19 @@ function Picker({ spec, onClose }: { spec: PickerSpec; onClose: () => void }) {
   );
 }
 
-export function SideSection({ title, action, onAction, picker, children }: { title: string; action?: string; onAction?: (e: React.MouseEvent<HTMLButtonElement>) => void; /** Makes the action open an autocomplete picker inside the section. */ picker?: PickerSpec; children: ReactNode }) {
+export function SideSection({
+  title,
+  action,
+  onAction,
+  picker,
+  children,
+}: {
+  title: string;
+  action?: string;
+  onAction?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Makes the action open an autocomplete picker inside the section. */ picker?: PickerSpec;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -462,7 +564,15 @@ export function SideSection({ title, action, onAction, picker, children }: { tit
   );
 }
 
-export function Loading({ error, loading, failed }: { error: string | null; /** Text while loading. */ loading: Key; /** Text when loading failed; takes `{error}`. */ failed: Key }) {
+export function Loading({
+  error,
+  loading,
+  failed,
+}: {
+  error: string | null;
+  /** Text while loading. */ loading: Key;
+  /** Text when loading failed; takes `{error}`. */ failed: Key;
+}) {
   return error ? (
     <div className="gh-empty gh-error" role="alert">
       {t(failed, { error })}
@@ -491,13 +601,32 @@ export function ColumnResizer({ which }: { which: "ghList" | "ghSide" }) {
 }
 
 /** Header button that hides or shows the list column or the detail sidebar; remembered per profile. */
-export function PanelToggle({ which, only }: { which: "list" | "side"; /** Render only in this state: the fold button lives on its panel, the unfold button where the panel was. */ only: "open" | "closed" }) {
+export function PanelToggle({
+  which,
+  only,
+}: {
+  which: "list" | "side";
+  /** Render only in this state: the fold button lives on its panel, the unfold button where the panel was. */ only: "open" | "closed";
+}) {
   const { prefs, update } = usePrefs();
   const open = prefs.ghPanels[which];
   if (open !== (only === "open")) return null;
-  const label = which === "list" ? (open ? t("github.panelToggle.tooltip.foldList") : t("github.panelToggle.tooltip.unfoldList")) : open ? t("github.panelToggle.tooltip.foldSide") : t("github.panelToggle.tooltip.unfoldSide");
+  const label =
+    which === "list"
+      ? open
+        ? t("github.panelToggle.tooltip.foldList")
+        : t("github.panelToggle.tooltip.unfoldList")
+      : open
+        ? t("github.panelToggle.tooltip.foldSide")
+        : t("github.panelToggle.tooltip.unfoldSide");
   return (
-    <button className={`icon-btn gh-panel-toggle ${which}${open ? " on" : ""}`} aria-pressed={open} aria-label={label} title={label} onClick={() => update({ ghPanels: { ...prefs.ghPanels, [which]: !open } })}>
+    <button
+      className={clsx("icon-btn gh-panel-toggle", which, open && "on")}
+      aria-pressed={open}
+      aria-label={label}
+      title={label}
+      onClick={() => update({ ghPanels: { ...prefs.ghPanels, [which]: !open } })}
+    >
       <PanelIcon size={15} />
     </button>
   );

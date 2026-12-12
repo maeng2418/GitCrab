@@ -62,10 +62,22 @@ export function CommitSearch({ query, onQuery, matches, selected, onSelect, onCl
         {query.trim() ? (matches.length ? `${at >= 0 ? at + 1 : "–"} / ${matches.length.toLocaleString()}` : t("graph.search.empty")) : ""}
         {truncated && query.trim() ? " +" : ""}
       </span>
-      <button className="btn ghost small icon-only flip" disabled={matches.length === 0} onClick={() => go(-1)} title={t("graph.search.tooltip.previous")} aria-label={t("graph.search.aria.previous")}>
+      <button
+        className="btn ghost small icon-only flip"
+        disabled={matches.length === 0}
+        onClick={() => go(-1)}
+        title={t("graph.search.tooltip.previous")}
+        aria-label={t("graph.search.aria.previous")}
+      >
         <ChevronDown size={13} />
       </button>
-      <button className="btn ghost small icon-only" disabled={matches.length === 0} onClick={() => go(1)} title={t("graph.search.tooltip.next")} aria-label={t("graph.search.aria.next")}>
+      <button
+        className="btn ghost small icon-only"
+        disabled={matches.length === 0}
+        onClick={() => go(1)}
+        title={t("graph.search.tooltip.next")}
+        aria-label={t("graph.search.aria.next")}
+      >
         <ChevronDown size={13} />
       </button>
       <button className="btn ghost small icon-only" onClick={onClose} title={t("graph.search.tooltip.close")} aria-label={t("graph.search.aria.close")}>
