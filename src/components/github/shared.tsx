@@ -24,6 +24,9 @@ export const GH_REFRESH = "gitcrab:github-refresh";
 /** Fired after a GitHub mutation so the counts in the left panel refresh. */
 export const GH_EVENT = "gitcrab:github";
 
+/** Fired when origin itself changed (a pull request merged): RepoView fetches now instead of waiting for the auto-fetch timer. */
+export const FETCH_NOW = "gitcrab:fetch-now";
+
 type LoadOpts = {
   enabled?: boolean;
   // Structural, not react-query's `Query<T>`: that generic is invariant in its persister option.

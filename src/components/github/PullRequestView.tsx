@@ -31,6 +31,7 @@ import {
   CommentCard,
   Composer,
   errorText,
+  FETCH_NOW,
   LabelChip,
   Loading,
   SideSection,
@@ -398,7 +399,12 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
       message: t("pull.mergeBox.confirm.merge", { number: pr.number, title: pr.title, head: pr.head.ref, base: pr.base.ref }),
       confirmLabel: t("pull.mergeBox.action.merge"),
     });
-    if (ok) void act(() => api.mergePull(number, method));
+    if (ok)
+      void act(async () => {
+        await api.mergePull(number, method);
+        // The merge moved refs on origin; the graph should show it without waiting for the next auto-fetch.
+        window.dispatchEvent(new Event(FETCH_NOW));
+      });
   };
   const closePull = async () => {
     const ok = await dialogs.confirm({
