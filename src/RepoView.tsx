@@ -25,7 +25,7 @@ import type { Identity } from "./authors";
 import { appAuthor, effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
 import { canonicalRepo, githubRepo, type Gh } from "./github";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
-import { failuresBeforeWarning, fetchRound, kickAction, nextFetchDelay, WAKE_SETTLE_MS } from "./autoFetch";
+import { failuresBeforeWarning, fetchRound, kickAction, kickStillOwed, nextFetchDelay, WAKE_SETTLE_MS } from "./autoFetch";
 import { FETCH_NOW, GH_REFRESH } from "./components/github/shared";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
 
@@ -353,19 +353,23 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   }, [active]);
 
   const autoFetchFailures = useRef(0);
+  // A kick (a merge) stays owed across effect re-runs — refs finishing loading flips hasRemotes, prefs
+  // change — so it is honored once the loop can fetch instead of being lost with the old closure.
+  const pendingKick = useRef(false);
   useEffect(() => {
     autoFetchFailures.current = 0;
+    pendingKick.current = false;
   }, [repo]);
   // Auto-fetch (Preferences > General). Silent unless it keeps failing. One timer chain, so a slow
   // fetch is never joined by a second one (see autoFetch.ts for the decisions). FETCH_NOW (a pull
-  // request merged) kicks the chain right away, even with the interval turned off, and retries if skipped.
+  // request merged) kicks the chain right away, even with the interval turned off, and retries if
+  // skipped or failed.
   const hasRemotes = !!refs?.remoteNames.length;
   useEffect(() => {
     if (!active) return;
     const every = prefs.autoFetchMinutes * 60_000;
     let stopped = false;
     let inFlight = false;
-    let pendingKick = false;
     let timer: number | undefined;
     let due = 0;
     const schedule = (delay: number) => {
@@ -384,11 +388,14 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         return;
       }
       settled = false;
+      let fetchedOk = false;
       if (round === "fetch") {
-        pendingKick = false;
+        const kicked = pendingKick.current;
+        pendingKick.current = false;
         inFlight = true;
         try {
           await api.action(repo, { type: "fetch", prune: prefs.autoPrune, background: true });
+          fetchedOk = true;
           autoFetchFailures.current = 0;
           // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
           // Awaited so a kick arriving during the reload waits for it rather than starting a second fetch.
@@ -397,26 +404,35 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           // One miss is usually another git client fetching at the same moment or a network blip;
           // the next round retries. Speak up only when it keeps failing, and say why.
           const output = errorText(e);
-          if (!stopped && ++autoFetchFailures.current === failuresBeforeWarning(output))
+          const failures = ++autoFetchFailures.current;
+          const warnAt = failuresBeforeWarning(output);
+          // A failed kick is still owed: back off and retry until the warning fires, so a transient
+          // miss does not lose the merge fetch with the interval off.
+          if (!stopped && kickStillOwed({ kicked, failures, warnAt })) pendingKick.current = true;
+          if (!stopped && failures === warnAt)
             notify("warn", t("repo.autoFetch.error.repeated", { reason: fetchFailureReason(output) }));
         } finally {
           inFlight = false;
         }
       }
-      const delay = nextFetchDelay({ pendingKick, every, fetched: round === "fetch", hasRemotes });
+      const delay = nextFetchDelay({ pendingKick: pendingKick.current, every, fetched: fetchedOk, hasRemotes });
       if (delay != null) schedule(delay);
     }
     const kick = () => {
       const action = kickAction({ stopped, inFlight });
       if (action === "ignore") return;
-      pendingKick = true;
+      pendingKick.current = true;
       if (action === "defer") return;
       window.clearTimeout(timer);
       due = Date.now();
       void tick();
     };
     window.addEventListener(FETCH_NOW, kick);
-    if (every > 0) schedule(every);
+    // Honor a kick owed from a previous run of this effect (refs just loaded, prefs changed, tab returned).
+    if (pendingKick.current && hasRemotes) {
+      due = Date.now();
+      void tick();
+    } else if (every > 0) schedule(every);
     return () => {
       stopped = true;
       window.clearTimeout(timer);

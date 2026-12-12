@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { failuresBeforeWarning, fetchRound, isNetworkFailure, kickAction, nextFetchDelay, KICK_RETRY_MS } from "./autoFetch";
+import { failuresBeforeWarning, fetchRound, isNetworkFailure, kickAction, kickStillOwed, nextFetchDelay, KICK_RETRY_MS } from "./autoFetch";
 
 test("tells connection trouble from other failures", () => {
   for (const out of [
@@ -49,14 +49,22 @@ test("without a pending kick the interval continues, or the loop sleeps when it 
   expect(nextFetchDelay({ pendingKick: false, every: 0, fetched: true, hasRemotes: true })).toBeNull();
 });
 
-test("a pending kick is owed a fetch: at once after one, after a backoff when skipped", () => {
+test("a pending kick is owed a fetch: at once after a successful one, after a backoff when skipped or failed", () => {
   expect(nextFetchDelay({ pendingKick: true, every: 60_000, fetched: true, hasRemotes: true })).toBe(0);
   expect(nextFetchDelay({ pendingKick: true, every: 0, fetched: true, hasRemotes: true })).toBe(0);
   expect(nextFetchDelay({ pendingKick: true, every: 0, fetched: false, hasRemotes: true })).toBe(KICK_RETRY_MS);
   expect(nextFetchDelay({ pendingKick: true, every: 60_000, fetched: false, hasRemotes: true })).toBe(KICK_RETRY_MS);
 });
 
-test("without remotes a pending kick is dropped, not retried forever", () => {
+test("without remotes the loop sleeps, not retried forever", () => {
   expect(nextFetchDelay({ pendingKick: true, every: 0, fetched: false, hasRemotes: false })).toBeNull();
   expect(nextFetchDelay({ pendingKick: true, every: 60_000, fetched: false, hasRemotes: false })).toBe(60_000);
+});
+
+test("a failed kick stays owed until the repeated-failure warning fires", () => {
+  expect(kickStillOwed({ kicked: true, failures: 1, warnAt: 2 })).toBe(true);
+  expect(kickStillOwed({ kicked: true, failures: 2, warnAt: 2 })).toBe(false);
+  expect(kickStillOwed({ kicked: true, failures: 4, warnAt: 5 })).toBe(true);
+  expect(kickStillOwed({ kicked: true, failures: 5, warnAt: 5 })).toBe(false);
+  expect(kickStillOwed({ kicked: false, failures: 1, warnAt: 2 })).toBe(false);
 });

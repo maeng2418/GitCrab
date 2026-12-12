@@ -28,13 +28,23 @@ export function kickAction(s: { stopped: boolean; inFlight: boolean }): "ignore"
   return s.inFlight ? "defer" : "now";
 }
 
-/** Backoff before retrying a kick whose round was skipped (offline / busy), so it is not lost with the interval off. */
+/** Backoff before retrying a kick whose round was skipped (offline / busy) or failed, so it is not lost with the interval off. */
 export const KICK_RETRY_MS = 5_000;
 
 /**
+ * Whether a failed fetch round leaves the kick owed: retry with a backoff until the repeated-failure
+ * warning fires, so a transient miss (another git client fetching, a network blip) does not lose the
+ * merge fetch, while a persistently failing remote does not get hammered forever with the interval off.
+ */
+export function kickStillOwed(s: { kicked: boolean; failures: number; warnAt: number }): boolean {
+  return s.kicked && s.failures < s.warnAt;
+}
+
+/**
  * Delay until the next fetch round, or null to sleep until a kick. A pending kick is owed a fetch:
- * right away if we just fetched (the change may have landed mid-fetch), after a backoff if the round
- * was skipped. Without remotes there is nothing to fetch, so the kick is dropped instead of retried forever.
+ * right away if we just fetched successfully (the change may have landed mid-fetch), after a backoff
+ * if the round was skipped or failed. Without remotes there is nothing to fetch, so the loop sleeps
+ * instead of retrying forever.
  */
 export function nextFetchDelay(s: { pendingKick: boolean; every: number; fetched: boolean; hasRemotes: boolean }): number | null {
   if (s.pendingKick && s.hasRemotes) return s.fetched ? 0 : KICK_RETRY_MS;
