@@ -25,6 +25,8 @@ jobs:
         with:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
+      - name: Verify (typecheck, lint, test)
+        run: pnpm typecheck && pnpm lint && pnpm test
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
