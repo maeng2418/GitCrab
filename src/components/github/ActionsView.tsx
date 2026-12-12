@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from "react";
+import { Dialog, DialogPanel } from "@headlessui/react";
 import { clsx } from "clsx";
 import { useQuery } from "@tanstack/react-query";
 import { dispatchInputs, duration, runState, RUN_LABEL, type GhJob, type GhRun, type GithubApi, type GhWorkflow } from "../../github";
@@ -204,11 +205,6 @@ export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: Git
     refetchOnWindowFocus: false,
   });
   useEffect(() => setValues({}), [chosen?.id]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
 
   const runnable = Array.isArray(inputs.data);
   const start = () => {
@@ -219,8 +215,8 @@ export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: Git
     });
   };
   return (
-    <div className="dialog-backdrop" onMouseDown={onCancel}>
-      <div className="dialog gh-dispatch" role="dialog" aria-modal="true" aria-label={t("actions.dispatch.title")} onMouseDown={(e) => e.stopPropagation()}>
+    <Dialog open onClose={() => !busy && onCancel()} className="dialog-backdrop" aria-label={t("actions.dispatch.title")}>
+      <DialogPanel className="dialog gh-dispatch">
         <h3>{t("actions.dispatch.title")}</h3>
         {!workflows.data ? (
           <Loading error={workflows.error} loading="actions.dispatch.status.loading" failed="actions.dispatch.error.load" />
@@ -274,7 +270,7 @@ export function DispatchDialog({ api, defaultRef, onDone, onCancel }: { api: Git
             {busy ? t("actions.dispatch.status.requesting") : t("actions.dispatch.action.run")}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogPanel>
+    </Dialog>
   );
 }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { Dialog, DialogPanel } from "@headlessui/react";
 import { clsx } from "clsx";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useQuery } from "@tanstack/react-query";
@@ -141,17 +142,6 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
     setListOpen(false);
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy && !document.querySelector(".repo-options")) {
-        e.stopPropagation();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onCancel, busy]);
-
   const folder = clone ? name.trim() || cloneFolderName(cloneUrl) : name.trim();
   // Synchronous gate: the resolver's isValid settles a render later and would flicker the button.
   const ready = !!parent.trim() && !!folder && (!clone || !!cloneUrl.trim()) && !busy;
@@ -170,13 +160,11 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
   });
 
   return (
-    <div className="dialog-backdrop" onMouseDown={busy ? undefined : onCancel}>
-      <form
+    <Dialog open onClose={() => !busy && onCancel()} className="dialog-backdrop">
+      <DialogPanel
+        as="form"
         className="dialog newrepo-dialog"
-        role="dialog"
-        aria-modal
         aria-label={clone ? t("newRepo.dialog.title.clone") : t("newRepo.dialog.title.create")}
-        onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => void submit(e)}
       >
         <h3>{clone ? t("newRepo.dialog.title.clone") : t("newRepo.dialog.title.create")}</h3>
@@ -219,7 +207,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
           (source === "url" ? (
             <label className="newrepo-field">
               <span>URL</span>
-              <input className="input mono" autoFocus autoComplete="off" spellCheck={false} placeholder={t("newRepo.url.placeholder")} {...register("url")} disabled={busy} />
+              <input className="input mono" data-autofocus autoComplete="off" spellCheck={false} placeholder={t("newRepo.url.placeholder")} {...register("url")} disabled={busy} />
             </label>
           ) : (
             <div className="newrepo-field">
@@ -228,7 +216,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                 <input
                   id="newrepo-url"
                   className="input mono"
-                  autoFocus
+                  data-autofocus
                   role="combobox"
                   aria-expanded={options.length > 0}
                   aria-controls="newrepo-options"
@@ -258,6 +246,8 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
                       e.preventDefault();
                       pick(options[Math.min(cursor, n - 1)]);
                     } else if (e.key === "Escape") {
+                      // Headless UI's Escape listener lives on the window and skips prevented events.
+                      e.preventDefault();
                       e.stopPropagation();
                       setListOpen(false);
                     }
@@ -329,7 +319,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
           <span>{clone ? t("newRepo.name.label.folder") : t("newRepo.name.label.repository")}</span>
           <input
             className="input mono"
-            autoFocus={!clone}
+            data-autofocus={!clone || undefined}
             {...register("name")}
             placeholder={clone ? cloneFolderName(cloneUrl) || t("newRepo.name.placeholder.auto") : "my-project"}
             disabled={busy}
@@ -366,7 +356,7 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
             {busy ? (clone ? t("newRepo.submit.status.cloning") : t("newRepo.submit.status.creating")) : clone ? "Clone" : t("newRepo.submit.action.create")}
           </button>
         </div>
-      </form>
-    </div>
+      </DialogPanel>
+    </Dialog>
   );
 }

@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Dialog, DialogPanel } from "@headlessui/react";
 import { clsx } from "clsx";
 import { t } from "../i18n";
 
@@ -35,14 +36,13 @@ export function useDialogs(): Dialogs {
   return ctx;
 }
 
-function PromptBody({ opts, onDone }: { opts: PromptOptions; onDone: (v: string | null) => void }) {
+function PromptBody({ opts, onDone, inputRef }: { opts: PromptOptions; onDone: (v: string | null) => void; inputRef: RefObject<(HTMLInputElement & HTMLTextAreaElement) | null> }) {
   const [value, setValue] = useState(opts.initial ?? "");
   const [error, setError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
-  }, []);
+  }, [inputRef]);
   const submit = () => {
     const err = opts.validate?.(value) ?? (value.trim() ? null : t("repo.dialog.error.empty"));
     if (err) return setError(err);
@@ -87,6 +87,8 @@ function PromptBody({ opts, onDone }: { opts: PromptOptions; onDone: (v: string 
 
 export function DialogProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<Pending | null>(null);
+  const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
 
   const confirm = useCallback((opts: ConfirmOptions) => new Promise<boolean>((resolve) => setPending({ kind: "confirm", opts, resolve })), []);
   const prompt = useCallback((opts: PromptOptions) => new Promise<string | null>((resolve) => setPending({ kind: "prompt", opts, resolve })), []);
@@ -97,27 +99,16 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     else pending.resolve(typeof v === "string" ? v : null);
     setPending(null);
   };
-
-  useEffect(() => {
-    if (!pending) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        finish(pending.kind === "confirm" ? false : null);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  });
+  const cancel = () => finish(pending?.kind === "confirm" ? false : null);
 
   return (
     <DialogContext.Provider value={{ confirm, prompt }}>
       {children}
       {pending && (
-        <div className="dialog-backdrop" onMouseDown={() => finish(pending.kind === "confirm" ? false : null)}>
-          <div className="dialog" role="dialog" aria-modal onMouseDown={(e) => e.stopPropagation()}>
+        <Dialog open onClose={cancel} className="dialog-backdrop" initialFocus={pending.kind === "prompt" ? inputRef : confirmRef}>
+          <DialogPanel className="dialog">
             {pending.kind === "prompt" ? (
-              <PromptBody opts={pending.opts} onDone={finish} />
+              <PromptBody opts={pending.opts} onDone={finish} inputRef={inputRef} />
             ) : (
               <>
                 <h3>{pending.opts.title}</h3>
@@ -126,14 +117,14 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   <button className="btn" onClick={() => finish(false)}>
                     {t("common.ui.action.cancel")}
                   </button>
-                  <button className={clsx("btn", pending.opts.danger ? "danger" : "primary")} autoFocus onClick={() => finish(true)}>
+                  <button ref={confirmRef} className={clsx("btn", pending.opts.danger ? "danger" : "primary")} onClick={() => finish(true)}>
                     {pending.opts.confirmLabel ?? t("common.ui.action.ok")}
                   </button>
                 </div>
               </>
             )}
-          </div>
-        </div>
+          </DialogPanel>
+        </Dialog>
       )}
     </DialogContext.Provider>
   );

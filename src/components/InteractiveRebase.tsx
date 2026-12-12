@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Dialog, DialogPanel } from "@headlessui/react";
 import { clsx } from "clsx";
 import { api } from "../api";
 import type { RebasePlan, RebaseStep, RebaseStepKind } from "../types";
@@ -42,17 +43,6 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
       .catch((e) => setError(errorText(e)));
   }, [repo, base]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onCancel]);
-
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const move = (from: number, to: number) =>
     setRows((rs) => {
@@ -82,8 +72,8 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
   const moveDownLabel = t("rebase.step.aria.moveDown");
 
   return (
-    <div className="dialog-backdrop" onMouseDown={onCancel}>
-      <div className="dialog rebase-dialog" role="dialog" aria-modal aria-label={t("rebase.dialog.aria.dialog")} onMouseDown={(e) => e.stopPropagation()}>
+    <Dialog open onClose={onCancel} className="dialog-backdrop" aria-label={t("rebase.dialog.aria.dialog")}>
+      <DialogPanel className="dialog rebase-dialog">
         <h3>{tn("rebase.dialog.title", { branch: <span className="dim mono">{plan?.branch ?? "HEAD"}</span>, base: <span className="mono">{base.slice(0, 7)}</span> })}</h3>
         <p className="dialog-message">{t("rebase.dialog.help.order")}</p>
         {plan?.hasMerges && <p className="dialog-error">{t("rebase.dialog.message.merges")}</p>}
@@ -162,7 +152,7 @@ export function InteractiveRebase({ repo, base, onCancel, onStart }: Props) {
             {t("rebase.dialog.action.start")}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogPanel>
+    </Dialog>
   );
 }

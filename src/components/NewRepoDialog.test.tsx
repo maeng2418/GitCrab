@@ -41,6 +41,11 @@ describe("NewRepoDialog create", () => {
     expect(localStorage.getItem("gitcrab.newRepoDir")).toBe(PARENT);
   });
 
+  it("focuses the repository name field", async () => {
+    setup("create");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Repository name")));
+  });
+
   it("passes the chosen branch and README flag through", async () => {
     vi.mocked(api.initRepo).mockResolvedValue("/tmp/repos/proj");
     const { submit } = setup("create");
@@ -97,6 +102,31 @@ describe("NewRepoDialog clone", () => {
     await waitFor(() => expect(screen.getByText("auth failed")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("tab", { name: "GitHub.com" }));
     expect(screen.queryByText("auth failed")).not.toBeInTheDocument();
+  });
+
+  it("focuses the URL field and closes on Escape", async () => {
+    const { onCancel } = setup("clone");
+    const url = screen.getByPlaceholderText(/git@github\.com/);
+    await waitFor(() => expect(document.activeElement).toBe(url));
+    fireEvent.keyDown(url, { key: "Escape" });
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
+  });
+
+  it("closes only the repo list on the first Escape, then the dialog", async () => {
+    vi.mocked(api.githubRepos).mockResolvedValue({
+      login: "me",
+      repos: [{ owner: "org", name: "picked", private: true, archived: false, url: "https://github.com/org/picked.git" }],
+    });
+    const { onCancel } = setup("clone");
+    fireEvent.click(screen.getByRole("tab", { name: "GitHub.com" }));
+    const combo = await screen.findByRole("combobox");
+    await screen.findByRole("option", { name: /picked/ });
+    await waitFor(() => expect(document.activeElement).toBe(combo));
+    fireEvent.keyDown(combo, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("option", { name: /picked/ })).toBeNull());
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.keyDown(combo, { key: "Escape" });
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
   });
 
   it("clones the repository picked from the GitHub list", async () => {
