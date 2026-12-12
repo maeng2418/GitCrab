@@ -15,6 +15,7 @@ import {
 import { useDialogs } from "./Dialogs";
 import { GithubLogin } from "./GithubLogin";
 import { errorText } from "../errors";
+import { isDialogOpen } from "../overlayGuard";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { UPDATE_FOUND_EVENT } from "./UpdateNotice";
@@ -554,7 +555,8 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
   useEffect(reloadConfig, [reloadConfig]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // A confirm dialog opened over Preferences owns Escape; closing both would lose the panel.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !isDialogOpen() && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
