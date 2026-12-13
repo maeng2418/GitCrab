@@ -34,6 +34,19 @@ test("remote folders start one level in and collapse by key", () => {
   expect(brief(flattenRefs({ ...input, collapsed: new Set(["remote:origin"]) }))).toEqual(["#local", "#remote", "origin/", "#stashes", "#tags"]);
 });
 
+test("refs of unconfigured remotes stay out of the panel and its count", () => {
+  const rows = flattenRefs({
+    refs: refs({
+      remotes: [remote("main"), { name: "pr-19", remote: "", branch: "pr-19", sha: "p" }, { name: "pr/11", remote: "pr", branch: "11", sha: "q" }],
+      remoteNames: ["origin"],
+    }),
+    collapsed: new Set(),
+    query: "",
+  });
+  expect(rows.find((r) => r.kind === "section" && r.key === "remote")).toMatchObject({ count: 1 });
+  expect(brief(rows)).toEqual(["#local", "#remote", "origin/", " main", "#stashes", "#tags"]);
+});
+
 test("a query filters, and opens collapsed folders and non-empty sections", () => {
   const rows = flattenRefs({
     refs: refs({

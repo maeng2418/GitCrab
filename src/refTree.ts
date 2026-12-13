@@ -68,7 +68,9 @@ export function flattenRefs({ refs, collapsed, query }: RefTreeInput): FlatRow[]
   const q = query.trim().toLowerCase();
   const match = (name: string) => !q || name.toLowerCase().includes(q);
   const locals = refs.locals.filter((b) => match(b.name));
-  const remotes = refs.remotes.filter((r) => match(r.name));
+  // Refs of unconfigured remotes (fetched PR heads like refs/remotes/pr-19 carry an
+  // empty remote) have no folder to render under, so keep them out of the count too.
+  const remotes = refs.remotes.filter((r) => match(r.name) && refs.remoteNames.includes(r.remote));
   const tags = refs.tags.filter((t) => match(t.name));
   const stashes = refs.stashes.filter((s) => match(s.message));
 
