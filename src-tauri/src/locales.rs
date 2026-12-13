@@ -91,6 +91,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("git.command.error.stdin", "git stdin 쓰기 실패: {error}", "Failed to write to git stdin: {error}", "写入 git stdin 失败：{error}", "git の stdin への書き込みに失敗しました: {error}"),
     ("git.command.error.wait", "git 대기 실패: {error}", "Failed to wait for git: {error}", "等待 git 失败：{error}", "git の終了待ちに失敗しました: {error}"),
     ("git.command.error.failed", "git {args} 실패 (exit {code})", "git {args} failed (exit {code})", "git {args} 失败（exit {code}）", "git {args} が失敗しました（exit {code}）"),
+    ("git.worker.error.panic", "git 작업 스레드가 패닉했습니다: {message}", "git worker thread panicked: {message}", "git 工作线程发生 panic：{message}", "git ワーカースレッドがパニックしました: {message}"),
     ("git.repo.error.notRepo", "git 저장소가 아닙니다: {path}", "Not a git repository: {path}", "不是 git 仓库：{path}", "git リポジトリではありません: {path}"),
     // ssh (SSH keys, ssh.rs)
     ("ssh.publicKey.error.notFound", "공개키 파일을 찾을 수 없습니다: {path}", "Public key file not found: {path}", "找不到公钥文件：{path}", "公開鍵ファイルが見つかりません: {path}"),

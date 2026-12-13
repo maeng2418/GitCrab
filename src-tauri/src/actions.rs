@@ -149,9 +149,16 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             ok(t!("actions.checkout.message.done", branch = target))
         }
         CheckoutRemote { remote, branch } => {
-            let upstream = format!("{remote}/{branch}");
+            // A ref directly under refs/remotes/ has no remote part: use its full ref name
+            // and skip --track, which would record a bogus "." remote as the upstream.
+            let upstream = if remote.is_empty() { format!("refs/remotes/{branch}") } else { format!("{remote}/{branch}") };
             if !local_exists(repo, &branch) {
-                git::run(repo, &["checkout", "-b", &branch, "--track", &upstream])?;
+                let args: Vec<&str> = if remote.is_empty() {
+                    vec!["checkout", "-b", &branch, &upstream]
+                } else {
+                    vec!["checkout", "-b", &branch, "--track", &upstream]
+                };
+                git::run(repo, &args)?;
                 return ok(t!("actions.checkout.message.done", branch = branch));
             }
             git::run(repo, &["checkout", &branch, "--"])?;

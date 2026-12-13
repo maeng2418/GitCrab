@@ -9,8 +9,16 @@ export interface ChipGroup {
   isHead: boolean;
 }
 
-const remoteBranch = (r: RefLabel) => r.fullName.replace(/^refs\/remotes\/[^/]+\//, "");
-export const remoteName = (r: RefLabel) => r.fullName.split("/")[2] ?? r.name;
+const remoteBranch = (r: RefLabel) => {
+  const tail = r.fullName.slice("refs/remotes/".length);
+  const slash = tail.indexOf("/");
+  return slash === -1 ? tail : tail.slice(slash + 1);
+};
+/** Empty for refs that sit directly under refs/remotes/ and belong to no remote. */
+export const remoteName = (r: RefLabel) => {
+  const parts = r.fullName.split("/");
+  return parts.length > 3 ? (parts[2] ?? "") : "";
+};
 
 export function groupRefs(refs: RefLabel[]): ChipGroup[] {
   const remotes = refs.filter((r) => r.kind === "remote");

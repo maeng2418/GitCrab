@@ -88,7 +88,7 @@ interface RowText {
 function describe(g: ChipGroup, text: RowText): string {
   if (g.tag) return t("graph.refChip.tooltip.tag", { name: g.label });
   const where = [g.local && text.local, ...g.remotes.map(remoteName)].filter(Boolean).join(" + ");
-  return `${g.label} (${where})`;
+  return where ? `${g.label} (${where})` : g.label;
 }
 
 function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: RowText; onDoubleClick: (ref: RefLabel) => void }) {

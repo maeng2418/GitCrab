@@ -168,8 +168,11 @@ export function commitMenu(ctx: MenuContext, row: GraphRow, onStageAll: () => vo
       .filter((b) => !b.isHead)
       .map((b) => ({ label: t("menu.branch.action.checkout", { branch: b.name }), onClick: () => void ctx.run({ type: "checkout", target: b.name }) })),
     ...remotes.map((r) => {
-      const [remote, ...rest] = r.name.split("/");
-      return { label: t("menu.branch.action.checkout", { branch: r.name }), onClick: () => void ctx.run({ type: "checkoutRemote", remote, branch: rest.join("/") }) };
+      // A slash-less name belongs to no remote; the backend checks it out by its full ref.
+      const slash = r.name.indexOf("/");
+      const remote = slash === -1 ? "" : r.name.slice(0, slash);
+      const branch = slash === -1 ? r.name : r.name.slice(slash + 1);
+      return { label: t("menu.branch.action.checkout", { branch: r.name }), onClick: () => void ctx.run({ type: "checkoutRemote", remote, branch }) };
     }),
     ...(firstRef && !firstRef.isHead ? integrateItems(ctx, firstRef.name) : []),
     ...(!firstRef && ctx.current && row.sha !== ctx.head

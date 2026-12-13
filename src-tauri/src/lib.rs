@@ -941,6 +941,20 @@ mod integration {
     }
 
     #[test]
+    fn checkout_remote_ref_without_a_slash_creates_a_local_branch() {
+        use actions::Action::*;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a", "a", "a");
+        git::run(p, &["update-ref", "refs/remotes/pr-19", "HEAD"]).unwrap();
+        let tip = git::head_sha(p).unwrap();
+        let out = run_recorded(p, CheckoutRemote { remote: String::new(), branch: "pr-19".into() }).unwrap();
+        assert!(out.message.contains("pr-19"), "{}", out.message);
+        assert_eq!(git::current_branch(p).as_deref(), Some("pr-19"));
+        assert_eq!(git::head_sha(p).unwrap(), tip);
+    }
+
+    #[test]
     fn rename_branch_keeps_head_and_can_be_undone() {
         use actions::Action::*;
         let dir = init();
