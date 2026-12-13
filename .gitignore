@@ -5,3 +5,4 @@ src-tauri/gen
 .DS_Store
 *.tsbuildinfo
 .claude/settings.local.json
+.qwen/settings.local.json
