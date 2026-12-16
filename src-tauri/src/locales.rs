@@ -34,6 +34,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("actions.push.error.noRemote", "remote가 없습니다", "No remote configured", "没有 remote", "remote がありません"),
     ("actions.push.error.behind", "{branch} 브랜치가 {remote}/{target}보다 뒤처져 있습니다. 먼저 pull하세요", "{branch} is behind {remote}/{target}. Pull first", "{branch} 落后于 {remote}/{target}，请先 pull", "{branch} は {remote}/{target} より遅れています。先に pull してください"),
     ("actions.push.error.branchChanged", "현재 브랜치가 더 이상 {branch}가 아니어서 force push를 취소했습니다", "The current branch is no longer {branch}; force push cancelled", "当前分支已不再是 {branch}，已取消强制推送", "現在のブランチが {branch} ではなくなったため、force push を中止しました"),
+    ("actions.push.error.targetChanged", "{remote}/{target}은(는) 더 이상 이 브랜치의 push 대상이 아니어서 force push를 취소했습니다", "{remote}/{target} is no longer where this branch pushes; force push cancelled", "{remote}/{target} 已不再是此分支的推送目标，已取消强制推送", "{remote}/{target} はこのブランチの push 先ではなくなったため、force push を中止しました"),
     ("actions.push.message.done", "{branch} push 완료", "Pushed {branch}", "{branch} push 完成", "{branch} の push が完了しました"),
     ("actions.push.message.forceDone", "{branch} force push 완료", "Force pushed {branch}", "{branch} 强制推送完成", "{branch} の force push が完了しました"),
     ("actions.stash.message.saved", "변경 사항을 stash에 저장", "Saved changes to the stash", "已将更改保存到 stash", "変更を stash に保存しました"),

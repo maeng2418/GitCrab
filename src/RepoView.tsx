@@ -499,7 +499,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           defaultCancel: true,
         });
         if (!ok) {
-          notify("info", t("repo.forcePush.message.skipped"));
+          // Declining the overwrite must not hide the way out: the remote has commits to pull.
+          notify("warn", t("repo.forcePush.message.skipped", { remote: offer.remote, target: offer.target }));
           return { ok: false, error: first.outcome.message };
         }
         const forced = await exec({ type: "push", force: offer });

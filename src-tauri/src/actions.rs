@@ -108,14 +108,28 @@ fn config(repo: &Path, key: &str) -> Option<String> {
     git::run(repo, &["config", "--get", key]).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// Where a push of `branch` goes: `(remote, remote branch, set upstream)`.
+/// Where a push of `branch` goes.
+struct PushTarget {
+    remote: String,
+    /// The branch on `remote` that receives the push.
+    target: String,
+    /// Push with `-u`.
+    set_upstream: bool,
+    /// The branch already publishes to `target`. Only then may a rejection be answered with a
+    /// force push: otherwise the commits it collides with are somebody else's work.
+    tracked: bool,
+}
+
+/// Where a push of `branch` goes.
 ///
 /// The remote is resolved the way git does (`branch.<name>.pushRemote`, `remote.pushDefault`,
 /// the upstream remote), then origin or the first remote. The branch keeps its own name on
 /// the remote unless `push.default=upstream` asks for the tracked branch. A branch tracking a
 /// differently named one (e.g. `feat` created from `origin/main`) is published under its own
-/// name and starts tracking that, instead of landing on the branch it was created from.
-fn push_target(repo: &Path, branch: &str) -> Option<(String, String, bool)> {
+/// name and starts tracking that, instead of landing on the branch it was created from. With
+/// `push.default=current` that tracking is the user's own arrangement (pull from one branch,
+/// push to another) and is left alone.
+fn push_target(repo: &Path, branch: &str) -> Option<PushTarget> {
     let upstream_remote = config(repo, &format!("branch.{branch}.remote"));
     // "." is a local upstream: nothing to push to.
     let tracked = upstream_remote.clone().filter(|r| r != ".");
@@ -130,12 +144,32 @@ fn push_target(repo: &Path, branch: &str) -> Option<(String, String, bool)> {
     let has_upstream = upstream_remote.is_some() && merge.is_some();
     // The tracked branch only names a push destination when it lives on the push remote.
     let upstream = if tracked.as_deref() == Some(remote.as_str()) { merge } else { None };
+    let mode = config(repo, "push.default");
+    let target = |target: String, set_upstream: bool, tracked: bool| PushTarget { remote: remote.clone(), target, set_upstream, tracked };
     Some(match upstream {
-        Some(u) if u == branch => (remote, u, false),
-        Some(u) if config(repo, "push.default").as_deref() == Some("upstream") => (remote, u, false),
-        Some(_) => (remote, branch.to_string(), true),
-        None => (remote, branch.to_string(), !has_upstream),
+        Some(u) if u == branch => target(u, false, true),
+        // `tracking` is git's older name for `upstream`.
+        Some(u) if matches!(mode.as_deref(), Some("upstream" | "tracking")) => target(u, false, true),
+        Some(_) => target(branch.to_string(), mode.as_deref() != Some("current"), false),
+        None => target(branch.to_string(), !has_upstream, has_upstream),
     })
+}
+
+/// The repository spells out its own push destination (`remote.<name>.push`, e.g. Gerrit's
+/// `HEAD:refs/for/main`) or forbids an implicit one (`push.default=nothing`). Naming a refspec
+/// ourselves would override that, so such a push is left to git.
+fn git_resolves_push(repo: &Path, remote: &str) -> bool {
+    config(repo, &format!("remote.{remote}.push")).is_some() || config(repo, "push.default").as_deref() == Some("nothing")
+}
+
+/// What to read the remote branch from: the URL pushes go to when it differs from the fetch
+/// URL (`pushurl`, `pushInsteadOf`), otherwise the remote by name so its tracking ref follows.
+fn push_source(repo: &Path, remote: &str) -> String {
+    let url = |args: &[&str]| git::run(repo, args).ok().and_then(|s| s.lines().next().map(|l| l.to_string())).filter(|l| !l.is_empty());
+    match url(&["remote", "get-url", "--push", remote]) {
+        Some(push) if Some(&push) != url(&["remote", "get-url", remote]).as_ref() => push,
+        _ => remote.to_string(),
+    }
 }
 
 /// The force push to offer after a rejected push, with how many commits it would publish.
@@ -145,8 +179,13 @@ fn force_push_offer(repo: &Path, branch: &str, remote: &str, target: &str) -> Op
     // Bring the remote commits in (a "fetch first" rejection means we lack them) so the
     // ahead count below can be computed. The sha itself comes from the remote, not from a
     // tracking ref: single-branch clones and custom fetch refspecs have none.
-    let _ = git::run(repo, &["fetch", remote, &full]);
-    let listed = git::run(repo, &["ls-remote", remote, &full]).ok()?;
+    // Both read the repository the push writes to, which is not always the one fetches read.
+    let source = push_source(repo, remote);
+    if source.starts_with('-') {
+        return None;
+    }
+    let _ = git::run(repo, &["fetch", &source, &full]);
+    let listed = git::run(repo, &["ls-remote", &source, &full]).ok()?;
     let expected = listed.lines().find_map(|l| {
         let (sha, name) = l.split_once('\t')?;
         (name == full).then(|| sha.to_string())
@@ -322,19 +361,28 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 .ok()
                 .and_then(|h| h.trim().strip_prefix("refs/heads/").map(|b| b.to_string()))
                 .ok_or_else(|| GitError(t!("actions.push.error.detachedHead")))?;
-            let resolved = push_target(repo, &branch);
-            let (remote, target, set_upstream) = match &force {
-                // The confirmation was given for one branch on one remote: push exactly that,
-                // and refuse when HEAD moved to another branch while the dialog was open.
+            // A remote name is passed to git as a bare argument: never one it would read as an option.
+            let resolved = push_target(repo, &branch).filter(|t| !t.remote.starts_with('-'));
+            let PushTarget { remote, target, set_upstream, tracked } = match &force {
+                // The confirmation was given for one branch on one remote: push exactly that.
+                // Refuse when HEAD moved to another branch while the dialog was open, and when
+                // the offer does not name the place this branch pushes to: it comes back from
+                // the webview and must not pick a remote or branch of its own.
                 Some(f) => {
                     if f.branch != branch || !f.expected.chars().all(|c| c.is_ascii_hexdigit()) || f.expected.is_empty() {
                         return Err(GitError(t!("actions.push.error.branchChanged", branch = f.branch)));
                     }
-                    let set_upstream = matches!(&resolved, Some((r, t, true)) if *r == f.remote && *t == f.target);
-                    (f.remote.clone(), f.target.clone(), set_upstream)
+                    match resolved {
+                        Some(t) if t.tracked && t.remote == f.remote && t.target == f.target => t,
+                        _ => return Err(GitError(t!("actions.push.error.targetChanged", remote = f.remote, target = f.target))),
+                    }
                 }
                 None => resolved.ok_or_else(|| GitError(t!("actions.push.error.noRemote")))?,
             };
+            if force.is_none() && git_resolves_push(repo, &remote) {
+                git::run(repo, &["push", &remote])?;
+                return ok(t!("actions.push.message.done", branch = branch));
+            }
             // Push only the current branch, by full ref name: a bare push with
             // push.default=matching would force-update every diverged same-named branch, and a
             // short name is ambiguous when a tag shares it.
@@ -357,9 +405,9 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 // A rejected push is a question ("force push?"), not a dead end. But only when
                 // there is something to publish: git reports a branch that is merely behind as
                 // non-fast-forward too, and forcing that would just delete the remote commits.
-                // Nor on a first publish (`set_upstream`): the branch never tracked the remote
-                // branch it collides with, so those commits are somebody else's work.
-                Err(e) if force.is_none() && !set_upstream && push_rejected(&e.0) => match force_push_offer(repo, &branch, &remote, &target) {
+                // Nor when the branch never published there (`tracked`), as on a first publish:
+                // the commits it collides with are somebody else's work.
+                Err(e) if force.is_none() && tracked && push_rejected(&e.0) => match force_push_offer(repo, &branch, &remote, &target) {
                     Some((_, 0)) => Err(GitError(t!("actions.push.error.behind", branch = branch, remote = remote, target = target))),
                     Some((offer, _)) => Ok(Outcome { conflicts: false, message: e.0, force_push: Some(offer) }),
                     None => Err(e),

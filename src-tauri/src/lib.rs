@@ -1293,6 +1293,113 @@ mod integration {
     }
 
     #[test]
+    fn push_leaves_a_configured_push_refspec_and_push_default_nothing_to_git() {
+        use actions::Action::*;
+        let (remote, url, _o, _) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        let main_tip = git::head_sha(p).unwrap();
+
+        // A review setup (Gerrit style): pushes go to a review ref, never straight to main.
+        sh(p, &["config", "remote.origin.push", "HEAD:refs/heads/review/main"]);
+        write_commit(p, "a", "more\n", "more");
+        act(p, Push { force: None });
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/review/main"]).unwrap().trim(), git::head_sha(p).unwrap());
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), main_tip, "main is not pushed to");
+
+        // push.default=nothing refuses a push that names no refspec.
+        sh(p, &["config", "--unset", "remote.origin.push"]);
+        sh(p, &["config", "push.default", "nothing"]);
+        assert!(actions::execute(p, Push { force: None }).is_err());
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), main_tip);
+    }
+
+    #[test]
+    fn push_default_tracking_and_current_keep_the_configured_upstream() {
+        use actions::Action::*;
+        let (remote, url, _o, _) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        let main_tip = git::head_sha(p).unwrap();
+
+        // current: published under its own name, but pulls keep following origin/main.
+        sh(p, &["config", "push.default", "current"]);
+        sh(p, &["checkout", "-q", "-b", "feat", "--track", "origin/main"]);
+        write_commit(p, "b", "b\n", "feat work");
+        act(p, Push { force: None });
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/feat"]).unwrap().trim(), git::head_sha(p).unwrap());
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), main_tip);
+        assert_eq!(git::run(p, &["rev-parse", "--abbrev-ref", "feat@{u}"]).unwrap().trim(), "origin/main", "upstream is left alone");
+
+        // tracking is the old name of upstream: the tracked branch receives the push.
+        sh(p, &["config", "push.default", "tracking"]);
+        sh(p, &["checkout", "-q", "-b", "hotfix", "--track", "origin/main"]);
+        write_commit(p, "c", "c\n", "hotfix work");
+        act(p, Push { force: None });
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), git::head_sha(p).unwrap());
+        assert!(git::run(remote.path(), &["rev-parse", "-q", "--verify", "refs/heads/hotfix"]).is_err());
+    }
+
+    #[test]
+    fn force_push_offer_is_read_from_the_push_url() {
+        use actions::Action::*;
+        let (canonical, canonical_url, _o, _) = remote_with_clone();
+        let (fork, fork_url, other, o) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        // Fetches read the canonical repository, pushes go to the fork.
+        sh(p, &["remote", "add", "origin", &canonical_url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        let base = git::head_sha(p).unwrap();
+        sh(p, &["config", "remote.origin.pushurl", &fork_url]);
+        act(p, Push { force: None });
+        clone_into(&fork_url, other.path(), &o);
+        write_commit(&o, "a", "fork\n", "fork work");
+        sh(&o, &["push", "-q"]);
+
+        write_commit(p, "a", "local\n", "local work");
+        let offer = actions::execute(p, Push { force: None }).unwrap().force_push.expect("offer against the fork");
+        assert_eq!(offer.expected, git::head_sha(&o).unwrap(), "the lease is pinned to the fork, not to the fetch URL");
+        act(p, Push { force: Some(offer) });
+        assert_eq!(git::run(fork.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), git::head_sha(p).unwrap());
+        assert_eq!(git::run(canonical.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), base, "the fetch repository is untouched");
+    }
+
+    #[test]
+    fn force_push_refuses_a_remote_or_target_the_branch_does_not_push_to() {
+        use actions::Action::*;
+        let (remote, url, _o, _) = remote_with_clone();
+        let (elsewhere, elsewhere_url, _o2, _) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        let base = git::head_sha(p).unwrap();
+        write_commit(p, "a", "local\n", "local work");
+
+        let forged = |remote: &str, target: &str| actions::ForcePush { branch: "main".into(), remote: remote.into(), target: target.into(), expected: base.clone() };
+        for f in [forged("--receive-pack=touch pwned", "main"), forged(&elsewhere_url, "main"), forged("origin", "other")] {
+            assert!(actions::execute(p, Push { force: Some(f.clone()) }).is_err(), "refused: {f:?}");
+        }
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), base);
+        assert!(git::run(remote.path(), &["rev-parse", "-q", "--verify", "refs/heads/other"]).is_err());
+        assert!(git::run(elsewhere.path(), &["rev-parse", "-q", "--verify", "refs/heads/main"]).is_err());
+        assert!(!p.join("pwned").exists());
+
+        // The genuine offer still goes through.
+        act(p, Push { force: Some(forged("origin", "main")) });
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), git::head_sha(p).unwrap());
+    }
+
+    #[test]
     fn rejects_invalid_branch_name() {
         let dir = init();
         let p = dir.path();
