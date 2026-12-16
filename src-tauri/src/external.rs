@@ -144,7 +144,8 @@ pub fn open_default(path: &Path) -> Result<(), String> {
     if cfg!(target_os = "macos") {
         spawn(Command::new("open").arg(path))
     } else if cfg!(target_os = "windows") {
-        spawn(Command::new("cmd").args(["/C", "start", ""]).arg(path))
+        // Not `cmd /C start`: cmd would run `&`, `|` or `^` found in a file name as commands.
+        spawn(Command::new("explorer").arg(path))
     } else {
         spawn(Command::new("xdg-open").arg(path))
     }

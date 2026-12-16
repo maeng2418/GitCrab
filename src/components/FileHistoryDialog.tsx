@@ -10,7 +10,7 @@ interface Props {
   repo: string;
   path: string;
   onClose: () => void;
-  /** Jumps to the commit in the graph and closes the dialog. */
+  /** Jumps to the commit in the graph and closes the dialog; it stays open when the graph does not show the commit. */
   onSelect: (sha: string) => void;
 }
 

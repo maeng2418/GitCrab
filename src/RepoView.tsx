@@ -800,6 +800,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     setGhRoute(null);
     jumpTo(sha);
   });
+  // From File History / Blame: a commit the graph has not loaded only warns, so the list stays to pick another.
+  const onFileCommit = useEvent((sha: string) => {
+    if (graph?.rows.some((r) => r.sha === sha)) setFileDialog(null);
+    onSelectSha(sha);
+  });
   const onCheckoutLocal = useEvent((b: LocalBranch) => void run({ type: "checkout", target: b.name }));
   const onCheckoutRemote = useEvent((r: RemoteBranch) => void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch }));
   const onLocalMenu = useEvent((e: React.MouseEvent, b: LocalBranch) => openMenu(e, localBranchMenu(menuCtx, b)));
@@ -1188,10 +1193,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           repo={repo}
           path={fileDialog.path}
           onClose={() => setFileDialog(null)}
-          onSelect={(sha) => {
-            setFileDialog(null);
-            onSelectSha(sha);
-          }}
+          onSelect={onFileCommit}
         />
       )}
       {fileDialog?.kind === "blame" && (
@@ -1199,10 +1201,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           repo={repo}
           path={fileDialog.path}
           onClose={() => setFileDialog(null)}
-          onSelect={(sha) => {
-            setFileDialog(null);
-            onSelectSha(sha);
-          }}
+          onSelect={onFileCommit}
         />
       )}
       {fileDialog?.kind === "edit" && <FileEditDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSaved={onFileEdited} />}

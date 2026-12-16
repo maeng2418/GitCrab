@@ -9,7 +9,7 @@ interface Props {
   repo: string;
   path: string;
   onClose: () => void;
-  /** Jumps to the commit that last touched the line. */
+  /** Jumps to the commit that last touched the line; the dialog stays open when the graph does not show it. */
   onSelect: (sha: string) => void;
 }
 
@@ -47,11 +47,15 @@ export function FileBlameDialog({ repo, path, onClose, onSelect }: Props) {
             return (
               <li key={l.lineNo} className="blame-row">
                 <span className="blame-commit">
-                  {head && (
-                    <button className="link mono" onClick={() => onSelect(l.sha)} title={`${l.sha}\n${l.author}`}>
-                      {l.sha.slice(0, 7)}
-                    </button>
-                  )}
+                  {head &&
+                    // Uncommitted lines blame to the all-zero sha: there is no commit to jump to.
+                    (/^0+$/.test(l.sha) ? (
+                      <span className="mono dim">{l.sha.slice(0, 7)}</span>
+                    ) : (
+                      <button className="link mono" onClick={() => onSelect(l.sha)} title={`${l.sha}\n${l.author}`}>
+                        {l.sha.slice(0, 7)}
+                      </button>
+                    ))}
                 </span>
                 <span className="blame-author dim small">{head ? l.author : ""}</span>
                 <span className="blame-no dim mono">{l.lineNo}</span>

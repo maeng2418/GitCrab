@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { extensionOf, fileMenu, folderOf, type FileMenuContext } from "./fileMenus";
+import { extensionOf, fileMenu, folderOf, ignorePattern, type FileMenuContext } from "./fileMenus";
 import type { MenuItem } from "./components/ContextMenu";
 import { t } from "./i18n";
 import type { FileChange } from "./types";
@@ -52,9 +52,34 @@ describe("fileMenu", () => {
     expect(c.run).not.toHaveBeenCalled();
   });
 
+  it("passes the old path only for a rename", async () => {
+    const c = ctx();
+    item(fileMenu(c, file("copy.txt", "C", "src.txt"), true, false), t("menu.file.action.discard"))!.onClick!();
+    await vi.waitFor(() => expect(c.run).toHaveBeenCalledWith({ type: "discardFile", path: "copy.txt", origPath: null }));
+  });
+
+  it("offers ignore only for untracked files", () => {
+    const c = ctx();
+    expect(item(fileMenu(c, file("a.txt", "M"), false, false), t("menu.file.action.ignore"))!.disabled).toBe(true);
+    expect(item(fileMenu(c, file("a.txt", "A"), true, false), t("menu.file.action.ignore"))!.disabled).toBe(true);
+    expect(item(fileMenu(c, file("a.txt", "?"), false, false), t("menu.file.action.ignore"))!.disabled).toBe(false);
+  });
+
+  it("anchors and escapes the ignored file and folder", () => {
+    const c = ctx();
+    const sub = item(fileMenu(c, file("pages/[id]/a*.tsx", "?"), false, false), t("menu.file.action.ignore"))!.submenu!;
+    (sub[0] as Exclude<MenuItem, "separator">).onClick!();
+    expect(c.ignore).toHaveBeenLastCalledWith(["/pages/\\[id\\]/a\\*.tsx"]);
+    (sub[1] as Exclude<MenuItem, "separator">).onClick!();
+    expect(c.ignore).toHaveBeenLastCalledWith(["/pages/\\[id\\]/"]);
+    const root = item(fileMenu(c, file("config.json", "?"), false, false), t("menu.file.action.ignore"))!.submenu!;
+    (root[0] as Exclude<MenuItem, "separator">).onClick!();
+    expect(c.ignore).toHaveBeenLastCalledWith(["/config.json"]);
+  });
+
   it("ignores the file, its folder and its extension", () => {
     const c = ctx();
-    const sub = item(fileMenu(c, file("src/app.ts"), false, false), t("menu.file.action.ignore"))!.submenu!;
+    const sub = item(fileMenu(c, file("src/app.ts", "?"), false, false), t("menu.file.action.ignore"))!.submenu!;
     expect(sub.map((i) => (i === "separator" ? i : i.label))).toEqual([
       t("menu.file.action.ignoreFile", { path: "src/app.ts" }),
       t("menu.file.action.ignoreFolder", { folder: "src" }),
@@ -110,5 +135,7 @@ describe("path helpers", () => {
     expect(extensionOf(".gitignore")).toBeNull();
     expect(folderOf("src/a.ts")).toBe("src");
     expect(folderOf("a.ts")).toBeNull();
+    expect(ignorePattern("a b.txt")).toBe("a b.txt");
+    expect(ignorePattern("#note?.txt ")).toBe("#note\\?.txt\\ ");
   });
 });

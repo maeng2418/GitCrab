@@ -132,6 +132,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("status.file.error.notText", "텍스트 파일이 아니라 편집할 수 없습니다: {path}", "Not a text file, so it cannot be edited: {path}", "不是文本文件，无法编辑：{path}", "テキストファイルではないため編集できません: {path}"),
     ("status.commit.error.emptyMessage", "커밋 메시지가 비어 있습니다", "The commit message is empty", "提交信息为空", "コミットメッセージが空です"),
     ("status.file.error.delete", "파일을 삭제할 수 없습니다: {path} ({error})", "Could not delete the file: {path} ({error})", "无法删除文件：{path}（{error}）", "ファイルを削除できません: {path}（{error}）"),
+    ("status.discard.error.oldPathTaken", "이름 변경 전 경로에 다른 파일이 있어 되돌릴 수 없습니다: {path}. 그 파일을 옮기거나 지운 뒤 다시 시도하세요", "Cannot undo the rename: another file now exists at the old path {path}. Move or delete it, then try again", "无法撤销重命名：旧路径 {path} 上已有其他文件。请移动或删除该文件后重试", "名前変更を元に戻せません: 元のパス {path} に別のファイルがあります。そのファイルを移動または削除してから再試行してください"),
     ("status.ignore.error.invalidPattern", "ignore 패턴으로 쓸 수 없습니다: {pattern}", "Not a valid ignore pattern: {pattern}", "不是有效的 ignore 规则：{pattern}", "ignore パターンとして使用できません: {pattern}"),
     // newrepo (clone, init and the GitHub repository list, newrepo.rs)
     ("newrepo.folder.error.invalidName", "폴더 이름으로 쓸 수 없습니다: {name}", "Not a valid folder name: {name}", "不能用作文件夹名称：{name}", "フォルダ名として使用できません: {name}"),

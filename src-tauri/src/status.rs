@@ -176,33 +176,49 @@ pub fn restore_conflict(repo: &Path, path: &str) -> GitResult<()> {
     git::run(repo, &["checkout", "--merge", "--", path]).map(|_| ())
 }
 
+/// The old path of a rename staged at `path`, or None when `path` is not a staged rename.
+/// The unstaged side of a renamed file carries no old path, so callers ask here.
+pub fn rename_source(repo: &Path, path: &str) -> Option<String> {
+    let st = load_passive(repo).ok()?;
+    st.staged.into_iter().find(|c| c.path == path && c.status == "R").and_then(|c| c.orig_path)
+}
+
 /// Throws away every change to one file, staged and unstaged: the work tree and the index
 /// go back to HEAD. A file HEAD does not know (added or untracked) is removed from disk.
-/// A rename also restores its old path, so the rename is undone as a whole.
+/// A rename also restores its old path, so the rename is undone as a whole; the old path is
+/// looked up when the caller does not know it (the unstaged side of a renamed file).
 pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()> {
     work_path(repo, path)?;
-    if let Some(o) = orig_path {
-        work_path(repo, o)?;
-    }
+    let found = if orig_path.is_none() { rename_source(repo, path) } else { None };
+    let orig_path = orig_path.or(found.as_deref());
     let mut paths = vec![path];
     if let Some(o) = orig_path {
+        work_path(repo, o)?;
+        // Restoring the old path would overwrite a file created there after the rename.
+        let taken = git::run(repo, &["--literal-pathspecs", "ls-files", "--others", "-z", "--", o])?;
+        if !taken.is_empty() {
+            return Err(git::GitError(t!("status.discard.error.oldPathTaken", path = o)));
+        }
         paths.push(o);
     }
+    // Paths are taken literally: "[id].tsx" must not match "i.tsx" as a glob would.
     // Unstage first so the index matches HEAD again; without a commit there is nothing to reset to.
-    let mut args = if git::head_sha(repo).is_some() {
-        vec!["reset", "-q", "HEAD", "--"]
+    let has_head = git::head_sha(repo).is_some();
+    let mut args = if has_head {
+        vec!["--literal-pathspecs", "reset", "-q", "HEAD", "--"]
     } else {
-        vec!["rm", "--cached", "-r", "-q", "--ignore-unmatch", "--"]
+        // -f: the staged content may differ from the file, which plain `rm --cached` refuses.
+        vec!["--literal-pathspecs", "rm", "--cached", "-f", "-r", "-q", "--ignore-unmatch", "--"]
     };
     args.extend(paths.iter().copied());
     git::run(repo, &args)?;
     for p in paths {
-        let in_head = git::head_sha(repo).is_some() && git::run(repo, &["cat-file", "-e", &format!("HEAD:{p}")]).is_ok();
+        let in_head = has_head && git::run(repo, &["cat-file", "-e", &format!("HEAD:{p}")]).is_ok();
         if in_head {
-            git::run(repo, &["checkout", "-q", "--", p])?;
+            git::run(repo, &["--literal-pathspecs", "checkout", "-q", "--", p])?;
         } else {
             // Not in HEAD: after the reset it is untracked, so clean removes it from disk.
-            git::run(repo, &["clean", "-fdq", "--", p])?;
+            git::run(repo, &["--literal-pathspecs", "clean", "-fdq", "--", p])?;
         }
     }
     Ok(())
@@ -210,16 +226,26 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
 
 /// Appends ignore patterns to the work tree's .gitignore (created when missing).
 /// Patterns already listed are skipped, so ignoring twice does not duplicate the line.
+/// The file is only ever appended to: what it holds (in any encoding) stays untouched.
 pub fn ignore(repo: &Path, patterns: &[String]) -> GitResult<()> {
+    use std::io::Write;
     let file = repo.join(".gitignore");
-    let existing = std::fs::read_to_string(&file).unwrap_or_default();
+    let fail_read = |e: std::io::Error| git::GitError(t!("status.file.error.read", path = ".gitignore", error = e));
+    let fail_write = |e: std::io::Error| git::GitError(t!("status.file.error.write", path = ".gitignore", error = e));
+    let bytes = match std::fs::read(&file) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(fail_read(e)),
+    };
+    let existing = String::from_utf8_lossy(&bytes);
     let mut add = String::new();
     for p in patterns {
-        let p = p.trim();
-        if p.is_empty() || p.contains(['\n', '\r']) {
+        // Trailing whitespace can be an escaped part of the pattern ("name\ "), so it is kept.
+        let p = p.trim_start();
+        if p.trim().is_empty() || p.contains(['\n', '\r']) {
             return Err(git::GitError(t!("status.ignore.error.invalidPattern", pattern = p)));
         }
-        if existing.lines().any(|l| l.trim() == p) || add.lines().any(|l| l == p) {
+        if existing.lines().any(|l| l == p || l.trim() == p) || add.lines().any(|l| l == p) {
             continue;
         }
         add.push_str(p);
@@ -228,12 +254,11 @@ pub fn ignore(repo: &Path, patterns: &[String]) -> GitResult<()> {
     if add.is_empty() {
         return Ok(());
     }
-    let mut text = existing;
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
+    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+        add.insert(0, '\n');
     }
-    text.push_str(&add);
-    std::fs::write(&file, text).map_err(|e| git::GitError(t!("status.file.error.write", path = ".gitignore", error = e)))
+    let mut out = std::fs::OpenOptions::new().append(true).create(true).open(&file).map_err(fail_write)?;
+    out.write_all(add.as_bytes()).map_err(fail_write)
 }
 
 /// Deletes a work tree file ("Delete file"); git then reports it as deleted or gone.

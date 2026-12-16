@@ -18,6 +18,8 @@ export function FileEditDialog({ repo, path, onClose, onSaved }: Props) {
   const dialogs = useDialogs();
   const [text, setText] = useState<string | null>(null);
   const [original, setOriginal] = useState("");
+  // A textarea only knows "\n"; the file's own line ending is put back on save.
+  const [eol, setEol] = useState("\n");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -27,8 +29,10 @@ export function FileEditDialog({ repo, path, onClose, onSaved }: Props) {
       .readWorkingFile(repo, path)
       .then((s) => {
         if (stale) return;
-        setText(s);
-        setOriginal(s);
+        const lf = s.replace(/\r\n/g, "\n");
+        setEol(s.includes("\r\n") ? "\r\n" : "\n");
+        setText(lf);
+        setOriginal(lf);
       })
       .catch((e) => !stale && setError(errorText(e)));
     return () => {
@@ -41,7 +45,7 @@ export function FileEditDialog({ repo, path, onClose, onSaved }: Props) {
     if (text === null || saving || !dirty) return;
     setSaving(true);
     try {
-      await api.writeWorkingFile(repo, path, text);
+      await api.writeWorkingFile(repo, path, text.replace(/\r\n/g, "\n").split("\n").join(eol));
       setOriginal(text);
       onSaved();
     } catch (e) {

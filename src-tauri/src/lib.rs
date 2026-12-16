@@ -726,6 +726,107 @@ mod integration {
     }
 
     #[test]
+    fn discard_file_takes_paths_literally() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "[id].txt", "one\n", "one");
+        write_commit(p, "i.txt", "two\n", "two");
+        fs::write(p.join("[id].txt"), "dirty\n").unwrap();
+        fs::write(p.join("i.txt"), "keep me\n").unwrap();
+        // "[id].txt" as a glob would match "i.txt" and revert it too.
+        actions::execute(p, Action::DiscardFile { path: "[id].txt".into(), orig_path: None }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("[id].txt")).unwrap(), "one\n");
+        assert_eq!(fs::read_to_string(p.join("i.txt")).unwrap(), "keep me\n");
+        fs::write(p.join("[id].txt"), "dirty\n").unwrap();
+        actions::execute(p, Action::StashFiles { paths: vec!["[id].txt".into()], message: None }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("[id].txt")).unwrap(), "one\n");
+        assert_eq!(fs::read_to_string(p.join("i.txt")).unwrap(), "keep me\n");
+    }
+
+    #[test]
+    fn discard_file_undoes_a_rename_from_either_list_and_spares_a_new_file() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        // Renamed and edited (RM): the unstaged entry has no old path, yet the rename is undone whole.
+        sh(p, &["mv", "a.txt", "b.txt"]);
+        fs::write(p.join("b.txt"), "one\nmore\n").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "b.txt".into(), orig_path: None }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("b.txt").exists());
+        assert!(status::load(p).unwrap().is_clean());
+
+        // A new file at the old path is not overwritten: the discard is refused and nothing changes.
+        sh(p, &["mv", "a.txt", "b.txt"]);
+        fs::write(p.join("a.txt"), "brand new\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "b.txt".into(), orig_path: Some("a.txt".into()) }).is_err());
+        assert!(actions::execute(p, Action::DiscardFile { path: "b.txt".into(), orig_path: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "brand new\n");
+        assert!(p.join("b.txt").exists());
+    }
+
+    #[test]
+    fn discard_file_works_before_the_first_commit() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::write(p.join("f.txt"), "staged\n").unwrap();
+        status::stage(p, &["f.txt".into()]).unwrap();
+        fs::write(p.join("f.txt"), "edited again\n").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "f.txt".into(), orig_path: None }).unwrap();
+        assert!(!p.join("f.txt").exists());
+        assert!(status::load(p).unwrap().is_clean());
+    }
+
+    #[test]
+    fn ignore_keeps_a_gitignore_it_cannot_decode() {
+        let dir = init();
+        let p = dir.path();
+        // Not UTF-8 (a comment in a legacy encoding): the bytes stay, the pattern is appended.
+        let legacy: Vec<u8> = [b"# \xc7\xd1\xb1\xdb\n".as_slice(), b"keep.log"].concat();
+        fs::write(p.join(".gitignore"), &legacy).unwrap();
+        status::ignore(p, &["/note.log".into()]).unwrap();
+        let after = fs::read(p.join(".gitignore")).unwrap();
+        assert_eq!(after, [legacy.as_slice(), b"\n/note.log\n"].concat());
+        status::ignore(p, &["keep.log".into()]).unwrap();
+        assert_eq!(fs::read(p.join(".gitignore")).unwrap(), after);
+    }
+
+    #[test]
+    fn staged_rename_keeps_its_old_path_in_stash_history_and_patch() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\ntwo\nthree\n", "first");
+        sh(p, &["mv", "a.txt", "b.txt"]);
+
+        let history = diff::file_history(p, "b.txt", 100).unwrap();
+        assert_eq!(history.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["first"]);
+        let patch = String::from_utf8(diff::file_patch(p, "b.txt").unwrap()).unwrap();
+        assert!(patch.contains("rename from a.txt") && patch.contains("rename to b.txt"), "{patch}");
+
+        actions::execute(p, Action::StashFiles { paths: vec!["b.txt".into()], message: None }).unwrap();
+        assert!(status::load(p).unwrap().is_clean());
+        assert!(p.join("a.txt").exists() && !p.join("b.txt").exists());
+        // The stash holds the whole rename: popping it brings back the new path without the old one.
+        actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+        assert!(!p.join("a.txt").exists() && p.join("b.txt").exists());
+    }
+
+    #[test]
+    fn file_patch_covers_a_staged_deletion_and_refuses_a_missing_file() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        sh(p, &["rm", "-q", "a.txt"]);
+        let patch = String::from_utf8(diff::file_patch(p, "a.txt").unwrap()).unwrap();
+        assert!(patch.contains("deleted file mode") && patch.contains("-one"), "{patch}");
+        assert!(diff::file_patch(p, "nothing-here.txt").is_err());
+    }
+
+    #[test]
     fn delete_file_removes_it_from_the_work_tree() {
         let dir = init();
         let p = dir.path();

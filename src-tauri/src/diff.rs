@@ -294,7 +294,10 @@ pub struct FileCommit {
 /// Commits that touched `path`, newest first, following renames.
 pub fn file_history(repo: &Path, path: &str, limit: usize) -> GitResult<Vec<FileCommit>> {
     let count = format!("-{limit}");
-    let out = git::run(repo, &["log", "--follow", &count, "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%s%x1e", "--", path])?;
+    // A staged rename has no commits under its new name yet; its history is the old path's.
+    let source = crate::status::rename_source(repo, path);
+    let followed = source.as_deref().unwrap_or(path);
+    let out = git::run(repo, &["--literal-pathspecs", "log", "--follow", &count, "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%s%x1e", "--", followed])?;
     let mut commits = Vec::new();
     // git ends every record with a newline after the separator; drop it before splitting fields.
     for record in out.split('\x1e').map(str::trim).filter(|r| !r.is_empty()) {
@@ -326,7 +329,7 @@ pub struct BlameLine {
 
 /// `git blame --line-porcelain`: every line carries its commit's full headers, then a tab-prefixed text line.
 pub fn file_blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
-    let out = git::run(repo, &["blame", "--line-porcelain", "--", path])?;
+    let out = git::run(repo, &["--literal-pathspecs", "blame", "--line-porcelain", "--", path])?;
     let mut lines = Vec::new();
     // Headers of the line being read: (sha, author, author-time, final line number).
     let mut cur: Option<(String, String, i64, u32)> = None;
@@ -359,20 +362,23 @@ pub fn file_blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
 
 /// A patch of every uncommitted change to `path` (staged and unstaged together).
 /// An untracked file is diffed against /dev/null; `--binary` keeps binary changes appliable.
+/// A staged rename includes its old path, so the patch renames instead of adding a copy.
 pub fn file_patch(repo: &Path, path: &str) -> GitResult<Vec<u8>> {
-    let tracked = git::run(repo, &["ls-files", "--error-unmatch", "--", path]).is_ok();
-    if !tracked {
+    let has_head = git::head_sha(repo).is_some();
+    let in_index = git::run(repo, &["--literal-pathspecs", "ls-files", "--error-unmatch", "--", path]).is_ok();
+    // A staged deletion is gone from the index but still a tracked change against HEAD.
+    let in_head = has_head && git::run(repo, &["cat-file", "-e", &format!("HEAD:{path}")]).is_ok();
+    if !in_index && !in_head {
+        // `diff --no-index` exits 1 both for "differs" and for a missing file; rule the latter out first.
+        std::fs::symlink_metadata(crate::status::work_path(repo, path)?)
+            .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?;
         return git::run_diff_no_index(repo, &["diff", "--no-index", "--binary", "--no-color", "--", "/dev/null", path]);
     }
     // Before the first commit there is no HEAD; the staged content is the whole change.
-    let base = if git::head_sha(repo).is_some() { "HEAD" } else { "--cached" };
-    let mut args = vec!["diff", "--binary", "--no-ext-diff", "--no-color"];
-    if base == "--cached" {
-        args.push("--cached");
-    } else {
-        args.push("HEAD");
-    }
-    args.extend(["--", path]);
+    let base = if has_head { "HEAD" } else { "--cached" };
+    let source = crate::status::rename_source(repo, path);
+    let mut args = vec!["--literal-pathspecs", "diff", "--binary", "--no-ext-diff", "--no-color", "-M", base, "--", path];
+    args.extend(source.as_deref());
     git::run_bytes(repo, &args, None)
 }
 

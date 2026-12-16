@@ -36,6 +36,14 @@ export function folderOf(path: string): string | null {
   return slash > 0 ? path.slice(0, slash) : null;
 }
 
+/**
+ * A .gitignore pattern that matches exactly this path: glob characters are escaped, and a
+ * trailing space too (git drops unescaped ones). Callers anchor it with a leading "/".
+ */
+export function ignorePattern(path: string): string {
+  return path.replace(/[\\*?[\]]/g, "\\$&").replace(/ +$/, (m) => "\\ ".repeat(m.length));
+}
+
 async function discardFlow(ctx: FileMenuContext, file: FileChange) {
   const ok = await ctx.dialogs.confirm({
     title: t("menu.file.confirm.discard", { path: file.path }),
@@ -43,7 +51,8 @@ async function discardFlow(ctx: FileMenuContext, file: FileChange) {
     confirmLabel: t("menu.file.action.discardConfirm"),
     danger: true,
   });
-  if (ok) await ctx.run({ type: "discardFile", path: file.path, origPath: file.origPath });
+  // Only a rename has an old path to restore; a copy's source is a file of its own.
+  if (ok) await ctx.run({ type: "discardFile", path: file.path, origPath: file.status === "R" ? file.origPath : null });
 }
 
 async function deleteFlow(ctx: FileMenuContext, path: string) {
@@ -75,10 +84,13 @@ export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean
     { label: t("menu.file.action.discard"), danger: true, disabled: operation, onClick: () => void discardFlow(ctx, file) },
     {
       label: t("menu.file.action.ignore"),
+      // .gitignore has no effect on a file git already tracks, so only untracked files offer it.
+      disabled: !untracked,
+      // File and folder are anchored at the root ("/"), so the same name deeper down is not caught.
       submenu: [
-        { label: t("menu.file.action.ignoreFile", { path }), onClick: () => ctx.ignore([path]) },
-        ...(folder ? [{ label: t("menu.file.action.ignoreFolder", { folder }), onClick: () => ctx.ignore([`${folder}/`]) }] : []),
-        ...(ext ? [{ label: t("menu.file.action.ignoreExt", { ext }), onClick: () => ctx.ignore([`*${ext}`]) }] : []),
+        { label: t("menu.file.action.ignoreFile", { path }), onClick: () => ctx.ignore([`/${ignorePattern(path)}`]) },
+        ...(folder ? [{ label: t("menu.file.action.ignoreFolder", { folder }), onClick: () => ctx.ignore([`/${ignorePattern(folder)}/`]) }] : []),
+        ...(ext ? [{ label: t("menu.file.action.ignoreExt", { ext }), onClick: () => ctx.ignore([`*${ignorePattern(ext)}`]) }] : []),
       ],
     },
     { label: t("menu.file.action.stashFile"), onClick: () => void ctx.run({ type: "stashFiles", paths: [path], message: null }) },

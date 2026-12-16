@@ -270,9 +270,25 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             if let Some(m) = message.as_deref().filter(|m| !m.trim().is_empty()) {
                 args.extend(["-m", m]);
             }
+            // Literal paths ("[id].tsx" is not a glob); `stash push` needs the option before the subcommand.
+            args.insert(0, "--literal-pathspecs");
             args.push("--");
             args.extend(paths.iter().map(String::as_str));
-            git::run(repo, &args)?;
+            // A staged rename is stashed whole: without its old path the deletion would stay behind.
+            let sources: Vec<String> = paths.iter().filter_map(|p| status::rename_source(repo, p)).filter(|s| !paths.contains(s)).collect();
+            args.extend(sources.iter().map(String::as_str));
+            let stash_tip = || git::run(repo, &["rev-parse", "-q", "--verify", "refs/stash"]).ok();
+            let before = stash_tip();
+            if let Err(e) = git::run(repo, &args) {
+                // git saves the stash, then fails to clean a rename's old path (no file is left there).
+                // With the stash saved, finish the cleaning here; otherwise nothing happened.
+                if sources.is_empty() || stash_tip() == before {
+                    return Err(e);
+                }
+                for p in &paths {
+                    status::discard(repo, p, None)?;
+                }
+            }
             ok(t!("actions.stash.message.filesSaved", count = paths.len()))
         }
         StashApply { index } => may_conflict(repo, &["stash", "apply", &format!("stash@{{{index}}}")], &t!("actions.stash.message.applied")),
