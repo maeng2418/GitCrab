@@ -357,7 +357,9 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 // A rejected push is a question ("force push?"), not a dead end. But only when
                 // there is something to publish: git reports a branch that is merely behind as
                 // non-fast-forward too, and forcing that would just delete the remote commits.
-                Err(e) if force.is_none() && push_rejected(&e.0) => match force_push_offer(repo, &branch, &remote, &target) {
+                // Nor on a first publish (`set_upstream`): the branch never tracked the remote
+                // branch it collides with, so those commits are somebody else's work.
+                Err(e) if force.is_none() && !set_upstream && push_rejected(&e.0) => match force_push_offer(repo, &branch, &remote, &target) {
                     Some((_, 0)) => Err(GitError(t!("actions.push.error.behind", branch = branch, remote = remote, target = target))),
                     Some((offer, _)) => Ok(Outcome { conflicts: false, message: e.0, force_push: Some(offer) }),
                     None => Err(e),

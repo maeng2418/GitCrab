@@ -1270,6 +1270,29 @@ mod integration {
     }
 
     #[test]
+    fn first_publish_colliding_with_an_unrelated_remote_branch_is_not_offered_a_force_push() {
+        use actions::Action::*;
+        let (remote, url, other, o) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        // Somebody else publishes `hotfix` first.
+        clone_into(&url, other.path(), &o);
+        sh(&o, &["checkout", "-q", "-b", "hotfix"]);
+        write_commit(&o, "a", "theirs\n", "their work");
+        sh(&o, &["push", "-q", "-u", "origin", "hotfix"]);
+        let theirs = git::head_sha(&o).unwrap();
+
+        // A local branch of the same name that never tracked it.
+        act(p, CreateBranch { name: "hotfix".into(), start: "HEAD".into(), checkout: true });
+        write_commit(p, "a", "mine\n", "my work");
+        assert!(actions::execute(p, Push { force: None }).is_err(), "a plain rejection, not an offer");
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/hotfix"]).unwrap().trim(), theirs);
+    }
+
+    #[test]
     fn rejects_invalid_branch_name() {
         let dir = init();
         let p = dir.path();
