@@ -10,6 +10,7 @@ function Harness({ onResult }: { onResult: (v: boolean | string | null) => void 
   return (
     <>
       <button onClick={() => void confirm({ title: "Delete branch?", message: "This cannot be undone.", danger: true }).then(onResult)}>ask confirm</button>
+      <button onClick={() => void confirm({ title: "Force push?", confirmLabel: "Force Push", danger: true, defaultCancel: true }).then(onResult)}>ask force</button>
       <button onClick={() => void prompt({ title: "New name", initial: "old", validate: (v) => (v === "taken" ? "Already taken" : null) }).then(onResult)}>ask prompt</button>
     </>
   );
@@ -71,6 +72,29 @@ describe("confirm", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(isDialogOpen()).toBe(false));
     expect(isOverlayOpen()).toBe(false);
+  });
+});
+
+describe("queue", () => {
+  it("keeps the open prompt and shows a later confirm only after it, focused on Cancel", async () => {
+    const { onResult } = setup();
+    fireEvent.click(screen.getByText("ask prompt"));
+    const input = (await screen.findByRole("textbox")) as HTMLInputElement;
+    // A dialog that opens on its own while the user is typing must not take over.
+    fireEvent.click(screen.getByText("ask force"));
+    expect(screen.getByRole("textbox")).toBe(input);
+    expect(screen.queryByRole("button", { name: "Force Push" })).toBeNull();
+
+    fireEvent.change(input, { target: { value: "feat" } });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith("feat"));
+
+    const force = await screen.findByRole("button", { name: "Force Push" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" })));
+    expect(onResult).toHaveBeenCalledTimes(1);
+    fireEvent.click(force);
+    await waitFor(() => expect(onResult).toHaveBeenLastCalledWith(true));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
 

@@ -1038,7 +1038,7 @@ mod integration {
         write_commit(p, "a", "a", "a");
         act(p, CreateBranch { name: "feat/x".into(), start: "HEAD".into(), checkout: true });
         write_commit(p, "b", "b", "b");
-        act(p, Push);
+        act(p, Push { force: None });
         let r = refs::load(p).unwrap();
         let feat = r.locals.iter().find(|b| b.name == "feat/x").unwrap();
         assert_eq!(feat.upstream.as_deref(), Some("origin/feat/x"));
@@ -1051,6 +1051,222 @@ mod integration {
         let r = refs::load(p).unwrap();
         assert_eq!(r.remotes[0].name, "origin/feat/x");
         assert!(r.locals.iter().any(|b| b.name == "feat/x" && b.upstream.as_deref() == Some("origin/feat/x")));
+    }
+
+    #[test]
+    fn diverged_push_offers_force_push_then_overwrites_remote() {
+        use actions::Action::*;
+        let remote = tempfile::tempdir().unwrap();
+        let url = remote.path().to_str().unwrap();
+        sh(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+
+        // A second working copy pushes first, so local and remote diverge.
+        let other = tempfile::tempdir().unwrap();
+        sh(other.path(), &["clone", "-q", url, "clone"]);
+        let o = other.path().join("clone");
+        sh(&o, &["config", "user.name", "Tester"]);
+        sh(&o, &["config", "user.email", "t@example.com"]);
+        sh(&o, &["config", "commit.gpgsign", "false"]);
+        write_commit(&o, "a", "remote\n", "remote work");
+        sh(&o, &["push", "-q"]);
+
+        act(p, Fetch { prune: false, background: false });
+        write_commit(p, "a", "local\n", "local work");
+
+        let out = actions::execute(p, Push { force: None }).unwrap();
+        let offer = out.force_push.clone().unwrap_or_else(|| panic!("rejected push offers force push: {}", out.message));
+        assert_eq!((offer.branch.as_str(), offer.remote.as_str(), offer.target.as_str()), ("main", "origin", "main"));
+        assert!(!out.conflicts);
+
+        let out = act(p, Push { force: Some(offer) });
+        assert!(out.force_push.is_none());
+        sh(&o, &["fetch", "-q"]);
+        let remote_tip = git::run(&o, &["rev-parse", "origin/main"]).unwrap();
+        assert_eq!(remote_tip.trim(), git::head_sha(p).unwrap(), "remote now points at the local tip");
+    }
+
+    #[test]
+    fn fetch_first_offer_pins_lease_against_later_remote_changes() {
+        use actions::Action::*;
+        let remote = tempfile::tempdir().unwrap();
+        let url = remote.path().to_str().unwrap();
+        sh(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+
+        let other = tempfile::tempdir().unwrap();
+        sh(other.path(), &["clone", "-q", url, "clone"]);
+        let o = other.path().join("clone");
+        sh(&o, &["config", "user.name", "Tester"]);
+        sh(&o, &["config", "user.email", "t@example.com"]);
+        sh(&o, &["config", "commit.gpgsign", "false"]);
+        write_commit(&o, "a", "remote\n", "remote work");
+        sh(&o, &["push", "-q"]);
+
+        // Local diverges without fetching: the rejection is "fetch first".
+        write_commit(p, "a", "local\n", "local work");
+        let out = actions::execute(p, Push { force: None }).unwrap();
+        let pinned = out.force_push.unwrap_or_else(|| panic!("fetch-first rejection offers force push: {}", out.message));
+        assert_eq!(pinned.expected, git::run(&o, &["rev-parse", "HEAD"]).unwrap().trim());
+
+        // A commit landing after the offer (as auto-fetch would reveal) must reject the pinned force.
+        write_commit(&o, "a", "remote2\n", "remote work 2");
+        sh(&o, &["push", "-q"]);
+        let err = actions::execute(p, Push { force: Some(pinned) }).unwrap_err();
+        assert!(err.0.contains("stale info"), "pinned lease rejects moved remote: {}", err.0);
+
+        // A fresh offer against the new remote state succeeds.
+        let out = actions::execute(p, Push { force: None }).unwrap();
+        let out = act(p, Push { force: out.force_push });
+        assert!(out.force_push.is_none());
+        sh(&o, &["fetch", "-q"]);
+        assert_eq!(git::run(&o, &["rev-parse", "origin/main"]).unwrap().trim(), git::head_sha(p).unwrap());
+    }
+
+    /// A bare remote plus a second working copy that can push to it behind our back.
+    fn remote_with_clone() -> (tempfile::TempDir, String, tempfile::TempDir, std::path::PathBuf) {
+        let remote = tempfile::tempdir().unwrap();
+        let url = remote.path().to_str().unwrap().to_string();
+        sh(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+        let other = tempfile::tempdir().unwrap();
+        let o = other.path().join("clone");
+        (remote, url, other, o)
+    }
+
+    fn clone_into(url: &str, other: &Path, o: &Path) {
+        sh(other, &["clone", "-q", url, "clone"]);
+        sh(o, &["config", "user.name", "Tester"]);
+        sh(o, &["config", "user.email", "t@example.com"]);
+        sh(o, &["config", "commit.gpgsign", "false"]);
+    }
+
+    #[test]
+    fn push_from_a_branch_that_is_only_behind_asks_to_pull_not_to_force() {
+        use actions::Action::*;
+        let (_remote, url, other, o) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        clone_into(&url, other.path(), &o);
+        write_commit(&o, "a", "remote\n", "remote work");
+        sh(&o, &["push", "-q"]);
+        let remote_tip = git::head_sha(&o).unwrap();
+
+        // Nothing local to publish: with or without a fetch, forcing would only delete commits.
+        let err = actions::execute(p, Push { force: None }).unwrap_err();
+        assert!(err.0.contains("Pull first") || err.0.contains("pull"), "behind is an error, not an offer: {}", err.0);
+        act(p, Fetch { prune: false, background: false });
+        assert!(actions::execute(p, Push { force: None }).is_err());
+        sh(&o, &["fetch", "-q"]);
+        assert_eq!(git::run(&o, &["rev-parse", "origin/main"]).unwrap().trim(), remote_tip);
+    }
+
+    #[test]
+    fn push_honours_push_default_remote_of_a_fork_setup() {
+        use actions::Action::*;
+        let (_upstream, upstream_url, _o, _) = remote_with_clone();
+        let (fork, fork_url, _o2, _) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "upstream", &upstream_url]);
+        sh(p, &["remote", "add", "origin", &fork_url]);
+        write_commit(p, "a", "base\n", "base");
+        sh(p, &["push", "-q", "-u", "upstream", "main"]);
+        sh(p, &["config", "remote.pushDefault", "origin"]);
+        write_commit(p, "a", "more\n", "more");
+        act(p, Push { force: None });
+        assert_eq!(git::run(fork.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), git::head_sha(p).unwrap());
+        assert_ne!(git::run(p, &["rev-parse", "upstream/main"]).unwrap().trim(), git::head_sha(p).unwrap(), "upstream untouched");
+        // The fetch remote stays the upstream of the branch.
+        assert_eq!(git::run(p, &["config", "branch.main.remote"]).unwrap().trim(), "upstream");
+
+        sh(p, &["config", "branch.main.pushRemote", "upstream"]);
+        act(p, Push { force: None });
+        assert_eq!(git::run(p, &["rev-parse", "upstream/main"]).unwrap().trim(), git::head_sha(p).unwrap(), "pushRemote wins over pushDefault");
+    }
+
+    #[test]
+    fn branch_tracking_another_name_is_published_under_its_own_name() {
+        use actions::Action::*;
+        let (remote, url, _o, _) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        let main_tip = git::head_sha(p).unwrap();
+        sh(p, &["checkout", "-q", "-b", "feat", "--track", "origin/main"]);
+        write_commit(p, "b", "b\n", "feat work");
+        act(p, Push { force: None });
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/feat"]).unwrap().trim(), git::head_sha(p).unwrap());
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), main_tip, "main is not pushed to");
+        assert_eq!(git::run(p, &["rev-parse", "--abbrev-ref", "feat@{u}"]).unwrap().trim(), "origin/feat", "tracking follows the push");
+
+        // push.default=upstream is an explicit request for the tracked branch.
+        sh(p, &["checkout", "-q", "-b", "hotfix", "--track", "origin/main"]);
+        sh(p, &["config", "push.default", "upstream"]);
+        write_commit(p, "c", "c\n", "hotfix work");
+        act(p, Push { force: None });
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), git::head_sha(p).unwrap());
+        assert!(git::run(remote.path(), &["rev-parse", "-q", "--verify", "refs/heads/hotfix"]).is_err());
+    }
+
+    #[test]
+    fn push_works_when_a_tag_shares_the_branch_name() {
+        use actions::Action::*;
+        let (remote, url, _o, _) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        sh(p, &["tag", "main"]);
+        write_commit(p, "a", "more\n", "more");
+        act(p, Push { force: None });
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/main"]).unwrap().trim(), git::head_sha(p).unwrap());
+    }
+
+    #[test]
+    fn force_push_works_without_a_tracking_ref_and_refuses_another_branch() {
+        use actions::Action::*;
+        let (remote, url, other, o) = remote_with_clone();
+        let dir = init();
+        let p = dir.path();
+        sh(p, &["remote", "add", "origin", &url]);
+        write_commit(p, "a", "base\n", "base");
+        act(p, Push { force: None });
+        act(p, CreateBranch { name: "feat".into(), start: "HEAD".into(), checkout: true });
+        act(p, Push { force: None });
+        clone_into(&url, other.path(), &o);
+        sh(&o, &["checkout", "-q", "feat"]);
+        write_commit(&o, "a", "remote\n", "remote work");
+        sh(&o, &["push", "-q"]);
+
+        // Like a --single-branch clone: only main has a tracking ref.
+        sh(p, &["config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"]);
+        sh(p, &["update-ref", "-d", "refs/remotes/origin/feat"]);
+        write_commit(p, "a", "local\n", "local work");
+        let offer = actions::execute(p, Push { force: None }).unwrap().force_push.expect("offer without a tracking ref");
+        assert_eq!(offer.expected, git::head_sha(&o).unwrap());
+
+        // HEAD moved while the dialog was open: the confirmation does not carry over.
+        sh(p, &["checkout", "-q", "main"]);
+        assert!(actions::execute(p, Push { force: Some(offer.clone()) }).is_err());
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/feat"]).unwrap().trim(), offer.expected);
+
+        sh(p, &["checkout", "-q", "feat"]);
+        act(p, Push { force: Some(offer) });
+        assert_eq!(git::run(remote.path(), &["rev-parse", "refs/heads/feat"]).unwrap().trim(), git::head_sha(p).unwrap());
     }
 
     #[test]

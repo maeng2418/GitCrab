@@ -107,6 +107,20 @@
   "repo.undo.message.nothingToUndo": { "ko": "실행 취소할 작업이 없습니다", "en": "Nothing to undo", "zh": "没有可撤销的操作", "ja": "取り消す操作がありません" },
   "repo.undo.message.nothingToRedo": { "ko": "다시 실행할 작업이 없습니다", "en": "Nothing to redo", "zh": "没有可重做的操作", "ja": "やり直す操作がありません" },
   "repo.commit.message.done": { "ko": "커밋 완료", "en": "Committed", "zh": "提交完成", "ja": "コミットしました" },
+  "repo.forcePush.confirm": {
+    "ko": "{repo}: {branch} 브랜치를 {remote}/{target}에 force push할까요?",
+    "en": "{repo}: force push {branch} to {remote}/{target}?",
+    "zh": "{repo}：要将 {branch} 强制推送到 {remote}/{target} 吗？",
+    "ja": "{repo}: {branch} を {remote}/{target} に force push しますか？"
+  },
+  "repo.forcePush.help": {
+    "ko": "브랜치가 원격과 갈라졌습니다. 원격 브랜치가 로컬 브랜치로 덮어써집니다. 로컬에 없는 원격 커밋은 사라집니다. 확인창이 열린 이후 원격에 새 커밋이 들어오면 푸시는 안전하게 거부됩니다 (--force-with-lease).",
+    "en": "The branch has diverged from the remote. The remote branch will be overwritten with your local branch. Remote commits you don't have locally will be lost. If new commits land on the remote after this dialog opened, the push is safely rejected (--force-with-lease).",
+    "zh": "分支与远程已分叉。远程分支将被本地分支覆盖。本地没有的远程提交将会丢失。如果在此对话框打开之后远程又有新提交，推送会被安全拒绝（--force-with-lease）。",
+    "ja": "ブランチがリモートと分岐しています。リモートブランチがローカルブランチで上書きされます。ローカルにないリモートのコミットは失われます。このダイアログを開いた後にリモートへ新しいコミットが届いた場合、プッシュは安全に拒否されます（--force-with-lease）。"
+  },
+  "repo.forcePush.action": { "ko": "Force Push", "en": "Force Push", "zh": "强制推送", "ja": "Force Push" },
+  "repo.forcePush.message.skipped": { "ko": "push를 건너뛰었습니다", "en": "Push skipped", "zh": "已跳过推送", "ja": "push をスキップしました" },
   "repo.discardAll.confirm": {
     "ko": "변경된 파일 {n}개를 모두 버릴까요?",
     "en": "Discard all changes ({n} changed files)?",

@@ -52,7 +52,12 @@ pub enum Action {
         background: bool,
     },
     Pull { mode: PullMode },
-    Push,
+    /// `force`: the offer the user confirmed, echoed back unchanged. The push then overwrites
+    /// exactly the remote branch the dialog named (--force-with-lease pinned to its sha).
+    Push {
+        #[serde(default)]
+        force: Option<ForcePush>,
+    },
     StashSave { message: Option<String> },
     StashApply { index: usize },
     StashPop { index: usize },
@@ -63,16 +68,91 @@ pub enum Action {
     DiscardAll,
 }
 
+/// What a force push overwrites. Sent with the offer and echoed back on confirm, so the
+/// confirmed push cannot land on another branch or remote than the dialog described.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForcePush {
+    /// The local branch being pushed.
+    pub branch: String,
+    pub remote: String,
+    /// The branch on `remote` that gets overwritten.
+    pub target: String,
+    /// The sha `target` had when the offer was made; pins the lease.
+    pub expected: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     /// The operation stopped on conflicts and is waiting for the user.
     pub conflicts: bool,
     pub message: String,
+    /// The push was rejected because the remote diverged: the UI offers this force push.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub force_push: Option<ForcePush>,
 }
 
 fn ok(message: impl Into<String>) -> GitResult<Outcome> {
-    Ok(Outcome { conflicts: false, message: message.into() })
+    Ok(Outcome { conflicts: false, message: message.into(), force_push: None })
+}
+
+/// git refused to overwrite remote commits we do not have locally. The status markers
+/// (`[rejected]`, `non-fast-forward`, `fetch first`) are never translated, so they stay
+/// reliable even when the surrounding hints are localized.
+fn push_rejected(msg: &str) -> bool {
+    msg.contains("[rejected]") && (msg.contains("non-fast-forward") || msg.contains("fetch first"))
+}
+
+fn config(repo: &Path, key: &str) -> Option<String> {
+    git::run(repo, &["config", "--get", key]).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Where a push of `branch` goes: `(remote, remote branch, set upstream)`.
+///
+/// The remote is resolved the way git does (`branch.<name>.pushRemote`, `remote.pushDefault`,
+/// the upstream remote), then origin or the first remote. The branch keeps its own name on
+/// the remote unless `push.default=upstream` asks for the tracked branch. A branch tracking a
+/// differently named one (e.g. `feat` created from `origin/main`) is published under its own
+/// name and starts tracking that, instead of landing on the branch it was created from.
+fn push_target(repo: &Path, branch: &str) -> Option<(String, String, bool)> {
+    let upstream_remote = config(repo, &format!("branch.{branch}.remote"));
+    // "." is a local upstream: nothing to push to.
+    let tracked = upstream_remote.clone().filter(|r| r != ".");
+    let remote = config(repo, &format!("branch.{branch}.pushRemote"))
+        .or_else(|| config(repo, "remote.pushDefault"))
+        .or_else(|| tracked.clone())
+        .or_else(|| {
+            let remotes = git::run(repo, &["remote"]).ok()?;
+            remotes.lines().find(|l| *l == "origin").or_else(|| remotes.lines().next()).map(|l| l.to_string())
+        })?;
+    let merge = config(repo, &format!("branch.{branch}.merge")).and_then(|m| m.strip_prefix("refs/heads/").map(|m| m.to_string()));
+    let has_upstream = upstream_remote.is_some() && merge.is_some();
+    // The tracked branch only names a push destination when it lives on the push remote.
+    let upstream = if tracked.as_deref() == Some(remote.as_str()) { merge } else { None };
+    Some(match upstream {
+        Some(u) if u == branch => (remote, u, false),
+        Some(u) if config(repo, "push.default").as_deref() == Some("upstream") => (remote, u, false),
+        Some(_) => (remote, branch.to_string(), true),
+        None => (remote, branch.to_string(), !has_upstream),
+    })
+}
+
+/// The force push to offer after a rejected push, with how many commits it would publish.
+/// None when the remote branch cannot be read: a lease pinned to nothing must not be offered.
+fn force_push_offer(repo: &Path, branch: &str, remote: &str, target: &str) -> Option<(ForcePush, u64)> {
+    let full = format!("refs/heads/{target}");
+    // Bring the remote commits in (a "fetch first" rejection means we lack them) so the
+    // ahead count below can be computed. The sha itself comes from the remote, not from a
+    // tracking ref: single-branch clones and custom fetch refspecs have none.
+    let _ = git::run(repo, &["fetch", remote, &full]);
+    let listed = git::run(repo, &["ls-remote", remote, &full]).ok()?;
+    let expected = listed.lines().find_map(|l| {
+        let (sha, name) = l.split_once('\t')?;
+        (name == full).then(|| sha.to_string())
+    })?;
+    let ahead = git::run(repo, &["rev-list", "--count", &format!("{expected}..refs/heads/{branch}")]).ok()?.trim().parse().ok()?;
+    Some((ForcePush { branch: branch.to_string(), remote: remote.to_string(), target: target.to_string(), expected }, ahead))
 }
 
 fn validate_branch_name(repo: &Path, name: &str) -> GitResult<()> {
@@ -130,7 +210,7 @@ fn conflict_aware(repo: &Path, result: GitResult<()>, done: &str) -> GitResult<O
         Err(e) => {
             let dir = git::git_dir(repo)?;
             match status::operation(&dir) {
-                Some(op) => Ok(Outcome { conflicts: true, message: t!("actions.operation.message.conflict", op = op, detail = e) }),
+                Some(op) => Ok(Outcome { conflicts: true, message: t!("actions.operation.message.conflict", op = op, detail = e), force_push: None }),
                 None => Err(e),
             }
         }
@@ -236,22 +316,54 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             };
             may_conflict(repo, &["pull", flag], &t!("actions.pull.message.done"))
         }
-        Push => {
-            let branch = git::current_branch(repo).ok_or_else(|| GitError(t!("actions.push.error.detachedHead")))?;
-            let has_upstream = git::run(repo, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]).is_ok();
-            if has_upstream {
-                git::run(repo, &["push"])?;
-            } else {
-                let remotes = git::run(repo, &["remote"])?;
-                let remote = remotes
-                    .lines()
-                    .find(|r| *r == "origin")
-                    .or_else(|| remotes.lines().next())
-                    .ok_or_else(|| GitError(t!("actions.push.error.noRemote")))?
-                    .to_string();
-                git::run(repo, &["push", "-u", &remote, &branch])?;
+        Push { force } => {
+            // The full ref, not `--short`: that prints "heads/x" when a tag is also named x.
+            let branch = git::run(repo, &["symbolic-ref", "-q", "HEAD"])
+                .ok()
+                .and_then(|h| h.trim().strip_prefix("refs/heads/").map(|b| b.to_string()))
+                .ok_or_else(|| GitError(t!("actions.push.error.detachedHead")))?;
+            let resolved = push_target(repo, &branch);
+            let (remote, target, set_upstream) = match &force {
+                // The confirmation was given for one branch on one remote: push exactly that,
+                // and refuse when HEAD moved to another branch while the dialog was open.
+                Some(f) => {
+                    if f.branch != branch || !f.expected.chars().all(|c| c.is_ascii_hexdigit()) || f.expected.is_empty() {
+                        return Err(GitError(t!("actions.push.error.branchChanged", branch = f.branch)));
+                    }
+                    let set_upstream = matches!(&resolved, Some((r, t, true)) if *r == f.remote && *t == f.target);
+                    (f.remote.clone(), f.target.clone(), set_upstream)
+                }
+                None => resolved.ok_or_else(|| GitError(t!("actions.push.error.noRemote")))?,
+            };
+            // Push only the current branch, by full ref name: a bare push with
+            // push.default=matching would force-update every diverged same-named branch, and a
+            // short name is ambiguous when a tag shares it.
+            let refspec = format!("refs/heads/{branch}:refs/heads/{target}");
+            let lease = force.as_ref().map(|f| format!("--force-with-lease=refs/heads/{target}:{}", f.expected));
+            let mut args = vec!["push"];
+            if set_upstream {
+                args.push("-u");
             }
-            ok(t!("actions.push.message.done", branch = branch))
+            if let Some(l) = lease.as_deref() {
+                args.push(l);
+            }
+            args.extend([remote.as_str(), refspec.as_str()]);
+            match git::run(repo, &args) {
+                Ok(_) => ok(if force.is_some() {
+                    t!("actions.push.message.forceDone", branch = branch)
+                } else {
+                    t!("actions.push.message.done", branch = branch)
+                }),
+                // A rejected push is a question ("force push?"), not a dead end. But only when
+                // there is something to publish: git reports a branch that is merely behind as
+                // non-fast-forward too, and forcing that would just delete the remote commits.
+                Err(e) if force.is_none() && push_rejected(&e.0) => match force_push_offer(repo, &branch, &remote, &target) {
+                    Some((_, 0)) => Err(GitError(t!("actions.push.error.behind", branch = branch, remote = remote, target = target))),
+                    Some((offer, _)) => Ok(Outcome { conflicts: false, message: e.0, force_push: Some(offer) }),
+                    None => Err(e),
+                },
+                Err(e) => Err(e),
+            }
         }
         StashSave { message } => {
             let mut args = vec!["stash", "push", "--include-untracked"];
@@ -307,5 +419,14 @@ mod tests {
         assert_eq!(fetch_args(false, false), ["fetch", "--all"]);
         assert_eq!(fetch_args(true, false), ["fetch", "--all", "--prune"]);
         assert_eq!(fetch_args(true, true), ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "fetch", "--all", "--prune"]);
+    }
+
+    #[test]
+    fn push_rejection_markers_survive_localized_hints() {
+        assert!(push_rejected("To github.com:u/r.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs"));
+        assert!(push_rejected(" ! [rejected]        main -> main (non-fast-forward)"));
+        // A stale lease is a different failure: it must not offer another force push.
+        assert!(!push_rejected(" ! [rejected]        main -> main (stale info)"));
+        assert!(!push_rejected("fatal: could not read Username for 'https://github.com'"));
     }
 }
