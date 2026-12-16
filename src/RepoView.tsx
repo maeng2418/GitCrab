@@ -472,22 +472,48 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
 
   const run = useCallback(
     async (action: Action, opts?: { silent?: boolean }): Promise<RunResult> => {
-      setBusy(t(BUSY_LABEL[action.type] ?? "repo.busy.status.working"));
-      try {
-        const outcome = await api.action(repo, action);
-        notify(outcome.conflicts ? "warn" : "info", outcome.message);
-        if (outcome.conflicts) setSelected(WIP);
-        return { ok: true, outcome };
-      } catch (e) {
-        const error = errorText(e);
-        if (!opts?.silent) notify("error", error);
-        return { ok: false, error };
-      } finally {
-        await refresh();
-        setBusy(null);
+      const exec = async (a: Action): Promise<RunResult> => {
+        setBusy(t(BUSY_LABEL[a.type] ?? "repo.busy.status.working"));
+        try {
+          return { ok: true, outcome: await api.action(repo, a) };
+        } catch (e) {
+          const error = errorText(e);
+          if (!opts?.silent) notify("error", error);
+          return { ok: false, error };
+        } finally {
+          await refresh();
+          setBusy(null);
+        }
+      };
+      const first = await exec(action);
+      // A push rejected by a diverged remote is a question ("force push?"), not a dead end.
+      if (first.ok && first.outcome.forcePush && action.type === "push") {
+        // Name the repository, branch and remote: the dialog is app-wide and can open over
+        // another tab, long after the click that started the push.
+        const offer = first.outcome.forcePush;
+        const ok = await dialogs.confirm({
+          title: t("repo.forcePush.confirm", { repo: repo.split("/").pop() ?? repo, branch: offer.branch, remote: offer.remote, target: offer.target }),
+          message: t("repo.forcePush.help"),
+          confirmLabel: t("repo.forcePush.action"),
+          danger: true,
+          defaultCancel: true,
+        });
+        if (!ok) {
+          // Declining the overwrite must not hide the way out: the remote has commits to pull.
+          notify("warn", t("repo.forcePush.message.skipped", { remote: offer.remote, target: offer.target }));
+          return { ok: false, error: first.outcome.message };
+        }
+        const forced = await exec({ type: "push", force: offer });
+        if (forced.ok) notify("info", forced.outcome.message);
+        return forced;
       }
+      if (first.ok) {
+        notify(first.outcome.conflicts ? "warn" : "info", first.outcome.message);
+        if (first.outcome.conflicts) setSelected(WIP);
+      }
+      return first;
     },
-    [repo, notify, refresh],
+    [repo, notify, refresh, dialogs],
   );
 
   const runOp = useCallback(

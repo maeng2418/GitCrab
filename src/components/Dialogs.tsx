@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Dialog, DialogPanel } from "@headlessui/react";
 import { clsx } from "clsx";
 import { t } from "../i18n";
@@ -8,6 +8,8 @@ interface ConfirmOptions {
   message?: string;
   confirmLabel?: string;
   danger?: boolean;
+  /** Focus Cancel instead of the confirm button: for a dialog that opens on its own, where a stray Enter must not confirm. */
+  defaultCancel?: boolean;
 }
 
 interface PromptOptions {
@@ -26,7 +28,7 @@ interface Dialogs {
   prompt: (o: PromptOptions) => Promise<string | null>;
 }
 
-type Pending = { kind: "confirm"; opts: ConfirmOptions; resolve: (v: boolean) => void } | { kind: "prompt"; opts: PromptOptions; resolve: (v: string | null) => void };
+type Pending = { id: number } & ({ kind: "confirm"; opts: ConfirmOptions; resolve: (v: boolean) => void } | { kind: "prompt"; opts: PromptOptions; resolve: (v: string | null) => void });
 
 const DialogContext = createContext<Dialogs | null>(null);
 
@@ -86,26 +88,56 @@ function PromptBody({ opts, onDone, inputRef }: { opts: PromptOptions; onDone: (
 }
 
 export function DialogProvider({ children }: { children: ReactNode }) {
-  const [pending, setPending] = useState<Pending | null>(null);
+  // A queue, not a single slot: a dialog that opens on its own (a rejected push asking to
+  // force) waits behind the one the user is in, instead of replacing it under their hands.
+  const [queue, setQueue] = useState<Pending[]>([]);
+  const pending = queue[0] ?? null;
+  const nextId = useRef(0);
   const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
-  const confirm = useCallback((opts: ConfirmOptions) => new Promise<boolean>((resolve) => setPending({ kind: "confirm", opts, resolve })), []);
-  const prompt = useCallback((opts: PromptOptions) => new Promise<string | null>((resolve) => setPending({ kind: "prompt", opts, resolve })), []);
+  const confirm = useCallback(
+    (opts: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        const id = nextId.current++;
+        setQueue((q) => [...q, { id, kind: "confirm", opts, resolve }]);
+      }),
+    [],
+  );
+  const prompt = useCallback(
+    (opts: PromptOptions) =>
+      new Promise<string | null>((resolve) => {
+        const id = nextId.current++;
+        setQueue((q) => [...q, { id, kind: "prompt", opts, resolve }]);
+      }),
+    [],
+  );
 
   const finish = (v: boolean | string | null) => {
     if (!pending) return;
     if (pending.kind === "confirm") pending.resolve(Boolean(v));
     else pending.resolve(typeof v === "string" ? v : null);
-    setPending(null);
+    setQueue((q) => q.filter((d) => d.id !== pending.id));
   };
   const cancel = () => finish(pending?.kind === "confirm" ? false : null);
 
+  // Stable identity: consumers list `dialogs` in hook deps, so a fresh literal here would
+  // regenerate their callbacks on every dialog open/close.
+  const value = useMemo(() => ({ confirm, prompt }), [confirm, prompt]);
+
   return (
-    <DialogContext.Provider value={{ confirm, prompt }}>
+    <DialogContext.Provider value={value}>
       {children}
       {pending && (
-        <Dialog open onClose={cancel} className="dialog-backdrop" initialFocus={pending.kind === "prompt" ? inputRef : confirmRef}>
+        <Dialog
+          // Keyed so the next queued dialog starts fresh: its own focus target and input state.
+          key={pending.id}
+          open
+          onClose={cancel}
+          className="dialog-backdrop"
+          initialFocus={pending.kind === "prompt" ? inputRef : pending.opts.defaultCancel ? cancelRef : confirmRef}
+        >
           <DialogPanel className="dialog">
             {pending.kind === "prompt" ? (
               <PromptBody opts={pending.opts} onDone={finish} inputRef={inputRef} />
@@ -114,7 +146,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                 <h3>{pending.opts.title}</h3>
                 {pending.opts.message && <p className="dialog-message">{pending.opts.message}</p>}
                 <div className="dialog-actions">
-                  <button className="btn" onClick={() => finish(false)}>
+                  <button ref={cancelRef} className="btn" onClick={() => finish(false)}>
                     {t("common.ui.action.cancel")}
                   </button>
                   <button ref={confirmRef} className={clsx("btn", pending.opts.danger ? "danger" : "primary")} onClick={() => finish(true)}>

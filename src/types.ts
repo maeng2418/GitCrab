@@ -140,7 +140,8 @@ export type Action =
   /** `background`: the auto-fetch; gives up on a stalled connection instead of waiting for it. */
   | { type: "fetch"; prune: boolean; background?: boolean }
   | { type: "pull"; mode: PullMode }
-  | { type: "push" }
+  /** `force`: the offer from a rejected push, passed back unchanged once the user confirmed it. */
+  | { type: "push"; force?: ForcePush }
   | { type: "stashSave"; message: string | null }
   | { type: "stashApply"; index: number }
   | { type: "stashPop"; index: number }
@@ -149,9 +150,19 @@ export type Action =
   | { type: "abortOperation" }
   | { type: "discardAll" };
 
+/** What a force push overwrites: `target` on `remote`, as long as it still points at `expected`. */
+export interface ForcePush {
+  branch: string;
+  remote: string;
+  target: string;
+  expected: string;
+}
+
 export interface Outcome {
   conflicts: boolean;
   message: string;
+  /** The push was rejected because the remote diverged: offer this force push. */
+  forcePush?: ForcePush;
 }
 
 export interface GitConfig {

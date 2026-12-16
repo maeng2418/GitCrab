@@ -208,7 +208,11 @@ export function localBranchMenu(ctx: MenuContext, b: LocalBranch): MenuItem[] {
     ...(b.isHead
       ? [
           { label: "Pull", onClick: () => void ctx.run({ type: "pull", mode: "merge" }) },
-          { label: b.upstream ? `Push → ${b.upstream}` : t("menu.branch.action.pushSetUpstream"), onClick: () => void ctx.run({ type: "push" }) },
+          // A branch tracking a differently named one is not pushed there (see push_target), so do not promise it.
+          {
+            label: !b.upstream ? t("menu.branch.action.pushSetUpstream") : b.upstream.endsWith(`/${b.name}`) ? `Push → ${b.upstream}` : "Push",
+            onClick: () => void ctx.run({ type: "push" }),
+          },
         ]
       : []),
     "separator",
