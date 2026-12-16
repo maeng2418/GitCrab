@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
+import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
@@ -52,6 +53,10 @@ import { FETCH_NOW, GH_REFRESH } from "./components/github/shared";
 import { errorText } from "./errors";
 import { VisibilitySchema } from "./schemas";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
+import { fileMenu, type FileMenuContext } from "./fileMenus";
+import { FileHistoryDialog } from "./components/FileHistoryDialog";
+import { FileBlameDialog } from "./components/FileBlameDialog";
+import { FileEditDialog } from "./components/FileEditDialog";
 
 const WIP = "WIP";
 // Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
@@ -199,6 +204,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Lives here so the WIP row and the staging panel edit the same message, and it survives switching commits.
   const [draft, setDraft] = useState<CommitDraft>(() => templateDraft(prefs));
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
+  // File History / File Blame / Edit file, opened from a changed file's context menu.
+  const [fileDialog, setFileDialog] = useState<{ kind: "history" | "blame" | "edit"; path: string } | null>(null);
   const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null });
   const filterRef = useRef<HTMLInputElement>(null);
   // Fingerprint of the last loaded state; the poll compares against it.
@@ -859,6 +866,55 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     notify("info", t("repo.mergeTool.message.opening"));
     api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
   });
+  const onIgnore = useEvent((patterns: string[]) =>
+    runOp(async () => {
+      await api.ignoreFiles(repo, patterns);
+      notify("info", t("menu.file.message.ignored", { pattern: patterns.join(", ") }));
+    }, undefined, "status"),
+  );
+  const onDeleteFile = useEvent((path: string) => runOp(() => api.deleteFile(repo, path), undefined, "status"));
+  const onSavePatch = useEvent(async (path: string) => {
+    const name = path.split("/").pop() ?? path;
+    try {
+      const dest = await save({ defaultPath: `${name}.patch`, filters: [{ name: "Patch", extensions: ["patch", "diff"] }] });
+      if (!dest) return;
+      await api.saveFilePatch(repo, path, dest);
+      notify("info", t("menu.file.message.patchSaved", { path: dest }));
+    } catch (e) {
+      notify("error", errorText(e));
+    }
+  });
+  const fileMenuCtx: FileMenuContext = useMemo(
+    () => ({
+      repo,
+      run,
+      dialogs,
+      copy: (text, message) => {
+        void navigator.clipboard.writeText(text);
+        notify("info", message);
+      },
+      stage: (paths) => onStage(paths),
+      unstage: (paths) => onUnstage(paths),
+      runOp: (op) => runOp(op, undefined, "status"),
+      ignore: (patterns) => onIgnore(patterns),
+      deleteFile: (path) => void onDeleteFile(path),
+      savePatch: (path) => void onSavePatch(path),
+      openDiffTool: (path, staged) => api.openDiffTool(repo, prefs.diffTool, { kind: "working", path, staged }).catch((e) => notify("error", errorText(e))),
+      openExternal: (path, kind) =>
+        api.openFileExternal(repo, path, kind, kind === "editor" ? prefs.editorCommand : undefined).catch((e) => notify("error", errorText(e))),
+      openHistory: (path) => setFileDialog({ kind: "history", path }),
+      openBlame: (path) => setFileDialog({ kind: "blame", path }),
+      openEdit: (path) => setFileDialog({ kind: "edit", path }),
+    }),
+    [repo, run, dialogs, notify, runOp, onStage, onUnstage, onIgnore, onDeleteFile, onSavePatch, prefs.diffTool, prefs.editorCommand],
+  );
+  const onFileMenu = useEvent((e: React.MouseEvent, file: FileChange, staged: boolean) => {
+    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!statusRef.current?.operation));
+  });
+  const onFileEdited = useEvent(() => {
+    notify("info", t("file.edit.message.saved", { path: fileDialog?.path ?? "" }));
+    void refreshStatus();
+  });
   const onConflictMergeTool = useEvent(() => {
     if (diffTarget) onMergeTool(diffTarget.file.path);
   });
@@ -1103,6 +1159,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                   onDraft={setDraft}
                   onDiscardAll={onDiscardAll}
                   onMergeTool={onMergeTool}
+                  onFileMenu={onFileMenu}
                 />
               ) : selected && selected !== WIP ? (
                 <CommitPanel
@@ -1126,6 +1183,29 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           </>
         )}
       </main>
+      {fileDialog?.kind === "history" && (
+        <FileHistoryDialog
+          repo={repo}
+          path={fileDialog.path}
+          onClose={() => setFileDialog(null)}
+          onSelect={(sha) => {
+            setFileDialog(null);
+            onSelectSha(sha);
+          }}
+        />
+      )}
+      {fileDialog?.kind === "blame" && (
+        <FileBlameDialog
+          repo={repo}
+          path={fileDialog.path}
+          onClose={() => setFileDialog(null)}
+          onSelect={(sha) => {
+            setFileDialog(null);
+            onSelectSha(sha);
+          }}
+        />
+      )}
+      {fileDialog?.kind === "edit" && <FileEditDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSaved={onFileEdited} />}
       {rebaseBase && (
         <InteractiveRebase
           repo={repo}

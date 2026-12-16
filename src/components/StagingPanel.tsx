@@ -21,6 +21,7 @@ function FileRow({
   busy,
   onOpen,
   onAction,
+  onContextMenu,
   extra,
 }: {
   file: FileChange;
@@ -31,11 +32,18 @@ function FileRow({
   busy: boolean;
   onOpen: () => void;
   onAction?: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
   extra?: { label: string; onClick: () => void };
 }) {
   const { dir, name } = label;
   return (
-    <li className={clsx("file-row", active && "active")} style={depth ? { paddingLeft: 10 + depth * 14 } : undefined} onClick={onOpen} title={file.path}>
+    <li
+      className={clsx("file-row", active && "active")}
+      style={depth ? { paddingLeft: 10 + depth * 14 } : undefined}
+      onClick={onOpen}
+      onContextMenu={onContextMenu}
+      title={file.path}
+    >
       <FileStatusIcon status={file.status} />
       <FileLabel dir={dir} name={name} />
       {extra && (
@@ -78,6 +86,8 @@ interface Props {
   onUnstageAll: () => void;
   onCommit: (message: string, stageAllFirst: boolean) => Promise<boolean>;
   onMergeTool: (path: string) => void;
+  /** Right-click menu of one changed file. */
+  onFileMenu: (e: React.MouseEvent, file: FileChange, staged: boolean) => void;
   /** Asks for confirmation, then discards every change. */
   onDiscardAll: () => void;
   /** Commit message draft, shared with the graph's WIP row. */
@@ -182,6 +192,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
                 extra={{ label: mergeTool, onClick: () => props.onMergeTool(f.path) }}
                 onOpen={() => props.onOpenFile(f, false)}
                 onAction={() => props.onStage([f.path])}
+                onContextMenu={(e) => props.onFileMenu(e, f, false)}
               />
             )}
           />
@@ -209,6 +220,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
               actionLabel="Stage"
               onOpen={() => props.onOpenFile(f, false)}
               onAction={() => props.onStage([f.path])}
+              onContextMenu={(e) => props.onFileMenu(e, f, false)}
             />
           )}
         />
@@ -235,6 +247,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
               actionLabel="Unstage"
               onOpen={() => props.onOpenFile(f, true)}
               onAction={() => props.onUnstage([f.path])}
+              onContextMenu={(e) => props.onFileMenu(e, f, true)}
             />
           )}
         />

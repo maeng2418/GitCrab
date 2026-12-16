@@ -280,11 +280,107 @@ pub fn file_at(repo: &Path, sha: &str, path: &str) -> GitResult<FileDiff> {
     Ok(FileDiff { binary: false, hunks, header: Vec::new() })
 }
 
+/// One commit in a file's history ("File History").
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCommit {
+    pub sha: String,
+    pub author: String,
+    pub email: String,
+    pub timestamp: i64,
+    pub subject: String,
+}
+
+/// Commits that touched `path`, newest first, following renames.
+pub fn file_history(repo: &Path, path: &str, limit: usize) -> GitResult<Vec<FileCommit>> {
+    let count = format!("-{limit}");
+    let out = git::run(repo, &["log", "--follow", &count, "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%s%x1e", "--", path])?;
+    let mut commits = Vec::new();
+    // git ends every record with a newline after the separator; drop it before splitting fields.
+    for record in out.split('\x1e').map(str::trim).filter(|r| !r.is_empty()) {
+        let f: Vec<&str> = record.splitn(5, '\x1f').collect();
+        if f.len() < 5 {
+            return Err(GitError(t!("diff.history.error.unreadable", path = path)));
+        }
+        commits.push(FileCommit {
+            sha: f[0].into(),
+            author: f[1].into(),
+            email: f[2].into(),
+            timestamp: f[3].parse().unwrap_or(0),
+            subject: f[4].into(),
+        });
+    }
+    Ok(commits)
+}
+
+/// One blamed line: the commit that last touched it and the line's current text.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameLine {
+    pub sha: String,
+    pub author: String,
+    pub author_time: i64,
+    pub line_no: u32,
+    pub text: String,
+}
+
+/// `git blame --line-porcelain`: every line carries its commit's full headers, then a tab-prefixed text line.
+pub fn file_blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
+    let out = git::run(repo, &["blame", "--line-porcelain", "--", path])?;
+    let mut lines = Vec::new();
+    // Headers of the line being read: (sha, author, author-time, final line number).
+    let mut cur: Option<(String, String, i64, u32)> = None;
+    for line in out.lines() {
+        if let Some(text) = line.strip_prefix('\t') {
+            if let Some((sha, author, author_time, line_no)) = cur.take() {
+                lines.push(BlameLine { sha, author, author_time, line_no, text: text.to_string() });
+            }
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        if let (Some(sha), Some(_orig), Some(final_no)) = (parts.next(), parts.next(), parts.next()) {
+            if sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+                cur = Some((sha.to_string(), String::new(), 0, final_no.parse().unwrap_or(0)));
+                continue;
+            }
+        }
+        if let Some(v) = line.strip_prefix("author ") {
+            if let Some(c) = cur.as_mut() {
+                c.1 = v.to_string();
+            }
+        } else if let Some(v) = line.strip_prefix("author-time ") {
+            if let Some(c) = cur.as_mut() {
+                c.2 = v.parse().unwrap_or(0);
+            }
+        }
+    }
+    Ok(lines)
+}
+
+/// A patch of every uncommitted change to `path` (staged and unstaged together).
+/// An untracked file is diffed against /dev/null; `--binary` keeps binary changes appliable.
+pub fn file_patch(repo: &Path, path: &str) -> GitResult<Vec<u8>> {
+    let tracked = git::run(repo, &["ls-files", "--error-unmatch", "--", path]).is_ok();
+    if !tracked {
+        return git::run_diff_no_index(repo, &["diff", "--no-index", "--binary", "--no-color", "--", "/dev/null", path]);
+    }
+    // Before the first commit there is no HEAD; the staged content is the whole change.
+    let base = if git::head_sha(repo).is_some() { "HEAD" } else { "--cached" };
+    let mut args = vec!["diff", "--binary", "--no-ext-diff", "--no-color"];
+    if base == "--cached" {
+        args.push("--cached");
+    } else {
+        args.push("HEAD");
+    }
+    args.extend(["--", path]);
+    git::run_bytes(repo, &args, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const SAMPLE: &str = "diff --git a/f.txt b/f.txt\nindex 1..2 100644\n--- a/f.txt\n+++ b/f.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n@@ -10,2 +10,3 @@ fn x\n ten\n+ten-and-a-half\n eleven\n\\ No newline at end of file\n";
+    const SAMPLE: &str ="diff --git a/f.txt b/f.txt\nindex 1..2 100644\n--- a/f.txt\n+++ b/f.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n@@ -10,2 +10,3 @@ fn x\n ten\n+ten-and-a-half\n eleven\n\\ No newline at end of file\n";
 
     #[test]
     fn parses_hunks_with_line_numbers() {

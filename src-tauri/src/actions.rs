@@ -54,6 +54,8 @@ pub enum Action {
     Pull { mode: PullMode },
     Push,
     StashSave { message: Option<String> },
+    /// Stashes only the given paths (staged and unstaged changes, untracked included).
+    StashFiles { paths: Vec<String>, message: Option<String> },
     StashApply { index: usize },
     StashPop { index: usize },
     StashDrop { index: usize },
@@ -61,6 +63,8 @@ pub enum Action {
     AbortOperation,
     /// Throws away every staged, unstaged and untracked change (ignored files stay).
     DiscardAll,
+    /// Throws away every change to one file; `orig_path` restores a rename's old path too.
+    DiscardFile { path: String, orig_path: Option<String> },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -261,6 +265,16 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             git::run(repo, &args)?;
             ok(t!("actions.stash.message.saved"))
         }
+        StashFiles { paths, message } => {
+            let mut args = vec!["stash", "push", "--include-untracked"];
+            if let Some(m) = message.as_deref().filter(|m| !m.trim().is_empty()) {
+                args.extend(["-m", m]);
+            }
+            args.push("--");
+            args.extend(paths.iter().map(String::as_str));
+            git::run(repo, &args)?;
+            ok(t!("actions.stash.message.filesSaved", count = paths.len()))
+        }
         StashApply { index } => may_conflict(repo, &["stash", "apply", &format!("stash@{{{index}}}")], &t!("actions.stash.message.applied")),
         StashPop { index } => may_conflict(repo, &["stash", "pop", &format!("stash@{{{index}}}")], &t!("actions.stash.message.popped")),
         StashDrop { index } => {
@@ -294,6 +308,13 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             }
             git::run(repo, &["clean", "-fdq"])?;
             ok(t!("actions.discard.message.done"))
+        }
+        DiscardFile { path, orig_path } => {
+            if status::operation(&git::git_dir(repo)?).is_some() {
+                return Err(GitError(t!("actions.discard.error.inProgress")));
+            }
+            status::discard(repo, &path, orig_path.as_deref())?;
+            ok(t!("actions.discardFile.message.done", path = path))
         }
     }
 }

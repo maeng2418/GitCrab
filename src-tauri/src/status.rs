@@ -176,6 +176,73 @@ pub fn restore_conflict(repo: &Path, path: &str) -> GitResult<()> {
     git::run(repo, &["checkout", "--merge", "--", path]).map(|_| ())
 }
 
+/// Throws away every change to one file, staged and unstaged: the work tree and the index
+/// go back to HEAD. A file HEAD does not know (added or untracked) is removed from disk.
+/// A rename also restores its old path, so the rename is undone as a whole.
+pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()> {
+    work_path(repo, path)?;
+    if let Some(o) = orig_path {
+        work_path(repo, o)?;
+    }
+    let mut paths = vec![path];
+    if let Some(o) = orig_path {
+        paths.push(o);
+    }
+    // Unstage first so the index matches HEAD again; without a commit there is nothing to reset to.
+    let mut args = if git::head_sha(repo).is_some() {
+        vec!["reset", "-q", "HEAD", "--"]
+    } else {
+        vec!["rm", "--cached", "-r", "-q", "--ignore-unmatch", "--"]
+    };
+    args.extend(paths.iter().copied());
+    git::run(repo, &args)?;
+    for p in paths {
+        let in_head = git::head_sha(repo).is_some() && git::run(repo, &["cat-file", "-e", &format!("HEAD:{p}")]).is_ok();
+        if in_head {
+            git::run(repo, &["checkout", "-q", "--", p])?;
+        } else {
+            // Not in HEAD: after the reset it is untracked, so clean removes it from disk.
+            git::run(repo, &["clean", "-fdq", "--", p])?;
+        }
+    }
+    Ok(())
+}
+
+/// Appends ignore patterns to the work tree's .gitignore (created when missing).
+/// Patterns already listed are skipped, so ignoring twice does not duplicate the line.
+pub fn ignore(repo: &Path, patterns: &[String]) -> GitResult<()> {
+    let file = repo.join(".gitignore");
+    let existing = std::fs::read_to_string(&file).unwrap_or_default();
+    let mut add = String::new();
+    for p in patterns {
+        let p = p.trim();
+        if p.is_empty() || p.contains(['\n', '\r']) {
+            return Err(git::GitError(t!("status.ignore.error.invalidPattern", pattern = p)));
+        }
+        if existing.lines().any(|l| l.trim() == p) || add.lines().any(|l| l == p) {
+            continue;
+        }
+        add.push_str(p);
+        add.push('\n');
+    }
+    if add.is_empty() {
+        return Ok(());
+    }
+    let mut text = existing;
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&add);
+    std::fs::write(&file, text).map_err(|e| git::GitError(t!("status.file.error.write", path = ".gitignore", error = e)))
+}
+
+/// Deletes a work tree file ("Delete file"); git then reports it as deleted or gone.
+pub fn delete_file(repo: &Path, path: &str) -> GitResult<()> {
+    let p = work_path(repo, path)?;
+    let result = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+    result.map_err(|e| git::GitError(t!("status.file.error.delete", path = path, error = e)))
+}
+
 #[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitOptions {

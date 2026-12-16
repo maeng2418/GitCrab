@@ -62,6 +62,24 @@ export interface FileDiff {
   hunks: Hunk[];
 }
 
+/** One commit in a file's history (File History). */
+export interface FileCommit {
+  sha: string;
+  author: string;
+  email: string;
+  timestamp: number;
+  subject: string;
+}
+
+/** One blamed line: the commit that last touched it, and the line's current text. */
+export interface BlameLine {
+  sha: string;
+  author: string;
+  authorTime: number;
+  lineNo: number;
+  text: string;
+}
+
 export interface CommitDetail {
   sha: string;
   parents: string[];
@@ -142,12 +160,14 @@ export type Action =
   | { type: "pull"; mode: PullMode }
   | { type: "push" }
   | { type: "stashSave"; message: string | null }
+  | { type: "stashFiles"; paths: string[]; message: string | null }
   | { type: "stashApply"; index: number }
   | { type: "stashPop"; index: number }
   | { type: "stashDrop"; index: number }
   | { type: "continueOperation" }
   | { type: "abortOperation" }
-  | { type: "discardAll" };
+  | { type: "discardAll" }
+  | { type: "discardFile"; path: string; origPath: string | null };
 
 export interface Outcome {
   conflicts: boolean;

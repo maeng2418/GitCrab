@@ -4,7 +4,7 @@ import type { Action, GraphRow, LocalBranch, Outcome, RefLabel, RemoteBranch, Re
 
 export type RunResult = { ok: true; outcome: Outcome } | { ok: false; error: string };
 
-interface DialogsLike {
+export interface DialogsLike {
   confirm: (o: { title: string; message?: string; confirmLabel?: string; danger?: boolean }) => Promise<boolean>;
   prompt: (o: { title: string; label?: string; initial?: string; placeholder?: string; confirmLabel?: string; multiline?: boolean }) => Promise<string | null>;
 }

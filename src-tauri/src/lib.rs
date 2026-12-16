@@ -311,6 +311,50 @@ fn open_external(repo: String, kind: String, command: Option<String>) -> Result<
 }
 
 #[tauri::command]
+async fn ignore_files(repo: String, patterns: Vec<String>) -> Result<(), String> {
+    blocking(move || status::ignore(&PathBuf::from(repo), &patterns)).await
+}
+
+#[tauri::command]
+async fn delete_file(repo: String, path: String) -> Result<(), String> {
+    blocking(move || status::delete_file(&PathBuf::from(repo), &path)).await
+}
+
+#[tauri::command]
+async fn get_file_history(repo: String, path: String, limit: Option<usize>) -> Result<Vec<diff::FileCommit>, String> {
+    blocking(move || diff::file_history(&PathBuf::from(repo), &path, limit.unwrap_or(500))).await
+}
+
+#[tauri::command]
+async fn get_file_blame(repo: String, path: String) -> Result<Vec<diff::BlameLine>, String> {
+    blocking(move || diff::file_blame(&PathBuf::from(repo), &path)).await
+}
+
+/// Writes the file's uncommitted changes as a patch to `dest`, picked in a save dialog.
+#[tauri::command]
+async fn save_file_patch(repo: String, path: String, dest: String) -> Result<(), String> {
+    blocking(move || {
+        let patch = diff::file_patch(&PathBuf::from(repo), &path)?;
+        std::fs::write(&dest, patch).map_err(|e| git::GitError(t!("status.file.error.write", path = dest, error = e)))
+    })
+    .await
+}
+
+/// Opens one work tree file in an external app: the configured editor, the OS default
+/// program, or the file manager with the file selected.
+#[tauri::command]
+fn open_file_external(repo: String, path: String, kind: String, command: Option<String>) -> Result<(), String> {
+    let full = status::work_path(&PathBuf::from(repo), &path).map_err(String::from)?;
+    let command = command.unwrap_or_default();
+    match kind.as_str() {
+        "editor" => external::open_in_editor(&full, &command),
+        "default" => external::open_default(&full),
+        "reveal" => external::reveal_file(&full),
+        other => Err(t!("app.externalTool.error.unknown", tool = other)),
+    }
+}
+
+#[tauri::command]
 async fn get_commit(repo: String, sha: String) -> Result<diff::CommitDetail, String> {
     blocking(move || diff::commit_detail(&PathBuf::from(repo), &sha)).await
 }
@@ -451,6 +495,12 @@ pub fn run() {
             get_commit_diff,
             get_commit_tree,
             get_file_at,
+            ignore_files,
+            delete_file,
+            get_file_history,
+            get_file_blame,
+            save_file_patch,
+            open_file_external,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GitCrab");
@@ -573,6 +623,117 @@ mod integration {
         assert_eq!(std::fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
         assert!(!p.join("staged.txt").exists() && !p.join("dir").exists());
         assert!(p.join("ignored.txt").exists());
+    }
+
+    #[test]
+    fn discard_file_restores_tracked_removes_added_and_untracked() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        // Tracked edit, staged addition and an untracked file: each goes back to nothing/HEAD.
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        fs::write(p.join("added.txt"), "new\n").unwrap();
+        status::stage(p, &["added.txt".into()]).unwrap();
+        fs::write(p.join("untracked.txt"), "u\n").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "a.txt".into(), orig_path: None }).unwrap();
+        actions::execute(p, Action::DiscardFile { path: "added.txt".into(), orig_path: None }).unwrap();
+        actions::execute(p, Action::DiscardFile { path: "untracked.txt".into(), orig_path: None }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("added.txt").exists() && !p.join("untracked.txt").exists());
+        assert!(status::load(p).unwrap().is_clean());
+
+        // A rename is undone as a whole: the old path comes back, the new one goes.
+        sh(p, &["mv", "a.txt", "renamed.txt"]);
+        let st = status::load(p).unwrap();
+        let renamed = st.staged.iter().find(|f| f.path == "renamed.txt").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "renamed.txt".into(), orig_path: renamed.orig_path.clone() }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("renamed.txt").exists());
+        assert!(status::load(p).unwrap().is_clean());
+
+        // Paths outside the work tree are refused.
+        assert!(actions::execute(p, Action::DiscardFile { path: "../x".into(), orig_path: None }).is_err());
+    }
+
+    #[test]
+    fn ignore_appends_patterns_once_and_hides_untracked() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        fs::write(p.join("note.log"), "x\n").unwrap();
+        status::ignore(p, &["note.log".into(), "*.tmp".into()]).unwrap();
+        status::ignore(p, &["note.log".into()]).unwrap();
+        let text = fs::read_to_string(p.join(".gitignore")).unwrap();
+        assert_eq!(text, "note.log\n*.tmp\n");
+        assert!(status::load(p).unwrap().unstaged.iter().all(|f| f.path != "note.log"));
+        // An existing .gitignore without a trailing newline keeps its last line intact.
+        fs::write(p.join(".gitignore"), "keep.log").unwrap();
+        status::ignore(p, &["other.log".into()]).unwrap();
+        assert_eq!(fs::read_to_string(p.join(".gitignore")).unwrap(), "keep.log\nother.log\n");
+        assert!(status::ignore(p, &["bad\npattern".into()]).is_err());
+    }
+
+    #[test]
+    fn stash_files_leaves_other_changes_alone() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        write_commit(p, "b.txt", "two\n", "two");
+        fs::write(p.join("a.txt"), "dirty a\n").unwrap();
+        fs::write(p.join("b.txt"), "dirty b\n").unwrap();
+        fs::write(p.join("new.txt"), "untracked\n").unwrap();
+        actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into(), "new.txt".into()], message: Some("only a".into()) }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("new.txt").exists());
+        assert_eq!(fs::read_to_string(p.join("b.txt")).unwrap(), "dirty b\n");
+        let stashes = refs::load(p).unwrap().stashes;
+        assert_eq!(stashes.len(), 1);
+        assert!(stashes[0].message.contains("only a"));
+        actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "dirty a\n");
+        assert_eq!(fs::read_to_string(p.join("new.txt")).unwrap(), "untracked\n");
+    }
+
+    #[test]
+    fn file_patch_history_and_blame_describe_one_file() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        write_commit(p, "a.txt", "one\ntwo\n", "second");
+        fs::write(p.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+        fs::write(p.join("new.txt"), "fresh\n").unwrap();
+
+        let patch = String::from_utf8(diff::file_patch(p, "a.txt").unwrap()).unwrap();
+        assert!(patch.contains("+three"), "{patch}");
+        assert!(!patch.contains("-one\n"), "committed lines stay: {patch}");
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt").unwrap()).unwrap();
+        assert!(untracked.contains("+fresh"), "{untracked}");
+
+        let history = diff::file_history(p, "a.txt", 100).unwrap();
+        assert_eq!(history.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["second", "first"]);
+        assert!(history[0].author == "Tester");
+
+        let blame = diff::file_blame(p, "a.txt").unwrap();
+        assert_eq!(blame.len(), 3);
+        assert_eq!(blame[0].line_no, 1);
+        assert_eq!(blame[2].text, "three");
+        // The uncommitted line blames to the zero sha, committed lines to their commit.
+        assert_eq!(blame[2].sha, "0".repeat(40));
+        assert_eq!(blame[0].sha, history[1].sha);
+        assert_eq!(blame[1].sha, history[0].sha);
+    }
+
+    #[test]
+    fn delete_file_removes_it_from_the_work_tree() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        status::delete_file(p, "a.txt").unwrap();
+        assert!(!p.join("a.txt").exists());
+        assert_eq!(status::load(p).unwrap().unstaged[0].status, "D");
+        assert!(status::delete_file(p, "../outside").is_err());
     }
 
     #[test]

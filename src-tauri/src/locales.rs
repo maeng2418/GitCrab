@@ -41,6 +41,8 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("actions.operation.message.aborted", "{op} 중단", "Aborted {op}", "已中止 {op}", "{op} を中止しました"),
     ("actions.discard.error.inProgress", "머지/리베이스 진행 중에는 변경을 버릴 수 없습니다. 먼저 작업을 중단하세요", "Cannot discard changes while a merge or rebase is in progress. Abort the operation first", "合并/变基进行中无法丢弃更改。请先中止操作", "マージ/リベースの進行中は変更を破棄できません。先に操作を中止してください"),
     ("actions.discard.message.done", "모든 변경을 버렸습니다", "Discarded all changes", "已丢弃所有更改", "すべての変更を破棄しました"),
+    ("actions.discardFile.message.done", "{path} 변경을 버렸습니다", "Discarded changes to {path}", "已丢弃 {path} 的更改", "{path} の変更を破棄しました"),
+    ("actions.stash.message.filesSaved", "파일 {count}개를 stash에 저장", "Stashed {count} file(s)", "已将 {count} 个文件保存到 stash", "{count} 個のファイルを stash に保存しました"),
     // undo (undo labels and undo/redo results, undo.rs)
     ("undo.checkout.label", "{target} 체크아웃", "Checkout {target}", "检出 {target}", "{target} のチェックアウト"),
     ("undo.branch.label.created", "브랜치 {name} 생성", "Create branch {name}", "创建分支 {name}", "ブランチ {name} の作成"),
@@ -122,12 +124,15 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("diff.commit.error.unreadable", "커밋을 읽을 수 없습니다: {sha}", "Could not read the commit: {sha}", "无法读取提交：{sha}", "コミットを読み取れません: {sha}"),
     ("diff.image.error.tooLarge", "이미지가 너무 커서 표시할 수 없습니다 (10MB 초과)", "The image is too large to display (over 10 MB)", "图片过大，无法显示（超过 10 MB）", "画像が大きすぎて表示できません（10 MB 超）"),
     ("diff.hunk.label.unchanged", "@@ -1,{n} +1,{n} @@ (변경 없음)", "@@ -1,{n} +1,{n} @@ (no changes)", "@@ -1,{n} +1,{n} @@ (无更改)", "@@ -1,{n} +1,{n} @@ (変更なし)"),
+    ("diff.history.error.unreadable", "파일 기록을 읽을 수 없습니다: {path}", "Could not read the file history: {path}", "无法读取文件历史：{path}", "ファイル履歴を読み取れません: {path}"),
     // status (working tree and commit, status.rs)
     ("status.file.error.outside", "저장소 밖의 경로입니다: {path}", "The path is outside the repository: {path}", "路径位于仓库之外：{path}", "リポジトリの外のパスです: {path}"),
     ("status.file.error.read", "파일을 읽을 수 없습니다: {path} ({error})", "Could not read the file: {path} ({error})", "无法读取文件：{path}（{error}）", "ファイルを読み取れません: {path}（{error}）"),
     ("status.file.error.write", "파일을 저장할 수 없습니다: {path} ({error})", "Could not save the file: {path} ({error})", "无法保存文件：{path}（{error}）", "ファイルを保存できません: {path}（{error}）"),
     ("status.file.error.notText", "텍스트 파일이 아니라 편집할 수 없습니다: {path}", "Not a text file, so it cannot be edited: {path}", "不是文本文件，无法编辑：{path}", "テキストファイルではないため編集できません: {path}"),
     ("status.commit.error.emptyMessage", "커밋 메시지가 비어 있습니다", "The commit message is empty", "提交信息为空", "コミットメッセージが空です"),
+    ("status.file.error.delete", "파일을 삭제할 수 없습니다: {path} ({error})", "Could not delete the file: {path} ({error})", "无法删除文件：{path}（{error}）", "ファイルを削除できません: {path}（{error}）"),
+    ("status.ignore.error.invalidPattern", "ignore 패턴으로 쓸 수 없습니다: {pattern}", "Not a valid ignore pattern: {pattern}", "不是有效的 ignore 规则：{pattern}", "ignore パターンとして使用できません: {pattern}"),
     // newrepo (clone, init and the GitHub repository list, newrepo.rs)
     ("newrepo.folder.error.invalidName", "폴더 이름으로 쓸 수 없습니다: {name}", "Not a valid folder name: {name}", "不能用作文件夹名称：{name}", "フォルダ名として使用できません: {name}"),
     ("newrepo.folder.error.missing", "폴더가 없습니다: {path}", "Folder does not exist: {path}", "文件夹不存在：{path}", "フォルダがありません: {path}"),

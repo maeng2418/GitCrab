@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Action, RebasePlan, CommitDetail, FileDiff, Fingerprint, GitConfig, Outcome, RepoState, StatusState, Visibility } from "./types";
+import type { Action, RebasePlan, BlameLine, CommitDetail, FileCommit, FileDiff, Fingerprint, GitConfig, Outcome, RepoState, StatusState, Visibility } from "./types";
 
 export interface RemoteRepo {
   owner: string;
@@ -75,6 +75,15 @@ export const api = {
   gitConfig: (repo: string | null) => invoke<GitConfig>("get_git_config", { repo }),
   setGitConfig: (repo: string | null, scope: "global" | "local", key: string, value: string | null) => invoke<void>("set_git_config", { repo, scope, key, value }),
   openExternal: (repo: string, kind: "editor" | "terminal" | "folder", command?: string) => invoke<void>("open_external", { repo, kind, command }),
+  /** Opens one work tree file: configured editor, OS default program, or file manager (selected). */
+  openFileExternal: (repo: string, path: string, kind: "editor" | "default" | "reveal", command?: string) => invoke<void>("open_file_external", { repo, path, kind, command }),
+  /** Appends patterns to the work tree .gitignore. */
+  ignoreFiles: (repo: string, patterns: string[]) => invoke<void>("ignore_files", { repo, patterns }),
+  deleteFile: (repo: string, path: string) => invoke<void>("delete_file", { repo, path }),
+  fileHistory: (repo: string, path: string, limit?: number) => invoke<FileCommit[]>("get_file_history", { repo, path, limit }),
+  fileBlame: (repo: string, path: string) => invoke<BlameLine[]>("get_file_blame", { repo, path }),
+  /** Writes the file's uncommitted changes as a patch to `dest` (picked in a save dialog). */
+  saveFilePatch: (repo: string, path: string, dest: string) => invoke<void>("save_file_patch", { repo, path, dest }),
   detectEditors: () => invoke<EditorApp[]>("detect_editors"),
   resolveEditorApp: (path: string) => invoke<string>("resolve_editor_app", { path }),
 };

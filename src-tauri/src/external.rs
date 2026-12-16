@@ -139,6 +139,28 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     spawn(Command::new(opener).arg(path))
 }
 
+/// Opens a file with the program the OS associates with its type.
+pub fn open_default(path: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        spawn(Command::new("open").arg(path))
+    } else if cfg!(target_os = "windows") {
+        spawn(Command::new("cmd").args(["/C", "start", ""]).arg(path))
+    } else {
+        spawn(Command::new("xdg-open").arg(path))
+    }
+}
+
+/// Shows a file selected in the file manager (Finder / Explorer); Linux opens its folder.
+pub fn reveal_file(path: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        spawn(Command::new("open").arg("-R").arg(path))
+    } else if cfg!(target_os = "windows") {
+        spawn(Command::new("explorer").arg("/select,").arg(path))
+    } else {
+        spawn(Command::new("xdg-open").arg(path.parent().unwrap_or(path)))
+    }
+}
+
 /// What to show in the external diff tool.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
