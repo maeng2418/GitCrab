@@ -43,6 +43,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("actions.discard.message.done", "모든 변경을 버렸습니다", "Discarded all changes", "已丢弃所有更改", "すべての変更を破棄しました"),
     ("actions.discardFile.message.done", "{path} 변경을 버렸습니다", "Discarded changes to {path}", "已丢弃 {path} 的更改", "{path} の変更を破棄しました"),
     ("actions.stash.message.filesSaved", "파일 {count}개를 stash에 저장", "Stashed {count} file(s)", "已将 {count} 个文件保存到 stash", "{count} 個のファイルを stash に保存しました"),
+    ("actions.stash.error.nothingSaved", "stash에 저장할 변경이 없습니다", "There were no changes to stash", "没有可保存到 stash 的更改", "stash に保存する変更がありません"),
     ("actions.stash.error.oldPathTaken", "이름 변경 전 경로에 다른 파일이 있어 stash할 수 없습니다: {path}. 그 파일을 옮기거나 지운 뒤 다시 시도하세요", "Cannot stash the rename: another file now exists at the old path {path}. Move or delete it, then try again", "无法 stash 此重命名：旧路径 {path} 上已有其他文件。请移动或删除该文件后重试", "この名前変更を stash できません: 元のパス {path} に別のファイルがあります。そのファイルを移動または削除してから再試行してください"),
     // undo (undo labels and undo/redo results, undo.rs)
     ("undo.checkout.label", "{target} 체크아웃", "Checkout {target}", "检出 {target}", "{target} のチェックアウト"),
@@ -134,6 +135,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("status.commit.error.emptyMessage", "커밋 메시지가 비어 있습니다", "The commit message is empty", "提交信息为空", "コミットメッセージが空です"),
     ("status.file.error.delete", "파일을 삭제할 수 없습니다: {path} ({error})", "Could not delete the file: {path} ({error})", "无法删除文件：{path}（{error}）", "ファイルを削除できません: {path}（{error}）"),
     ("status.file.error.deleteFolder", "폴더라서 여기서 삭제할 수 없습니다: {path}", "This is a folder, so it cannot be deleted from here: {path}", "这是文件夹，无法在此删除：{path}", "フォルダのため、ここからは削除できません: {path}"),
+    ("status.discard.error.repository", "저장소(submodule 또는 중첩 저장소)는 여기서 되돌릴 수 없습니다: {path}", "This is a repository (a submodule or a nested repository), so it cannot be discarded from here: {path}", "这是一个仓库（子模块或嵌套仓库），无法在此丢弃：{path}", "リポジトリ（サブモジュールまたはネストされたリポジトリ）のため、ここからは破棄できません: {path}"),
     ("status.discard.error.oldPathTaken", "이름 변경 전 경로에 다른 파일이 있어 되돌릴 수 없습니다: {path}. 그 파일을 옮기거나 지운 뒤 다시 시도하세요", "Cannot undo the rename: another file now exists at the old path {path}. Move or delete it, then try again", "无法撤销重命名：旧路径 {path} 上已有其他文件。请移动或删除该文件后重试", "名前変更を元に戻せません: 元のパス {path} に別のファイルがあります。そのファイルを移動または削除してから再試行してください"),
     ("status.discard.error.pathTaken", "이 경로를 다른 파일이나 폴더가 차지하고 있어 되돌릴 수 없습니다: {path}. 옮기거나 지운 뒤 다시 시도하세요", "Cannot discard: something else now exists at {path}. Move or delete it, then try again", "无法丢弃：路径 {path} 已被其他文件或文件夹占用。请移动或删除后重试", "破棄できません: パス {path} に別のファイルまたはフォルダがあります。移動または削除してから再試行してください"),
     ("status.ignore.error.invalidPattern", "ignore 패턴으로 쓸 수 없습니다: {pattern}", "Not a valid ignore pattern: {pattern}", "不是有效的 ignore 规则：{pattern}", "ignore パターンとして使用できません: {pattern}"),

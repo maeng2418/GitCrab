@@ -20,6 +20,14 @@ describe("line endings of an edited file", () => {
     expect(save(raw, (t) => t.replace("two", "TWO"))).toBe("one\nTWO\r\nthree\nfour\n");
   });
 
+  it("follows lines that moved when others were removed and added", () => {
+    const raw = "A\nB\r\nC\nD\n";
+    // Same number of lines as before, yet every line sits one place higher.
+    expect(save(raw, (t) => t.replace("A\n", "") + "E\n")).toBe("B\r\nC\nD\nE\n");
+    expect(save(raw, (t) => "new\n" + t.replace("D\n", ""))).toBe("new\nA\nB\r\nC\n");
+    expect(save(raw, (t) => t.replace("B", "b").replace("C", "c"))).toBe("A\nb\r\nc\nD\n");
+  });
+
   it("keeps a lone carriage return where the edit did not reach", () => {
     expect(save("a\rb\nc\n", (t) => t.replace("c", "C"))).toBe("a\rb\nC\n");
     expect(save("a\rb\r", (t) => t.replace("b", "B\nc"))).toBe("a\rB\rc\r");

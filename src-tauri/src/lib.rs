@@ -992,6 +992,74 @@ mod integration {
     }
 
     #[test]
+    fn a_stash_on_a_rewritten_tip_of_a_hidden_branch_does_not_bring_its_commits_back() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        sh(p, &["checkout", "-q", "-b", "feature"]);
+        write_commit(p, "a.txt", "two\n", "feature 1");
+        write_commit(p, "a.txt", "three\n", "feature 2");
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "on old tip"]);
+        // The stash base is no longer on any branch, but the commit under it is only on `feature`.
+        sh(p, &["commit", "-q", "--amend", "-m", "feature 2 rewritten"]);
+        sh(p, &["checkout", "-q", "main"]);
+
+        let hidden = graph::Visibility { solo: vec![], hidden: vec!["refs/heads/feature".into()] };
+        let rows: Vec<String> = graph::load(p, 100, &hidden).unwrap().rows.iter().map(|r| r.subject.clone()).collect();
+        assert_eq!(rows, ["first"]);
+        assert_eq!(graph::load(p, 100, &Default::default()).unwrap().rows.iter().filter(|r| r.stash.is_some()).count(), 1);
+    }
+
+    #[test]
+    fn a_stashed_file_with_glob_characters_shows_its_own_diff() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "i.txt", "one\n", "first");
+        fs::write(p.join("i.txt"), "dirty\n").unwrap();
+        fs::write(p.join("[id].txt"), "brand new\n").unwrap();
+        sh(p, &["stash", "push", "-q", "--include-untracked"]);
+        let stash = git::run(p, &["rev-parse", "refs/stash"]).unwrap().trim().to_string();
+        let untracked = git::run(p, &["rev-parse", "refs/stash^3"]).unwrap().trim().to_string();
+        // As a glob "[id].txt" also matches the changed "i.txt"; taken literally it is the new file.
+        assert_eq!(diff::commit_sides(p, &stash, "[id].txt").unwrap().1, untracked);
+        let d = diff::commit_file(p, &stash, "[id].txt", None, false).unwrap();
+        let text: Vec<&str> = d.hunks.iter().flat_map(|h| h.lines.iter().map(|l| l.text.as_str())).collect();
+        assert_eq!(text, ["brand new"]);
+    }
+
+    #[test]
+    fn discard_and_stash_say_so_when_they_cannot_act_on_a_repository_row() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        // A repository inside the work tree, committed as a submodule entry, then moved on by a commit.
+        let sub = p.join("sub");
+        fs::create_dir(&sub).unwrap();
+        sh(&sub, &["init", "-q", "-b", "main"]);
+        for (k, v) in [("user.name", "Tester"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+            sh(&sub, &["config", k, v]);
+        }
+        write_commit(&sub, "s.txt", "one\n", "sub first");
+        sh(p, &["-c", "advice.addEmbeddedRepo=false", "add", "sub"]);
+        status::commit(p, "add sub").unwrap();
+        write_commit(&sub, "s.txt", "two\n", "sub second");
+        assert_eq!(status::load(p).unwrap().unstaged.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["sub"]);
+
+        assert!(actions::execute(p, Action::DiscardFile { path: "sub".into(), orig_path: None }).is_err());
+        assert!(actions::execute(p, Action::StashFiles { paths: vec!["sub".into()], message: None }).is_err());
+        assert_eq!(fs::read_to_string(sub.join("s.txt")).unwrap(), "two\n");
+
+        // A file added past .gitignore is still the file to remove.
+        fs::write(p.join(".gitignore"), "*.log\n").unwrap();
+        fs::write(p.join("x.log"), "log\n").unwrap();
+        sh(p, &["add", "-f", "x.log"]);
+        actions::execute(p, Action::DiscardFile { path: "x.log".into(), orig_path: None }).unwrap();
+        assert!(!p.join("x.log").exists());
+    }
+
+    #[test]
     fn hiding_a_ref_keeps_a_stash_whose_base_no_ref_reaches() {
         let dir = init();
         let p = dir.path();

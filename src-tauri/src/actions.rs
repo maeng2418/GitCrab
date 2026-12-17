@@ -295,6 +295,9 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 for p in &paths {
                     status::discard(repo, p, None)?;
                 }
+            } else if stash_tip() == before {
+                // git exits 0 with "No local changes to save": a submodule row, or one that went stale.
+                return Err(GitError(t!("actions.stash.error.nothingSaved")));
             }
             ok(t!("actions.stash.message.filesSaved", count = paths.len()))
         }

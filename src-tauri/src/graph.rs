@@ -275,7 +275,8 @@ pub fn labels(refs: &refs::Refs, current: Option<&str>) -> HashMap<String, Vec<R
 
 /// The stashes to walk. A stash made on commits that only hidden refs reach is left out: walking
 /// it would bring those commits back into the graph. One whose base no ref reaches at all (the
-/// commit was amended or rebased away, its branch deleted) hides nothing and stays.
+/// commit was amended or rebased away, its branch deleted) stays, unless the commits under that
+/// base are hidden ones: then walking it would bring them back just the same.
 fn visible_stashes(repo: &Path, revs: &[String], hidden: &[String], stashes: &[refs::Stash]) -> Vec<String> {
     let all = || stashes.iter().map(|s| s.sha.clone()).collect();
     if hidden.is_empty() || stashes.is_empty() {
@@ -302,7 +303,20 @@ fn visible_stashes(repo: &Path, revs: &[String], hidden: &[String], stashes: &[r
     if bases.len() != stashes.len() {
         return all();
     }
-    stashes.iter().zip(bases).filter(|(_, base)| !hidden_only.contains(base)).map(|(s, _)| s.sha.clone()).collect()
+    let kept: Vec<(&refs::Stash, &str)> = stashes.iter().zip(bases).filter(|(_, base)| !hidden_only.contains(base)).collect();
+    // Whether walking these bases shows a hidden commit: one of them is on a rewritten tip of a hidden branch.
+    let brings_hidden = |bases: &[&str]| {
+        let mut args = vec!["rev-list"];
+        args.extend(bases);
+        args.push("--not");
+        args.extend(revs.iter().map(String::as_str));
+        args.push("--");
+        git::run(repo, &args).is_ok_and(|out| out.lines().any(|c| hidden_only.contains(c)))
+    };
+    // One call settles the usual case (no such stash); only then is each stash asked about.
+    let together: Vec<&str> = kept.iter().map(|(_, base)| *base).collect();
+    let suspect = !together.is_empty() && brings_hidden(&together);
+    kept.iter().filter(|(_, base)| !suspect || !brings_hidden(&[*base])).map(|(s, _)| s.sha.clone()).collect()
 }
 
 /// Runs `git log` for the walked refs. `visibility.solo` must already be filtered to existing refs.

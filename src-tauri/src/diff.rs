@@ -210,7 +210,7 @@ pub fn commit_sides(repo: &Path, sha: &str, path: &str) -> GitResult<(String, St
         // A path can be in both (`git rm --cached` leaves a tracked file untracked on disk):
         // what the stash itself changed wins, as it does in the file list.
         let in_untracked = git::run(repo, &["cat-file", "-e", &format!("{untracked}:{path}")]).is_ok();
-        if in_untracked && git::run(repo, &["diff", "--quiet", &base, sha, "--", path]).is_ok() {
+        if in_untracked && git::run(repo, &["--literal-pathspecs", "diff", "--quiet", &base, sha, "--", path]).is_ok() {
             return Ok((empty_tree(repo)?, untracked));
         }
     }
@@ -276,7 +276,8 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
 
 pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>, full: bool) -> GitResult<FileDiff> {
     let (base, sha) = commit_sides(repo, sha, path)?;
-    let mut args = vec!["diff"];
+    // Literal paths: "[id].tsx" must not show the diff of "i.tsx".
+    let mut args = vec!["--literal-pathspecs", "diff"];
     args.extend(DIFF_FLAGS);
     if full {
         args.push(FULL_CONTEXT);

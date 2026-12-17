@@ -204,6 +204,18 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
         paths.push(o);
     }
     let has_head = git::head_sha(repo).is_some();
+    // A submodule or a nested repository is not a file: checkout and clean leave it as it is, so
+    // refuse instead of reporting a discard that did nothing. A submodule is mode 160000 in the
+    // index or in HEAD; a nested repository is a directory that HEAD has no file for.
+    for p in paths.iter().copied() {
+        let staged = git::run(repo, &["--literal-pathspecs", "ls-files", "--stage", "--", p]).unwrap_or_default();
+        let head = if has_head { git::run(repo, &["ls-tree", "HEAD", "--", p.trim_end_matches('/')]).unwrap_or_default() } else { String::new() };
+        let gitlink = staged.lines().chain(head.lines()).any(|l| l.starts_with("160000 ") && l.split('\t').nth(1) == Some(p.trim_end_matches('/')));
+        let nested = p.ends_with('/') && std::fs::symlink_metadata(repo.join(p)).is_ok_and(|m| m.is_dir());
+        if gitlink || nested {
+            return Err(git::GitError(t!("status.discard.error.repository", path = p)));
+        }
+    }
     // A file in HEAD is checked out again. A directory in HEAD is not a file to restore: an untracked
     // file that took its place is only removed, so the files deleted under it stay deleted.
     let restored = |p: &str| has_head && git::run(repo, &["cat-file", "-t", &format!("HEAD:{p}")]).is_ok_and(|t| t.trim() != "tree");
@@ -236,7 +248,8 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
             git::run(repo, &["--literal-pathspecs", "checkout", "-q", "--", p])?;
         } else {
             // Not in HEAD: after the reset it is untracked, so clean removes it from disk.
-            git::run(repo, &["--literal-pathspecs", "clean", "-fdq", "--", p])?;
+            // -x: a file added with `add -f` is ignored once unstaged, and is still the file to remove.
+            git::run(repo, &["--literal-pathspecs", "clean", "-fdqx", "--", p])?;
         }
     }
     Ok(())
