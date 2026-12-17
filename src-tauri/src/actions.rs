@@ -276,6 +276,13 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             args.extend(paths.iter().map(String::as_str));
             // A staged rename is stashed whole: without its old path the deletion would stay behind.
             let sources: Vec<String> = paths.iter().filter_map(|p| status::rename_source(repo, p)).filter(|s| !paths.contains(s)).collect();
+            // An untracked file created at the old path would be stashed too and then block the pop.
+            for s in &sources {
+                let taken = git::run(repo, &["--literal-pathspecs", "ls-files", "--others", "-z", "--", s])?;
+                if !taken.is_empty() {
+                    return Err(GitError(t!("actions.stash.error.oldPathTaken", path = s)));
+                }
+            }
             args.extend(sources.iter().map(String::as_str));
             let stash_tip = || git::run(repo, &["rev-parse", "-q", "--verify", "refs/stash"]).ok();
             let before = stash_tip();

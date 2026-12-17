@@ -381,7 +381,8 @@ pub fn file_blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
         }
         let mut parts = line.split_whitespace();
         if let (Some(sha), Some(_orig), Some(final_no)) = (parts.next(), parts.next(), parts.next()) {
-            if sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+            // 40 hex digits for SHA-1, 64 in a SHA-256 repository.
+            if matches!(sha.len(), 40 | 64) && sha.chars().all(|c| c.is_ascii_hexdigit()) {
                 cur = Some((sha.to_string(), String::new(), 0, final_no.parse().unwrap_or(0)));
                 continue;
             }
@@ -411,12 +412,13 @@ pub fn file_patch(repo: &Path, path: &str) -> GitResult<Vec<u8>> {
         // `diff --no-index` exits 1 both for "differs" and for a missing file; rule the latter out first.
         std::fs::symlink_metadata(crate::status::work_path(repo, path)?)
             .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?;
-        return git::run_diff_no_index(repo, &["diff", "--no-index", "--binary", "--no-color", "--", "/dev/null", path]);
+        return git::run_diff_no_index(repo, &["diff", "--no-index", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path]);
     }
-    // Before the first commit there is no HEAD; the staged content is the whole change.
-    let base = if has_head { "HEAD" } else { "--cached" };
+    // Before the first commit there is no HEAD; the empty tree stands in, so unstaged edits still count.
+    let empty_tree = if has_head { String::new() } else { git::run_with_stdin(repo, &["hash-object", "-t", "tree", "--stdin"], b"")?.trim().to_string() };
+    let base = if has_head { "HEAD" } else { empty_tree.as_str() };
     let source = crate::status::rename_source(repo, path);
-    let mut args = vec!["--literal-pathspecs", "diff", "--binary", "--no-ext-diff", "--no-color", "-M", base, "--", path];
+    let mut args = vec!["--literal-pathspecs", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "-M", base, "--", path];
     args.extend(source.as_deref());
     git::run_bytes(repo, &args, None)
 }

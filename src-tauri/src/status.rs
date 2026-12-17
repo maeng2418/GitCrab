@@ -185,6 +185,7 @@ pub fn rename_source(repo: &Path, path: &str) -> Option<String> {
 
 /// Throws away every change to one file, staged and unstaged: the work tree and the index
 /// go back to HEAD. A file HEAD does not know (added or untracked) is removed from disk.
+/// Untracked files under a path that HEAD holds as a file are never removed: the discard is refused.
 /// A rename also restores its old path, so the rename is undone as a whole; the old path is
 /// looked up when the caller does not know it (the unstaged side of a renamed file).
 pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()> {
@@ -212,9 +213,18 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
     };
     args.extend(paths.iter().copied());
     git::run(repo, &args)?;
+    // A file in HEAD is checked out again. A directory in HEAD is not a file to restore: an untracked
+    // file that took its place is only removed, so the files deleted under it stay deleted.
+    let restored = |p: &str| has_head && git::run(repo, &["cat-file", "-t", &format!("HEAD:{p}")]).is_ok_and(|t| t.trim() != "tree");
+    // Checkout replaces whatever sits at the path, also a directory of untracked files: refuse first.
+    for p in paths.iter().copied().filter(|p| restored(p)) {
+        let taken = git::run(repo, &["--literal-pathspecs", "ls-files", "--others", "-z", "--", p])?;
+        if !taken.is_empty() {
+            return Err(git::GitError(t!("status.discard.error.pathTaken", path = p)));
+        }
+    }
     for p in paths {
-        let in_head = has_head && git::run(repo, &["cat-file", "-e", &format!("HEAD:{p}")]).is_ok();
-        if in_head {
+        if restored(p) {
             git::run(repo, &["--literal-pathspecs", "checkout", "-q", "--", p])?;
         } else {
             // Not in HEAD: after the reset it is untracked, so clean removes it from disk.

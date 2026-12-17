@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useDialogs } from "./Dialogs";
 import { t } from "../i18n";
 import { errorText } from "../errors";
+import { joinEols, splitEols, type SplitText } from "../lineEndings";
 
 interface Props {
   repo: string;
@@ -17,9 +18,8 @@ interface Props {
 export function FileEditDialog({ repo, path, onClose, onSaved }: Props) {
   const dialogs = useDialogs();
   const [text, setText] = useState<string | null>(null);
-  const [original, setOriginal] = useState("");
-  // A textarea only knows "\n"; the file's own line ending is put back on save.
-  const [eol, setEol] = useState("\n");
+  // A textarea only knows "\n"; each line's own ending is put back on save.
+  const [original, setOriginal] = useState<SplitText>({ text: "", eols: [] });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -29,10 +29,9 @@ export function FileEditDialog({ repo, path, onClose, onSaved }: Props) {
       .readWorkingFile(repo, path)
       .then((s) => {
         if (stale) return;
-        const lf = s.replace(/\r\n/g, "\n");
-        setEol(s.includes("\r\n") ? "\r\n" : "\n");
-        setText(lf);
-        setOriginal(lf);
+        const split = splitEols(s);
+        setText(split.text);
+        setOriginal(split);
       })
       .catch((e) => !stale && setError(errorText(e)));
     return () => {
@@ -40,13 +39,14 @@ export function FileEditDialog({ repo, path, onClose, onSaved }: Props) {
     };
   }, [repo, path]);
 
-  const dirty = text !== null && text !== original;
+  const dirty = text !== null && text !== original.text;
   const save = async () => {
     if (text === null || saving || !dirty) return;
     setSaving(true);
     try {
-      await api.writeWorkingFile(repo, path, text.replace(/\r\n/g, "\n").split("\n").join(eol));
-      setOriginal(text);
+      const saved = joinEols(original, text);
+      await api.writeWorkingFile(repo, path, saved);
+      setOriginal(splitEols(saved));
       onSaved();
     } catch (e) {
       setError(errorText(e));
