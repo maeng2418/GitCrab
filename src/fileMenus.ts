@@ -61,6 +61,7 @@ async function stashFlow(ctx: FileMenuContext, path: string) {
     title: t("menu.file.title.stash", { path }),
     placeholder: t("menu.stash.placeholder.message"),
     confirmLabel: "Stash",
+    allowEmpty: true,
   });
   if (message !== null) await ctx.run({ type: "stashFiles", paths: [path], message: message.trim() || null });
 }

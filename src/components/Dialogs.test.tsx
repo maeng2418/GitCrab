@@ -11,6 +11,7 @@ function Harness({ onResult }: { onResult: (v: boolean | string | null) => void 
     <>
       <button onClick={() => void confirm({ title: "Delete branch?", message: "This cannot be undone.", danger: true }).then(onResult)}>ask confirm</button>
       <button onClick={() => void prompt({ title: "New name", initial: "old", validate: (v) => (v === "taken" ? "Already taken" : null) }).then(onResult)}>ask prompt</button>
+      <button onClick={() => void prompt({ title: "Stash name", allowEmpty: true }).then(onResult)}>ask optional</button>
     </>
   );
 }
@@ -98,6 +99,14 @@ describe("prompt", () => {
     fireEvent.submit(input.closest("form")!);
     expect(await screen.findByText("Already taken")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("submits an empty value when the field is optional", async () => {
+    const { onResult } = setup();
+    fireEvent.click(screen.getByText("ask optional"));
+    const input = await screen.findByRole("textbox");
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(onResult).toHaveBeenCalledWith(""));
   });
 
   it("resolves null on Escape", async () => {

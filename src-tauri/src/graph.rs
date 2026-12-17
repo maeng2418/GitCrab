@@ -273,16 +273,45 @@ pub fn labels(refs: &refs::Refs, current: Option<&str>) -> HashMap<String, Vec<R
     map
 }
 
+/// The stashes to walk. With hidden refs, a stash made on commits that only hidden refs reach is
+/// left out: walking it would bring those commits back into the graph.
+fn visible_stashes(repo: &Path, revs: &[String], any_hidden: bool) -> Vec<String> {
+    // `stash list` fails only when refs/stash is missing, which simply means no stashes.
+    let raw = git::run(repo, &["stash", "list", "--format=%H %P"]).unwrap_or_default();
+    // (stash, its base commit)
+    let stashes: Vec<(&str, &str)> = raw
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            Some((f.next()?, f.next()?))
+        })
+        .collect();
+    let mut off_graph: HashSet<String> = HashSet::new();
+    if any_hidden && !stashes.is_empty() {
+        // Every commit under a stash base that no walked ref reaches.
+        let mut args = vec!["rev-list"];
+        args.extend(stashes.iter().map(|s| s.1));
+        args.push("--not");
+        args.extend(revs.iter().map(String::as_str));
+        args.push("--");
+        // On failure nothing is filtered: showing too much beats losing the stashes.
+        off_graph = git::run(repo, &args).unwrap_or_default().lines().map(String::from).collect();
+    }
+    stashes.iter().filter(|s| !off_graph.contains(s.1)).map(|s| s.0.to_string()).collect()
+}
+
 /// Runs `git log` for the walked refs. `visibility.solo` must already be filtered to existing refs.
 pub fn fetch_log(repo: &Path, limit: usize, visibility: &Visibility, has_head: bool) -> GitResult<String> {
-    let max = format!("--max-count={}", limit + 1);
     let mut revs = rev_args(visibility, has_head);
+    let mut stashes = Vec::new();
     if visibility.solo.is_empty() {
         // Stashes are walked like branch tips so they show in the graph; soloing leaves them out.
-        // `stash list` fails only when refs/stash is missing, which simply means no stashes.
-        let stashes = git::run(repo, &["stash", "list", "--format=%H"]).unwrap_or_default();
-        revs.extend(stashes.lines().filter(|l| !l.is_empty()).map(String::from));
+        stashes = visible_stashes(repo, &revs, !visibility.hidden.is_empty());
     }
+    // `assemble` drops up to two helper commits per stash (index, untracked files) before it
+    // counts rows, so fetch that many more: a cut-off log must still come out longer than `limit`.
+    let max = format!("--max-count={}", limit + 1 + 2 * stashes.len());
+    revs.extend(stashes);
     let mut args = vec!["log", "--topo-order", max.as_str(), "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1e"];
     args.extend(revs.iter().map(String::as_str));
     args.push("--");

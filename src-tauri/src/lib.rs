@@ -858,6 +858,99 @@ mod integration {
     }
 
     #[test]
+    fn a_cut_off_log_stays_truncated_with_a_stash_in_the_window() {
+        let dir = init();
+        let p = dir.path();
+        for i in 1..=5 {
+            write_commit(p, "a.txt", &format!("{i}\n"), &format!("c{i}"));
+        }
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        fs::write(p.join("new.txt"), "fresh\n").unwrap();
+        sh(p, &["stash", "push", "-q", "--include-untracked"]);
+
+        // The stash's two helper commits must not use up the window or hide that more is left.
+        let g = graph::load(p, 3, &Default::default()).unwrap();
+        let subjects: Vec<_> = g.rows.iter().map(|r| r.subject.as_str()).collect();
+        assert_eq!(g.rows.len(), 3, "{subjects:?}");
+        assert_eq!(g.rows[0].stash, Some(0));
+        assert_eq!(&subjects[1..], ["c5", "c4"]);
+        assert!(g.truncated);
+        // With everything loaded there is nothing more to ask for.
+        let all = graph::load(p, 6, &Default::default()).unwrap();
+        assert_eq!(all.rows.len(), 6);
+        assert!(!all.truncated);
+    }
+
+    #[test]
+    fn a_stash_on_a_hidden_branch_does_not_bring_its_commits_back() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        sh(p, &["checkout", "-q", "-b", "feature"]);
+        write_commit(p, "a.txt", "two\n", "feature work");
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "on feature"]);
+        sh(p, &["checkout", "-q", "main"]);
+        fs::write(p.join("a.txt"), "dirty main\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "on main"]);
+
+        let subjects = |v: &graph::Visibility| -> Vec<String> { graph::load(p, 100, v).unwrap().rows.iter().map(|r| r.subject.clone()).collect() };
+        assert_eq!(subjects(&Default::default()).len(), 4);
+        // Hiding the branch hides its commits and the stash made on them; the other stash stays.
+        let hidden = graph::Visibility { solo: vec![], hidden: vec!["refs/heads/feature".into()] };
+        let rows = subjects(&hidden);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert!(rows[0].ends_with("on main"), "{rows:?}");
+        assert_eq!(rows[1], "first");
+        // A stash whose base a visible ref still reaches is kept.
+        let other = graph::Visibility { solo: vec![], hidden: vec!["refs/heads/nothing".into()] };
+        assert_eq!(subjects(&other).len(), 4);
+    }
+
+    #[test]
+    fn a_stashed_untracked_image_and_its_external_diff_read_the_untracked_commit() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        let png: Vec<u8> = vec![0x89, b'P', b'N', b'G', 0, 1, 2, 3];
+        fs::write(p.join("logo.png"), &png).unwrap();
+        sh(p, &["stash", "push", "-q", "--include-untracked"]);
+        let stash = git::run(p, &["rev-parse", "refs/stash"]).unwrap().trim().to_string();
+        let untracked = git::run(p, &["rev-parse", "refs/stash^3"]).unwrap().trim().to_string();
+
+        assert_eq!(diff::image_bytes(p, "logo.png", Some(&stash)).unwrap(), png);
+        assert!(diff::image_bytes(p, "missing.png", Some(&stash)).is_err());
+        let (base, tip) = diff::commit_sides(p, &stash, "logo.png").unwrap();
+        assert_eq!(tip, untracked);
+        assert_ne!(base, git::run(p, &["rev-parse", "HEAD"]).unwrap().trim());
+        let args = external::diff_args(p, "", &external::DiffSpec::Commit { sha: stash.clone(), path: "logo.png".into() }).unwrap();
+        assert!(args.contains(&untracked) && !args.contains(&stash), "{args:?}");
+    }
+
+    #[test]
+    fn a_path_both_changed_and_untracked_in_a_stash_is_listed_once() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "b.txt", "one\n", "first");
+        sh(p, &["rm", "-q", "--cached", "b.txt"]);
+        fs::write(p.join("b.txt"), "two\n").unwrap();
+        sh(p, &["stash", "push", "-q", "--include-untracked"]);
+        let stash = git::run(p, &["rev-parse", "refs/stash"]).unwrap().trim().to_string();
+
+        let detail = diff::commit_detail(p, &stash).unwrap();
+        let files: Vec<_> = detail.files.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        // The row opens the diff of its own status, not a whole-file addition for both.
+        let d = diff::commit_file(p, &stash, "b.txt", None, false).unwrap();
+        let lines: Vec<_> = d.hunks.iter().flat_map(|h| &h.lines).collect();
+        if files[0].1 == "A" {
+            assert!(lines.iter().all(|l| l.old_no.is_none()), "{files:?}");
+        } else {
+            assert!(lines.iter().any(|l| l.new_no.is_none()), "a change against the base shows the old side: {files:?}");
+        }
+    }
+
+    #[test]
     fn delete_file_removes_it_from_the_work_tree() {
         let dir = init();
         let p = dir.path();

@@ -129,6 +129,8 @@ describe("fileMenu", () => {
     const unnamed = ctx({ dialogs: { confirm: vi.fn(async () => true), prompt: vi.fn(async () => "") } });
     item(fileMenu(unnamed, file("a.txt"), false, false), t("menu.file.action.stashFile"))!.onClick!();
     await vi.waitFor(() => expect(unnamed.run).toHaveBeenCalledWith({ type: "stashFiles", paths: ["a.txt"], message: null }));
+    // The real prompt rejects an empty value unless it is told the name is optional.
+    expect(unnamed.dialogs.prompt).toHaveBeenCalledWith(expect.objectContaining({ allowEmpty: true }));
     const cancelled = ctx();
     item(fileMenu(cancelled, file("a.txt"), false, false), t("menu.file.action.stashFile"))!.onClick!();
     await Promise.resolve();
