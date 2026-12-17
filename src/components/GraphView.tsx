@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { countRender } from "../renderCount";
 import type { GraphRow, RefLabel, Status } from "../types";
@@ -78,11 +79,10 @@ function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width
 }
 
 /** Texts that are the same on every row: translated once by GraphView, not per row. */
-interface RowText {
+export interface RowText {
   me: string;
   wipSummary: string;
   local: string;
-  checkoutHint: string;
   headIcon: string;
   localIcon: string;
   tagIcon: string;
@@ -94,36 +94,123 @@ function describe(g: ChipGroup, text: RowText): string {
   return where ? `${g.label} (${where})` : g.label;
 }
 
-function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: RowText; onDoubleClick: (ref: RefLabel) => void }) {
+const chipTarget = (g: ChipGroup): RefLabel => g.local ?? g.remotes[0] ?? g.tag!;
+
+function Chip({ group, color, text, full, ...rest }: { group: ChipGroup; color: string; text: RowText; full?: boolean } & React.HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      className={clsx("ref-chip", group.tag ? "tag" : group.local ? "local" : "remote", group.isHead && "head", full && "full")}
+      style={{ borderColor: color, ["--chip" as string]: color }}
+      {...rest}
+    >
+      <span className="ref-icons">
+        {group.isHead && <HeadIcon title={text.headIcon} />}
+        {group.local && <LocalIcon title={text.localIcon} />}
+        {group.remotes.length > 0 && <RemoteIcon title={group.remotes.map((r) => r.name).join(", ")} />}
+        {group.tag && <TagIcon title={text.tagIcon} />}
+      </span>
+      <span className="ref-name">{group.label}</span>
+    </span>
+  );
+}
+
+/**
+ * Every ref of one commit, stacked under its chip. Rendered in a portal with fixed
+ * coordinates: the refs cell clips its content and the rows below would paint over it.
+ * Closes on an outside press, Escape, scrolling or resizing (the anchor moves away).
+ */
+function RefList({
+  groups,
+  color,
+  text,
+  anchor,
+  onPick,
+  onClose,
+}: {
+  groups: ChipGroup[];
+  color: string;
+  text: RowText;
+  anchor: DOMRect;
+  onPick: (ref: RefLabel) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const outside = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("mousedown", outside, true);
+    document.addEventListener("keydown", key);
+    window.addEventListener("scroll", onClose, true);
+    window.addEventListener("resize", onClose);
+    return () => {
+      document.removeEventListener("mousedown", outside, true);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", onClose, true);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [onClose]);
+  // Kept inside the window: a commit near the bottom opens its list upwards.
+  const height = groups.length * 22 + 10;
+  const top = anchor.top + height > window.innerHeight ? Math.max(4, anchor.bottom - height) : anchor.top;
+  return createPortal(
+    <div ref={ref} className="ref-list" role="list" style={{ left: anchor.left, top }} onClick={(e) => e.stopPropagation()}>
+      {groups.map((g) => (
+        <Chip
+          key={`${g.tag ? "t" : g.local ? "l" : "r"}:${g.label}`}
+          group={g}
+          color={color}
+          text={text}
+          full
+          role="listitem"
+          title={describe(g, text)}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            onPick(chipTarget(g));
+            onClose();
+          }}
+        />
+      ))}
+    </div>,
+    document.body,
+  );
+}
+
+export function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: RowText; onDoubleClick: (ref: RefLabel) => void }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const close = useCallback(() => setAnchor(null), []);
   if (row.isWip) return null;
   const groups = groupRefs(row.refs);
   if (groups.length === 0) return null;
   const [first, ...rest] = groups;
-  const target = first.local ?? first.remotes[0] ?? first.tag!;
+  const color = laneColor(row.color);
+  // With several refs on the commit, a click lists them all; the row is still selected by the same click.
+  const open = (e: React.MouseEvent<HTMLElement>) => {
+    if (rest.length > 0) setAnchor(e.currentTarget.parentElement!.getBoundingClientRect());
+  };
   return (
     <>
-      <span
-        className={clsx("ref-chip", first.tag ? "tag" : first.local ? "local" : "remote", first.isHead && "head")}
-        style={{ borderColor: laneColor(row.color), ["--chip" as string]: laneColor(row.color) }}
-        title={`${groups.map((g) => describe(g, text)).join("\n")}\n${text.checkoutHint}`}
+      <Chip
+        group={first}
+        color={color}
+        text={text}
+        title={groups.map((g) => describe(g, text)).join("\n")}
+        onClick={open}
         onDoubleClick={(e) => {
           e.stopPropagation();
-          onDoubleClick(target);
+          close();
+          onDoubleClick(chipTarget(first));
         }}
-      >
-        <span className="ref-icons">
-          {first.isHead && <HeadIcon title={text.headIcon} />}
-          {first.local && <LocalIcon title={text.localIcon} />}
-          {first.remotes.length > 0 && <RemoteIcon title={first.remotes.map((r) => r.name).join(", ")} />}
-          {first.tag && <TagIcon title={text.tagIcon} />}
-        </span>
-        <span className="ref-name">{first.label}</span>
-      </span>
+      />
       {rest.length > 0 && (
-        <span className="ref-more" title={rest.map((g) => describe(g, text)).join("\n")}>
+        <span className="ref-more" title={rest.map((g) => describe(g, text)).join("\n")} onClick={open}>
           +{rest.length}
         </span>
       )}
+      {anchor && <RefList groups={groups} color={color} text={text} anchor={anchor} onPick={onDoubleClick} onClose={close} />}
     </>
   );
 }
@@ -315,7 +402,6 @@ export const GraphView = memo(function GraphView({
       me: t("graph.row.label.me"),
       wipSummary: t("graph.row.aria.wipSummary"),
       local: t("graph.refChip.label.local"),
-      checkoutHint: t("graph.refChip.tooltip.checkoutHint"),
       headIcon: t("graph.refChip.tooltip.head"),
       localIcon: t("graph.refChip.tooltip.localBranch"),
       tagIcon: t("graph.refChip.tooltip.tagIcon"),

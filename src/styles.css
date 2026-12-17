@@ -307,6 +307,24 @@ button {
   font-size: 11px;
   color: var(--dim);
 }
+/* All refs of one commit, stacked over the rows below its chip (fixed: the refs cell clips). */
+.ref-list {
+  position: fixed;
+  z-index: 51;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+}
+.ref-chip.full {
+  max-width: min(420px, calc(100vw - 24px));
+  user-select: none;
+}
 /* Below the scroll area (not inside it), so rows can never paint over it. */
 .truncated {
   flex: none;
@@ -1906,7 +1924,7 @@ textarea,
   cursor: default;
 }
 .ref-more {
-  cursor: help;
+  cursor: pointer;
 }
 /* Rows with only a context menu (stashes) do nothing on click. */
 .lp-row.static {
