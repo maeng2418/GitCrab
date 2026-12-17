@@ -364,6 +364,7 @@ pub fn file_blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
 /// A patch of every uncommitted change to `path` (staged and unstaged together).
 /// An untracked file is diffed against /dev/null; `--binary` keeps binary changes appliable.
 /// A staged rename includes its old path, so the patch renames instead of adding a copy.
+/// The a/ and b/ prefixes are fixed: `git apply` expects them whatever diff.noprefix says here.
 pub fn file_patch(repo: &Path, path: &str) -> GitResult<Vec<u8>> {
     let has_head = git::head_sha(repo).is_some();
     let in_index = git::run(repo, &["--literal-pathspecs", "ls-files", "--error-unmatch", "--", path]).is_ok();
@@ -373,13 +374,13 @@ pub fn file_patch(repo: &Path, path: &str) -> GitResult<Vec<u8>> {
         // `diff --no-index` exits 1 both for "differs" and for a missing file; rule the latter out first.
         std::fs::symlink_metadata(crate::status::work_path(repo, path)?)
             .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?;
-        return git::run_diff_no_index(repo, &["diff", "--no-index", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path]);
+        return git::run_diff_no_index(repo, &["diff", "--no-index", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--", "/dev/null", path]);
     }
     // Before the first commit there is no HEAD; the empty tree stands in, so unstaged edits still count.
     let empty_tree = if has_head { String::new() } else { git::run_with_stdin(repo, &["hash-object", "-t", "tree", "--stdin"], b"")?.trim().to_string() };
     let base = if has_head { "HEAD" } else { empty_tree.as_str() };
     let source = crate::status::rename_source(repo, path);
-    let mut args = vec!["--literal-pathspecs", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "-M", base, "--", path];
+    let mut args = vec!["--literal-pathspecs", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "-M", base, "--", path];
     args.extend(source.as_deref());
     git::run_bytes(repo, &args, None)
 }

@@ -4,9 +4,14 @@ export interface SplitText {
   eols: string[];
 }
 
-/** Splits file text for a textarea, which only knows "\n", remembering every line's own ending. */
+const EOL = /\r\n|\r|\n/g;
+
+/**
+ * Splits file text for a textarea, which only knows "\n", remembering every line's own ending.
+ * A lone "\r" counts as an ending too: the textarea would turn it into "\n" anyway.
+ */
 export function splitEols(raw: string): SplitText {
-  return { text: raw.replace(/\r\n/g, "\n"), eols: raw.match(/\r\n|\n/g) ?? [] };
+  return { text: raw.replace(EOL, "\n"), eols: raw.match(EOL) ?? [] };
 }
 
 /**
@@ -15,10 +20,11 @@ export function splitEols(raw: string): SplitText {
  */
 export function joinEols(original: SplitText, edited: string): string {
   const { eols } = original;
-  const crlf = eols.filter((e) => e === "\r\n").length;
-  const usual = crlf > eols.length - crlf ? "\r\n" : "\n";
-  const now = edited.replace(/\r\n/g, "\n").split("\n");
-  if (crlf === 0 || crlf === eols.length) return now.join(usual);
+  const count = (eol: string) => eols.filter((e) => e === eol).length;
+  // The ending most lines have; "\n" wins a tie and names a file without any.
+  const usual = ["\n", "\r\n", "\r"].reduce((best, eol) => (count(eol) > count(best) ? eol : best));
+  const now = edited.replace(EOL, "\n").split("\n");
+  if (count(usual) === eols.length) return now.join(usual);
 
   const old = original.text.split("\n");
   const shorter = Math.min(old.length, now.length);

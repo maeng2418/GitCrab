@@ -95,6 +95,7 @@ describe("fileMenu", () => {
     expect(item(deleted, t("menu.file.action.blame"))!.disabled).toBe(true);
     expect(item(deleted, t("menu.file.action.editor"))!.disabled).toBe(true);
     expect(item(deleted, t("menu.file.action.reveal"))!.disabled).toBe(true);
+    expect(item(deleted, t("menu.file.action.delete"))!.disabled).toBe(true);
     const untracked = fileMenu(c, file("new.txt", "?"), false, false);
     expect(item(untracked, t("menu.file.action.blame"))!.disabled).toBe(true);
     expect(item(untracked, t("menu.file.action.editor"))!.disabled).toBe(false);

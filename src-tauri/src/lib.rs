@@ -887,6 +887,13 @@ mod integration {
         assert!(untracked.contains("new file mode") && untracked.contains("+hello"), "{untracked}");
         let tracked = String::from_utf8(diff::file_patch(p, "f.txt").unwrap()).unwrap();
         assert!(tracked.contains("+edited again"), "{tracked}");
+
+        // `git apply` strips one path component, so the prefixes stay whatever the user's config says.
+        sh(p, &["config", "diff.noprefix", "true"]);
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt").unwrap()).unwrap();
+        assert!(untracked.contains("+++ b/new.txt"), "{untracked}");
+        let tracked = String::from_utf8(diff::file_patch(p, "f.txt").unwrap()).unwrap();
+        assert!(tracked.contains("+++ b/f.txt"), "{tracked}");
     }
 
     #[test]
@@ -912,6 +919,36 @@ mod integration {
         assert!(!p.join("a.txt").exists());
         assert_eq!(status::load(p).unwrap().unstaged[0].status, "D");
         assert!(status::delete_file(p, "../outside").is_err());
+        // A directory at the path is not the one file the row stands for: it stays.
+        fs::create_dir(p.join("a.txt")).unwrap();
+        fs::write(p.join("a.txt/keep.txt"), "keep\n").unwrap();
+        assert!(status::delete_file(p, "a.txt").is_err());
+        assert!(p.join("a.txt/keep.txt").exists());
+    }
+
+    #[test]
+    fn discard_file_refused_over_something_in_the_way_changes_nothing() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("d")).unwrap();
+        fs::write(p.join("config"), "one\n").unwrap();
+        write_commit(p, "d/x.txt", "one\n", "first");
+        // A staged edit, then a directory in the file's place: the refusal keeps the staged edit.
+        fs::write(p.join("config"), "staged\n").unwrap();
+        status::stage(p, &["config".into()]).unwrap();
+        fs::remove_file(p.join("config")).unwrap();
+        fs::create_dir(p.join("config")).unwrap();
+        fs::write(p.join("config/keep.txt"), "keep\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "config".into(), orig_path: None }).is_err());
+        assert!(p.join("config/keep.txt").exists());
+        assert_eq!(status::load(p).unwrap().staged.iter().map(|c| (c.path.as_str(), c.status.as_str())).collect::<Vec<_>>(), [("config", "M")]);
+
+        // An untracked file where the deleted file's folder was: restoring would replace it.
+        fs::remove_dir_all(p.join("d")).unwrap();
+        fs::write(p.join("d"), "a file now\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "d/x.txt".into(), orig_path: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("d")).unwrap(), "a file now\n");
     }
 
     #[test]

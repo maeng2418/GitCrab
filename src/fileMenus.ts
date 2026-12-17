@@ -107,6 +107,6 @@ export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean
     { label: t("menu.file.action.patch"), onClick: () => ctx.savePatch(path) },
     "separator",
     { label: t("menu.file.action.edit"), disabled: gone, onClick: () => ctx.openEdit(path) },
-    { label: t("menu.file.action.delete"), danger: true, onClick: () => void deleteFlow(ctx, path) },
+    { label: t("menu.file.action.delete"), danger: true, disabled: gone, onClick: () => void deleteFlow(ctx, path) },
   ];
 }

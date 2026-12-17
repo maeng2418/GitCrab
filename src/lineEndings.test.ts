@@ -20,6 +20,11 @@ describe("line endings of an edited file", () => {
     expect(save(raw, (t) => t.replace("two", "TWO"))).toBe("one\nTWO\r\nthree\nfour\n");
   });
 
+  it("keeps a lone carriage return where the edit did not reach", () => {
+    expect(save("a\rb\nc\n", (t) => t.replace("c", "C"))).toBe("a\rb\nC\n");
+    expect(save("a\rb\r", (t) => t.replace("b", "B\nc"))).toBe("a\rB\rc\r");
+  });
+
   it("gives added lines the file's usual ending and keeps the rest", () => {
     const raw = "one\ntwo\r\nthree\nfour\n";
     expect(save(raw, (t) => t.replace("three", "three\nnew"))).toBe("one\ntwo\r\nthree\nnew\nfour\n");

@@ -185,7 +185,8 @@ pub fn rename_source(repo: &Path, path: &str) -> Option<String> {
 
 /// Throws away every change to one file, staged and unstaged: the work tree and the index
 /// go back to HEAD. A file HEAD does not know (added or untracked) is removed from disk.
-/// Untracked files under a path that HEAD holds as a file are never removed: the discard is refused.
+/// Restoring a file never removes other files: when something else sits at its path or at a parent
+/// of it, the discard is refused before anything changes.
 /// A rename also restores its old path, so the rename is undone as a whole; the old path is
 /// looked up when the caller does not know it (the unstaged side of a renamed file).
 pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()> {
@@ -202,9 +203,26 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
         }
         paths.push(o);
     }
+    let has_head = git::head_sha(repo).is_some();
+    // A file in HEAD is checked out again. A directory in HEAD is not a file to restore: an untracked
+    // file that took its place is only removed, so the files deleted under it stay deleted.
+    let restored = |p: &str| has_head && git::run(repo, &["cat-file", "-t", &format!("HEAD:{p}")]).is_ok_and(|t| t.trim() != "tree");
+    // Checkout replaces whatever is in the way: a directory at the path with all it holds, or a file
+    // where a parent directory has to be. Refuse before the index is touched, so nothing is half done.
+    for p in paths.iter().copied().filter(|p| restored(p)) {
+        let full = work_path(repo, p)?;
+        if std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir()) && std::fs::read_dir(&full).map_or(true, |mut d| d.next().is_some()) {
+            return Err(git::GitError(t!("status.discard.error.pathTaken", path = p)));
+        }
+        for (at, _) in p.match_indices('/') {
+            let parent = &p[..at];
+            if std::fs::symlink_metadata(repo.join(parent)).is_ok_and(|m| !m.is_dir()) {
+                return Err(git::GitError(t!("status.discard.error.pathTaken", path = parent)));
+            }
+        }
+    }
     // Paths are taken literally: "[id].tsx" must not match "i.tsx" as a glob would.
     // Unstage first so the index matches HEAD again; without a commit there is nothing to reset to.
-    let has_head = git::head_sha(repo).is_some();
     let mut args = if has_head {
         vec!["--literal-pathspecs", "reset", "-q", "HEAD", "--"]
     } else {
@@ -213,16 +231,6 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
     };
     args.extend(paths.iter().copied());
     git::run(repo, &args)?;
-    // A file in HEAD is checked out again. A directory in HEAD is not a file to restore: an untracked
-    // file that took its place is only removed, so the files deleted under it stay deleted.
-    let restored = |p: &str| has_head && git::run(repo, &["cat-file", "-t", &format!("HEAD:{p}")]).is_ok_and(|t| t.trim() != "tree");
-    // Checkout replaces whatever sits at the path, also a directory of untracked files: refuse first.
-    for p in paths.iter().copied().filter(|p| restored(p)) {
-        let taken = git::run(repo, &["--literal-pathspecs", "ls-files", "--others", "-z", "--", p])?;
-        if !taken.is_empty() {
-            return Err(git::GitError(t!("status.discard.error.pathTaken", path = p)));
-        }
-    }
     for p in paths {
         if restored(p) {
             git::run(repo, &["--literal-pathspecs", "checkout", "-q", "--", p])?;
@@ -272,10 +280,14 @@ pub fn ignore(repo: &Path, patterns: &[String]) -> GitResult<()> {
 }
 
 /// Deletes a work tree file ("Delete file"); git then reports it as deleted or gone.
+/// Only a file: a directory at the path (a nested repository, a submodule, or what replaced a
+/// deleted file) holds more than the one row shows, so it is never removed from here.
 pub fn delete_file(repo: &Path, path: &str) -> GitResult<()> {
     let p = work_path(repo, path)?;
-    let result = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
-    result.map_err(|e| git::GitError(t!("status.file.error.delete", path = path, error = e)))
+    if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
+        return Err(git::GitError(t!("status.file.error.deleteFolder", path = path)));
+    }
+    std::fs::remove_file(&p).map_err(|e| git::GitError(t!("status.file.error.delete", path = path, error = e)))
 }
 
 #[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
