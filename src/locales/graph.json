@@ -46,7 +46,6 @@
 
   "graph.refChip.tooltip.tag": { "ko": "태그 {name}", "en": "Tag {name}", "zh": "标签 {name}", "ja": "タグ {name}" },
   "graph.refChip.label.local": { "ko": "로컬", "en": "local", "zh": "本地", "ja": "ローカル" },
-  "graph.refChip.tooltip.checkoutHint": { "ko": "(더블클릭: 체크아웃)", "en": "(Double-click: check out)", "zh": "（双击：检出）", "ja": "（ダブルクリック: チェックアウト）" },
   "graph.refChip.tooltip.head": { "ko": "현재 체크아웃", "en": "Currently checked out", "zh": "当前检出", "ja": "現在チェックアウト中" },
   "graph.refChip.tooltip.localBranch": { "ko": "로컬 브랜치", "en": "Local branch", "zh": "本地分支", "ja": "ローカルブランチ" },
   "graph.refChip.tooltip.tagIcon": { "ko": "태그", "en": "Tag", "zh": "标签", "ja": "タグ" },
