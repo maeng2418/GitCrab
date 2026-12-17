@@ -910,11 +910,51 @@ mod integration {
             let patch = String::from_utf8(diff::file_patch(p, "b.txt", untracked).unwrap()).unwrap();
             assert!(patch.contains("--- a/b.txt") && patch.contains("+++ b/b.txt") && patch.contains("-one") && patch.contains("+two"), "{patch}");
         }
+        // A file named like a branch is still a path.
+        fs::write(p.join("main"), "one\n").unwrap();
+        status::stage(p, &["main".into()]).unwrap();
+        status::commit(p, "a file called main").unwrap();
+        sh(p, &["rm", "-q", "--cached", "main"]);
+        fs::write(p.join("main"), "two\n").unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "main", true).unwrap()).unwrap();
+        assert!(patch.contains("+++ b/main") && patch.contains("+two"), "{patch}");
         // An untracked file where a tracked folder was: the patch adds the file, it deletes nothing.
         fs::remove_dir_all(p.join("d")).unwrap();
         fs::write(p.join("d"), "a file now\n").unwrap();
         let patch = String::from_utf8(diff::file_patch(p, "d", true).unwrap()).unwrap();
         assert!(patch.contains("new file mode") && patch.contains("+a file now") && !patch.contains("x.txt"), "{patch}");
+    }
+
+    #[test]
+    fn stash_files_leaves_the_staged_changes_of_other_files_out() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        write_commit(p, "b.txt", "two\n", "two");
+        write_commit(p, "old.txt", "three\n", "three");
+        // Other files with staged changes: an edit, a new file and a rename.
+        fs::write(p.join("b.txt"), "staged b\n").unwrap();
+        fs::write(p.join("c.txt"), "staged new\n").unwrap();
+        sh(p, &["mv", "old.txt", "moved.txt"]);
+        status::stage(p, &["b.txt".into(), "c.txt".into()]).unwrap();
+        // The file to stash has a staged and an unstaged edit.
+        fs::write(p.join("a.txt"), "staged a\n").unwrap();
+        status::stage(p, &["a.txt".into()]).unwrap();
+        fs::write(p.join("a.txt"), "dirty a\n").unwrap();
+        let staged = || status::load(p).unwrap().staged.iter().map(|c| (c.path.clone(), c.status.clone())).collect::<Vec<_>>();
+        let others = [("b.txt".to_string(), "M".to_string()), ("c.txt".into(), "A".into()), ("moved.txt".into(), "R".into())];
+
+        actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into()], message: None }).unwrap();
+        let names = git::run(p, &["diff", "--name-only", "stash@{0}^", "stash@{0}"]).unwrap();
+        assert_eq!(names.lines().collect::<Vec<_>>(), ["a.txt"]);
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert_eq!(staged(), others);
+        assert!(status::load(p).unwrap().unstaged.is_empty());
+        assert_eq!(fs::read_to_string(p.join("b.txt")).unwrap(), "staged b\n");
+        assert!(!git::git_dir(p).unwrap().join("index.gitcrab-stash").exists());
+        actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "dirty a\n");
     }
 
     #[test]

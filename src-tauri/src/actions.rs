@@ -79,6 +79,23 @@ fn ok(message: impl Into<String>) -> GitResult<Outcome> {
     Ok(Outcome { conflicts: false, message: message.into() })
 }
 
+/// A copy of the index in which `paths` are back at HEAD (not staged), for a command that must not
+/// see their staged changes. The caller passes it as GIT_INDEX_FILE and removes it afterwards.
+fn index_without(repo: &Path, paths: &[&str]) -> GitResult<std::path::PathBuf> {
+    let index = repo.join(git::run(repo, &["rev-parse", "--git-path", "index"])?.trim());
+    let copy = index.with_file_name("index.gitcrab-stash");
+    let made = std::fs::copy(&index, &copy).map_err(|e| GitError(e.to_string())).and_then(|_| {
+        let mut args = vec!["--literal-pathspecs", "reset", "-q", "HEAD", "--"];
+        args.extend(paths);
+        git::run_env(repo, &args, &[("GIT_INDEX_FILE", &copy.to_string_lossy())])
+    });
+    if let Err(e) = made {
+        let _ = std::fs::remove_file(&copy);
+        return Err(e);
+    }
+    Ok(copy)
+}
+
 fn validate_branch_name(repo: &Path, name: &str) -> GitResult<()> {
     git::run(repo, &["check-ref-format", "--branch", name])
         .map(|_| ())
@@ -284,9 +301,30 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 }
             }
             args.extend(sources.iter().map(String::as_str));
+            // git builds even a stash of some paths from the whole index, so the staged changes of
+            // every other file would be saved too (and stay staged). The stash is made against a
+            // copy of the index in which those other files are not staged.
+            let involved: Vec<&str> = paths.iter().chain(&sources).map(String::as_str).collect();
+            let staged = git::run(repo, &["diff", "--cached", "--name-only", "--no-renames", "-z"]).unwrap_or_default();
+            let others: Vec<&str> = staged.split('\0').filter(|p| !p.is_empty() && !involved.contains(p)).collect();
+            let side_index = if others.is_empty() { None } else { Some(index_without(repo, &others)?) };
             let stash_tip = || git::run(repo, &["rev-parse", "-q", "--verify", "refs/stash"]).ok();
             let before = stash_tip();
-            if let Err(e) = git::run(repo, &args) {
+            let pushed = match &side_index {
+                Some(index) => {
+                    let pushed = git::run_env(repo, &args, &[("GIT_INDEX_FILE", &index.to_string_lossy())]);
+                    let _ = std::fs::remove_file(index);
+                    // The real index still holds the stashed paths as staged: bring them to HEAD like git did in the copy.
+                    if pushed.is_ok() && stash_tip() != before {
+                        let mut reset = vec!["--literal-pathspecs", "reset", "-q", "HEAD", "--"];
+                        reset.extend(&involved);
+                        git::run(repo, &reset)?;
+                    }
+                    pushed
+                }
+                None => git::run(repo, &args),
+            };
+            if let Err(e) = pushed {
                 // git saves the stash, then fails while cleaning up: a rename's old path or a staged
                 // deletion has no file left to clean. With the stash saved, finish the cleaning here,
                 // so the changes are not both stashed and still pending; otherwise nothing happened.

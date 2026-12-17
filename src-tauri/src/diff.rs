@@ -419,9 +419,10 @@ pub fn file_patch(repo: &Path, path: &str, untracked: bool) -> GitResult<Vec<u8>
         // Dropped from the index but still on disk (`git rm --cached`): git lists a deletion and an
         // untracked file. The change to save is what HEAD's file became, not the deletion alone.
         let blob = format!("HEAD:{path}");
-        let mut args = vec!["diff"];
+        let mut args = vec!["--literal-pathspecs", "diff"];
         args.extend(FLAGS);
-        args.extend([blob.as_str(), path]);
+        // "--": a file named like a branch or a tag ("main", "docs") is a path here, not a revision.
+        args.extend([blob.as_str(), "--", path]);
         let out = git::run_bytes(repo, &args, None)?;
         return Ok(out);
     }
