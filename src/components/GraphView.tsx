@@ -117,47 +117,85 @@ function Chip({ group, color, text, full, ...rest }: { group: ChipGroup; color: 
 /**
  * Every ref of one commit, stacked under its chip. Rendered in a portal with fixed
  * coordinates: the refs cell clips its content and the rows below would paint over it.
- * Closes on an outside press, Escape, scrolling or resizing (the anchor moves away).
+ * The portal sits in the repo's tab page, so the list is hidden with its tab.
+ * Closes on an outside press, any key, resizing, or a scroll that moves the anchor away.
  */
 function RefList({
   groups,
   color,
   text,
   anchor,
+  opener,
   onPick,
   onClose,
 }: {
   groups: ChipGroup[];
   color: string;
   text: RowText;
-  anchor: DOMRect;
+  /** The refs cell that the list hangs from. */
+  anchor: HTMLElement;
+  /** The chip whose click opened the list; null when "+N" opened it. */
+  opener: ChipGroup | null;
   onPick: (ref: RefLabel) => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [rect, setRect] = useState(() => anchor.getBoundingClientRect());
+  const rectRef = useRef(rect);
+  // A double-click picks the entry that its first press landed on. The click that opens the
+  // list is the first press of a double-click on the chip: its second press lands on the list.
+  const began = useRef(false);
+  const pressed = useRef<ChipGroup | null>(null);
   useEffect(() => {
+    // The click that opens the list also selects the row, which may scroll it into view:
+    // until the next frame a moved anchor is followed instead of closing the list.
+    let fresh = true;
+    const frame = requestAnimationFrame(() => (fresh = false));
     const outside = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) onClose();
+    };
+    const scroll = (e: Event) => {
+      if (e.target instanceof Node && ref.current?.contains(e.target)) return;
+      // Scrolling elsewhere (the details panel) leaves the anchor where it is.
+      const now = anchor.getBoundingClientRect();
+      if (now.top === rectRef.current.top && now.left === rectRef.current.left) return;
+      if (!fresh) return onClose();
+      rectRef.current = now;
+      setRect(now);
     };
     document.addEventListener("mousedown", outside, true);
-    document.addEventListener("keydown", key);
-    window.addEventListener("scroll", onClose, true);
+    document.addEventListener("keydown", key, true);
+    window.addEventListener("scroll", scroll, true);
     window.addEventListener("resize", onClose);
     return () => {
+      cancelAnimationFrame(frame);
       document.removeEventListener("mousedown", outside, true);
-      document.removeEventListener("keydown", key);
-      window.removeEventListener("scroll", onClose, true);
+      document.removeEventListener("keydown", key, true);
+      window.removeEventListener("scroll", scroll, true);
       window.removeEventListener("resize", onClose);
     };
-  }, [onClose]);
+  }, [anchor, onClose]);
   // Kept inside the window: a commit near the bottom opens its list upwards.
   const height = groups.length * 22 + 10;
-  const top = anchor.top + height > window.innerHeight ? Math.max(4, anchor.bottom - height) : anchor.top;
+  const top = rect.top + height > window.innerHeight ? Math.max(4, rect.bottom - height) : rect.top;
   return createPortal(
-    <div ref={ref} className="ref-list" role="list" style={{ left: anchor.left, top }} onClick={(e) => e.stopPropagation()}>
+    <div
+      ref={ref}
+      className="ref-list"
+      role="list"
+      style={{ left: rect.left, top }}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDownCapture={(e) => {
+        if (e.detail > 1) return;
+        began.current = true;
+        pressed.current = null;
+      }}
+      // The row's own menu opens for a right-click; the list must not cover it.
+      onContextMenu={onClose}
+    >
       {groups.map((g) => (
         <Chip
           key={`${g.tag ? "t" : g.local ? "l" : "r"}:${g.label}`}
@@ -167,29 +205,35 @@ function RefList({
           full
           role="listitem"
           title={describe(g, text)}
+          onMouseDown={(e) => {
+            if (e.detail <= 1) pressed.current = g;
+          }}
           onDoubleClick={(e) => {
             e.stopPropagation();
-            onPick(chipTarget(g));
+            // Whatever entry lies under the pointer, a double-click that began on the chip is for that chip.
+            const picked = began.current ? (pressed.current === g ? g : null) : opener;
+            if (!picked) return;
+            onPick(chipTarget(picked));
             onClose();
           }}
         />
       ))}
     </div>,
-    document.body,
+    anchor.closest(".tab-page") ?? document.body,
   );
 }
 
 export function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: RowText; onDoubleClick: (ref: RefLabel) => void }) {
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const close = useCallback(() => setAnchor(null), []);
+  const [list, setList] = useState<{ anchor: HTMLElement; opener: ChipGroup | null } | null>(null);
+  const close = useCallback(() => setList(null), []);
   if (row.isWip) return null;
   const groups = groupRefs(row.refs);
   if (groups.length === 0) return null;
   const [first, ...rest] = groups;
   const color = laneColor(row.color);
   // With several refs on the commit, a click lists them all; the row is still selected by the same click.
-  const open = (e: React.MouseEvent<HTMLElement>) => {
-    if (rest.length > 0) setAnchor(e.currentTarget.parentElement!.getBoundingClientRect());
+  const open = (e: React.MouseEvent<HTMLElement>, opener: ChipGroup | null) => {
+    if (rest.length > 0) setList({ anchor: e.currentTarget.parentElement!, opener });
   };
   return (
     <>
@@ -198,7 +242,7 @@ export function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: Ro
         color={color}
         text={text}
         title={groups.map((g) => describe(g, text)).join("\n")}
-        onClick={open}
+        onClick={(e) => open(e, first)}
         onDoubleClick={(e) => {
           e.stopPropagation();
           close();
@@ -206,11 +250,11 @@ export function RefChips({ row, text, onDoubleClick }: { row: GraphRow; text: Ro
         }}
       />
       {rest.length > 0 && (
-        <span className="ref-more" title={rest.map((g) => describe(g, text)).join("\n")} onClick={open}>
+        <span className="ref-more" title={rest.map((g) => describe(g, text)).join("\n")} onClick={(e) => open(e, null)}>
           +{rest.length}
         </span>
       )}
-      {anchor && <RefList groups={groups} color={color} text={text} anchor={anchor} onPick={onDoubleClick} onClose={close} />}
+      {list && <RefList groups={groups} color={color} text={text} anchor={list.anchor} opener={list.opener} onPick={onDoubleClick} onClose={close} />}
     </>
   );
 }
