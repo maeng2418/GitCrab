@@ -287,9 +287,10 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             let stash_tip = || git::run(repo, &["rev-parse", "-q", "--verify", "refs/stash"]).ok();
             let before = stash_tip();
             if let Err(e) = git::run(repo, &args) {
-                // git saves the stash, then fails to clean a rename's old path (no file is left there).
-                // With the stash saved, finish the cleaning here; otherwise nothing happened.
-                if sources.is_empty() || stash_tip() == before {
+                // git saves the stash, then fails while cleaning up: a rename's old path or a staged
+                // deletion has no file left to clean. With the stash saved, finish the cleaning here,
+                // so the changes are not both stashed and still pending; otherwise nothing happened.
+                if stash_tip() == before {
                     return Err(e);
                 }
                 for p in &paths {

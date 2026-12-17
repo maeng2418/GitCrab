@@ -219,12 +219,16 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
     // A file in HEAD is checked out again. A directory in HEAD is not a file to restore: an untracked
     // file that took its place is only removed, so the files deleted under it stay deleted.
     let restored = |p: &str| has_head && git::run(repo, &["cat-file", "-t", &format!("HEAD:{p}")]).is_ok_and(|t| t.trim() != "tree");
-    // Checkout replaces whatever is in the way: a directory at the path with all it holds, or a file
-    // where a parent directory has to be. Refuse before the index is touched, so nothing is half done.
-    for p in paths.iter().copied().filter(|p| restored(p)) {
+    // Checkout and clean both replace whatever is in the way: a directory at the path with all it
+    // holds (the row stands for one file, not for those), or for a restored file a file where a
+    // parent directory has to be. Refuse before the index is touched, so nothing is half done.
+    for p in paths.iter().copied() {
         let full = work_path(repo, p)?;
         if std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir()) && std::fs::read_dir(&full).map_or(true, |mut d| d.next().is_some()) {
             return Err(git::GitError(t!("status.discard.error.pathTaken", path = p)));
+        }
+        if !restored(p) {
+            continue;
         }
         for (at, _) in p.match_indices('/') {
             let parent = &p[..at];

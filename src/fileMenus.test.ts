@@ -113,7 +113,9 @@ describe("fileMenu", () => {
     item(items, t("menu.file.action.copyPath"))!.onClick!();
     expect(c.copy).toHaveBeenCalledWith("/repo/src/a.txt", t("menu.file.message.pathCopied"));
     item(items, t("menu.file.action.patch"))!.onClick!();
-    expect(c.savePatch).toHaveBeenCalledWith("src/a.txt");
+    expect(c.savePatch).toHaveBeenCalledWith("src/a.txt", false);
+    item(fileMenu(c, file("new.txt", "?"), false, false), t("menu.file.action.patch"))!.onClick!();
+    expect(c.savePatch).toHaveBeenCalledWith("new.txt", true);
   });
 
   it("confirms before deleting a file", async () => {

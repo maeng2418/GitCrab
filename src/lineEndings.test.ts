@@ -33,6 +33,13 @@ describe("line endings of an edited file", () => {
     expect(save("a\rb\r", (t) => t.replace("b", "B\nc"))).toBe("a\rB\rc\r");
   });
 
+  it("keeps an empty line next to a lone carriage return", () => {
+    const blank = save("a\rb\nc\n", (t) => t.replace("a\n", "a\n\n"));
+    expect(blank).toBe("a\r\rb\nc\n");
+    expect(splitEols(blank).text).toBe("a\n\nb\nc\n");
+    expect(splitEols(save("a\r\nb\nc\r", (t) => t.replace("b\n", "b\n\n\n"))).text).toBe("a\nb\n\n\nc\n");
+  });
+
   it("gives added lines the file's usual ending and keeps the rest", () => {
     const raw = "one\ntwo\r\nthree\nfour\n";
     expect(save(raw, (t) => t.replace("three", "three\nnew"))).toBe("one\ntwo\r\nthree\nnew\nfour\n");

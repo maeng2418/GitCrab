@@ -83,7 +83,7 @@ export const api = {
   fileHistory: (repo: string, path: string, limit?: number) => invoke<FileCommit[]>("get_file_history", { repo, path, limit }),
   fileBlame: (repo: string, path: string) => invoke<BlameLine[]>("get_file_blame", { repo, path }),
   /** Writes the file's uncommitted changes as a patch to `dest` (picked in a save dialog). */
-  saveFilePatch: (repo: string, path: string, dest: string) => invoke<void>("save_file_patch", { repo, path, dest }),
+  saveFilePatch: (repo: string, path: string, untracked: boolean, dest: string) => invoke<void>("save_file_patch", { repo, path, untracked, dest }),
   detectEditors: () => invoke<EditorApp[]>("detect_editors"),
   resolveEditorApp: (path: string) => invoke<string>("resolve_editor_app", { path }),
 };

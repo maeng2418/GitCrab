@@ -76,14 +76,16 @@ export function joinEols(original: SplitText, edited: string): string {
   while (tail < shorter - head && old[old.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
   const middle = alignLines(old.slice(head, old.length - tail), now.slice(head, now.length - tail));
 
-  let out = "";
-  for (let i = 0; i < now.length; i++) {
-    out += now[i];
-    if (i === now.length - 1) break;
+  const ends: string[] = [];
+  for (let i = 0; i < now.length - 1; i++) {
     let at = i;
     if (i >= now.length - tail) at = i - now.length + old.length;
     else if (i >= head) at = middle[i - head] < 0 ? -1 : middle[i - head] + head;
-    out += eols[at] ?? usual;
+    ends.push(eols[at] ?? usual);
+    // "\r" then an empty line ending in "\n" would read back as one "\r\n": the empty line would be gone.
+    if (i > 0 && ends[i - 1] === "\r" && now[i] === "" && ends[i] === "\n") ends[i] = "\r";
   }
-  return out;
+  const out = now.map((line, i) => line + (ends[i] ?? "")).join("");
+  // Whatever the endings, the lines written must be the lines edited.
+  return splitEols(out).text === now.join("\n") ? out : now.join(usual);
 }

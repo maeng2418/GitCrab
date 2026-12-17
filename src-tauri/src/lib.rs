@@ -332,9 +332,9 @@ async fn get_file_blame(repo: String, path: String) -> Result<Vec<diff::BlameLin
 
 /// Writes the file's uncommitted changes as a patch to `dest`, picked in a save dialog.
 #[tauri::command]
-async fn save_file_patch(repo: String, path: String, dest: String) -> Result<(), String> {
+async fn save_file_patch(repo: String, path: String, untracked: bool, dest: String) -> Result<(), String> {
     blocking(move || {
-        let patch = diff::file_patch(&PathBuf::from(repo), &path)?;
+        let patch = diff::file_patch(&PathBuf::from(repo), &path, untracked)?;
         std::fs::write(&dest, patch).map_err(|e| git::GitError(t!("status.file.error.write", path = dest, error = e)))
     })
     .await
@@ -705,10 +705,10 @@ mod integration {
         fs::write(p.join("a.txt"), "one\ntwo\nthree\n").unwrap();
         fs::write(p.join("new.txt"), "fresh\n").unwrap();
 
-        let patch = String::from_utf8(diff::file_patch(p, "a.txt").unwrap()).unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "a.txt", false).unwrap()).unwrap();
         assert!(patch.contains("+three"), "{patch}");
         assert!(!patch.contains("-one\n"), "committed lines stay: {patch}");
-        let untracked = String::from_utf8(diff::file_patch(p, "new.txt").unwrap()).unwrap();
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt", false).unwrap()).unwrap();
         assert!(untracked.contains("+fresh"), "{untracked}");
 
         let history = diff::file_history(p, "a.txt", 100).unwrap();
@@ -804,7 +804,7 @@ mod integration {
 
         let history = diff::file_history(p, "b.txt", 100).unwrap();
         assert_eq!(history.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["first"]);
-        let patch = String::from_utf8(diff::file_patch(p, "b.txt").unwrap()).unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "b.txt", false).unwrap()).unwrap();
         assert!(patch.contains("rename from a.txt") && patch.contains("rename to b.txt"), "{patch}");
 
         actions::execute(p, Action::StashFiles { paths: vec!["b.txt".into()], message: None }).unwrap();
@@ -821,9 +821,9 @@ mod integration {
         let p = dir.path();
         write_commit(p, "a.txt", "one\n", "first");
         sh(p, &["rm", "-q", "a.txt"]);
-        let patch = String::from_utf8(diff::file_patch(p, "a.txt").unwrap()).unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "a.txt", false).unwrap()).unwrap();
         assert!(patch.contains("deleted file mode") && patch.contains("-one"), "{patch}");
-        assert!(diff::file_patch(p, "nothing-here.txt").is_err());
+        assert!(diff::file_patch(p, "nothing-here.txt", false).is_err());
     }
 
     #[test]
@@ -877,23 +877,85 @@ mod integration {
         fs::write(p.join("f.txt"), "staged\n").unwrap();
         status::stage(p, &["f.txt".into()]).unwrap();
         fs::write(p.join("f.txt"), "staged\nedited again\n").unwrap();
-        let patch = String::from_utf8(diff::file_patch(p, "f.txt").unwrap()).unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "f.txt", false).unwrap()).unwrap();
         assert!(patch.contains("new file mode") && patch.contains("+staged") && patch.contains("+edited again"), "{patch}");
 
         // An external diff program prints its own output (here: nothing) instead of a patch.
         sh(p, &["config", "diff.external", "true"]);
         fs::write(p.join("new.txt"), "hello\n").unwrap();
-        let untracked = String::from_utf8(diff::file_patch(p, "new.txt").unwrap()).unwrap();
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt", false).unwrap()).unwrap();
         assert!(untracked.contains("new file mode") && untracked.contains("+hello"), "{untracked}");
-        let tracked = String::from_utf8(diff::file_patch(p, "f.txt").unwrap()).unwrap();
+        let tracked = String::from_utf8(diff::file_patch(p, "f.txt", false).unwrap()).unwrap();
         assert!(tracked.contains("+edited again"), "{tracked}");
 
         // `git apply` strips one path component, so the prefixes stay whatever the user's config says.
         sh(p, &["config", "diff.noprefix", "true"]);
-        let untracked = String::from_utf8(diff::file_patch(p, "new.txt").unwrap()).unwrap();
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt", false).unwrap()).unwrap();
         assert!(untracked.contains("+++ b/new.txt"), "{untracked}");
-        let tracked = String::from_utf8(diff::file_patch(p, "f.txt").unwrap()).unwrap();
+        let tracked = String::from_utf8(diff::file_patch(p, "f.txt", false).unwrap()).unwrap();
         assert!(tracked.contains("+++ b/f.txt"), "{tracked}");
+    }
+
+    #[test]
+    fn file_patch_follows_the_row_not_what_else_bears_the_name() {
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("d")).unwrap();
+        fs::write(p.join("b.txt"), "one\n").unwrap();
+        write_commit(p, "d/x.txt", "one\n", "first");
+        // Dropped from the index and edited: a deletion row and an untracked row, one real change.
+        sh(p, &["rm", "-q", "--cached", "b.txt"]);
+        fs::write(p.join("b.txt"), "two\n").unwrap();
+        for untracked in [false, true] {
+            let patch = String::from_utf8(diff::file_patch(p, "b.txt", untracked).unwrap()).unwrap();
+            assert!(patch.contains("--- a/b.txt") && patch.contains("+++ b/b.txt") && patch.contains("-one") && patch.contains("+two"), "{patch}");
+        }
+        // An untracked file where a tracked folder was: the patch adds the file, it deletes nothing.
+        fs::remove_dir_all(p.join("d")).unwrap();
+        fs::write(p.join("d"), "a file now\n").unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "d", true).unwrap()).unwrap();
+        assert!(patch.contains("new file mode") && patch.contains("+a file now") && !patch.contains("x.txt"), "{patch}");
+    }
+
+    #[test]
+    fn stash_files_finishes_when_git_saved_the_stash_and_then_failed() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        let stashes = || refs::stashes(p).len();
+        // A staged deletion: git saves it, then finds no file to clean.
+        sh(p, &["rm", "-q", "a.txt"]);
+        actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into()], message: None }).unwrap();
+        assert!(status::load(p).unwrap().is_clean());
+        assert!(p.join("a.txt").exists());
+        assert_eq!(stashes(), 1);
+        actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+        assert!(!p.join("a.txt").exists());
+        sh(p, &["reset", "-q", "--hard"]);
+        // A staged new file that is gone from disk.
+        fs::write(p.join("new.txt"), "new\n").unwrap();
+        status::stage(p, &["new.txt".into()]).unwrap();
+        fs::remove_file(p.join("new.txt")).unwrap();
+        actions::execute(p, Action::StashFiles { paths: vec!["new.txt".into()], message: None }).unwrap();
+        assert!(status::load(p).unwrap().is_clean());
+        assert_eq!(stashes(), 1);
+    }
+
+    #[test]
+    fn discard_file_spares_a_folder_in_the_place_of_a_staged_new_file() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        fs::write(p.join("foo"), "new\n").unwrap();
+        status::stage(p, &["foo".into()]).unwrap();
+        fs::remove_file(p.join("foo")).unwrap();
+        fs::create_dir(p.join("foo")).unwrap();
+        fs::write(p.join("foo/x.txt"), "keep\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "foo".into(), orig_path: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("foo/x.txt")).unwrap(), "keep\n");
+        assert_eq!(status::load(p).unwrap().staged.len(), 1);
     }
 
     #[test]

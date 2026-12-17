@@ -15,7 +15,8 @@ export interface FileMenuContext {
   runOp: (op: () => Promise<unknown>) => Promise<boolean>;
   ignore: (patterns: string[]) => void;
   deleteFile: (path: string) => void;
-  savePatch: (path: string) => void;
+  /** `untracked` is the row's status: the patch of an untracked file adds it, whatever else has that name. */
+  savePatch: (path: string, untracked: boolean) => void;
   openDiffTool: (path: string, staged: boolean) => void;
   openExternal: (path: string, kind: "editor" | "default" | "reveal") => void;
   openHistory: (path: string) => void;
@@ -115,7 +116,7 @@ export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean
     { label: t("menu.file.action.reveal"), disabled: gone, onClick: () => ctx.openExternal(path, "reveal") },
     "separator",
     { label: t("menu.file.action.copyPath"), onClick: () => ctx.copy(`${ctx.repo}/${path}`, t("menu.file.message.pathCopied")) },
-    { label: t("menu.file.action.patch"), onClick: () => ctx.savePatch(path) },
+    { label: t("menu.file.action.patch"), onClick: () => ctx.savePatch(path, untracked) },
     "separator",
     { label: t("menu.file.action.edit"), disabled: gone, onClick: () => ctx.openEdit(path) },
     { label: t("menu.file.action.delete"), danger: true, disabled: gone, onClick: () => void deleteFlow(ctx, path) },

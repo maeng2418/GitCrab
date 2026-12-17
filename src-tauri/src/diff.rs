@@ -402,25 +402,44 @@ pub fn file_blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
 }
 
 /// A patch of every uncommitted change to `path` (staged and unstaged together).
-/// An untracked file is diffed against /dev/null; `--binary` keeps binary changes appliable.
-/// A staged rename includes its old path, so the patch renames instead of adding a copy.
-/// The a/ and b/ prefixes are fixed: `git apply` expects them whatever diff.noprefix says here.
-pub fn file_patch(repo: &Path, path: &str) -> GitResult<Vec<u8>> {
+/// `untracked` is the row's own status: an untracked file is diffed against /dev/null, whatever
+/// else the index or HEAD hold under that name (a folder it replaced, say). `--binary` keeps
+/// binary changes appliable. A staged rename includes its old path, so the patch renames instead
+/// of adding a copy. The a/ and b/ prefixes are fixed: `git apply` expects them whatever
+/// diff.noprefix says here.
+pub fn file_patch(repo: &Path, path: &str, untracked: bool) -> GitResult<Vec<u8>> {
+    const FLAGS: [&str; 6] = ["--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
+    let full = crate::status::work_path(repo, path)?;
     let has_head = git::head_sha(repo).is_some();
-    let in_index = git::run(repo, &["--literal-pathspecs", "ls-files", "--error-unmatch", "--", path]).is_ok();
-    // A staged deletion is gone from the index but still a tracked change against HEAD.
-    let in_head = has_head && git::run(repo, &["cat-file", "-e", &format!("HEAD:{path}")]).is_ok();
-    if !in_index && !in_head {
+    // The path itself, not a file under a folder of that name.
+    let in_index = git::run(repo, &["--literal-pathspecs", "ls-files", "-z", "--", path]).is_ok_and(|out| out.split('\0').any(|p| p == path));
+    let head_file = has_head && git::run(repo, &["cat-file", "-t", &format!("HEAD:{path}")]).is_ok_and(|t| t.trim() == "blob");
+    let on_disk = std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_file());
+    if !in_index && head_file && on_disk {
+        // Dropped from the index but still on disk (`git rm --cached`): git lists a deletion and an
+        // untracked file. The change to save is what HEAD's file became, not the deletion alone.
+        let blob = format!("HEAD:{path}");
+        let mut args = vec!["diff"];
+        args.extend(FLAGS);
+        args.extend([blob.as_str(), path]);
+        let out = git::run_bytes(repo, &args, None)?;
+        return Ok(out);
+    }
+    if untracked || (!in_index && !head_file) {
         // `diff --no-index` exits 1 both for "differs" and for a missing file; rule the latter out first.
-        std::fs::symlink_metadata(crate::status::work_path(repo, path)?)
-            .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?;
-        return git::run_diff_no_index(repo, &["diff", "--no-index", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--", "/dev/null", path]);
+        std::fs::symlink_metadata(&full).map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?;
+        let mut args = vec!["diff", "--no-index"];
+        args.extend(FLAGS);
+        args.extend(["--", "/dev/null", path]);
+        return git::run_diff_no_index(repo, &args);
     }
     // Before the first commit there is no HEAD; the empty tree stands in, so unstaged edits still count.
     let empty_tree = if has_head { String::new() } else { git::run_with_stdin(repo, &["hash-object", "-t", "tree", "--stdin"], b"")?.trim().to_string() };
     let base = if has_head { "HEAD" } else { empty_tree.as_str() };
     let source = crate::status::rename_source(repo, path);
-    let mut args = vec!["--literal-pathspecs", "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "-M", base, "--", path];
+    let mut args = vec!["--literal-pathspecs", "diff"];
+    args.extend(FLAGS);
+    args.extend(["-M", base, "--", path]);
     args.extend(source.as_deref());
     git::run_bytes(repo, &args, None)
 }

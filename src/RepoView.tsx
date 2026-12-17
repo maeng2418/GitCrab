@@ -880,12 +880,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     }, undefined, "status"),
   );
   const onDeleteFile = useEvent((path: string) => runOp(() => api.deleteFile(repo, path), undefined, "status"));
-  const onSavePatch = useEvent(async (path: string) => {
+  const onSavePatch = useEvent(async (path: string, untracked: boolean) => {
     const name = path.split("/").pop() ?? path;
     try {
       const dest = await save({ defaultPath: `${name}.patch`, filters: [{ name: "Patch", extensions: ["patch", "diff"] }] });
       if (!dest) return;
-      await api.saveFilePatch(repo, path, dest);
+      await api.saveFilePatch(repo, path, untracked, dest);
       notify("info", t("menu.file.message.patchSaved", { path: dest }));
     } catch (e) {
       notify("error", errorText(e));
@@ -905,7 +905,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       runOp: (op) => runOp(op, undefined, "status"),
       ignore: (patterns) => onIgnore(patterns),
       deleteFile: (path) => void onDeleteFile(path),
-      savePatch: (path) => void onSavePatch(path),
+      savePatch: (path, untracked) => void onSavePatch(path, untracked),
       openDiffTool: (path, staged) => api.openDiffTool(repo, prefs.diffTool, { kind: "working", path, staged }).catch((e) => notify("error", errorText(e))),
       openExternal: (path, kind) =>
         api.openFileExternal(repo, path, kind, kind === "editor" ? prefs.editorCommand : undefined).catch((e) => notify("error", errorText(e))),
