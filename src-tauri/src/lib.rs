@@ -827,6 +827,83 @@ mod integration {
     }
 
     #[test]
+    fn discard_file_spares_untracked_files_at_a_deleted_path() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "config", "one\n", "first");
+        // The file became a directory of untracked files: checking it out again would remove them.
+        fs::remove_file(p.join("config")).unwrap();
+        fs::create_dir(p.join("config")).unwrap();
+        fs::write(p.join("config/keep.txt"), "keep\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "config".into(), orig_path: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("config/keep.txt")).unwrap(), "keep\n");
+    }
+
+    #[test]
+    fn discard_file_removes_an_untracked_file_without_restoring_the_directory_it_replaced() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("d")).unwrap();
+        write_commit(p, "d/x.txt", "one\n", "first");
+        fs::remove_dir_all(p.join("d")).unwrap();
+        fs::write(p.join("d"), "a file now\n").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "d".into(), orig_path: None }).unwrap();
+        // Only the untracked file went away; the deletion of d/x.txt is still there to decide on.
+        assert!(!p.join("d").exists());
+        let st = status::load(p).unwrap();
+        assert_eq!(st.unstaged.iter().map(|c| (c.path.as_str(), c.status.as_str())).collect::<Vec<_>>(), [("d/x.txt", "D")]);
+    }
+
+    #[test]
+    fn stash_files_refuses_a_rename_whose_old_path_holds_a_new_file() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        sh(p, &["mv", "a.txt", "b.txt"]);
+        fs::write(p.join("a.txt"), "brand new\n").unwrap();
+        assert!(actions::execute(p, Action::StashFiles { paths: vec!["b.txt".into()], message: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "brand new\n");
+        assert!(p.join("b.txt").exists());
+        assert!(git::run(p, &["rev-parse", "-q", "--verify", "refs/stash"]).is_err());
+    }
+
+    #[test]
+    fn file_patch_holds_unstaged_edits_before_the_first_commit_and_ignores_an_external_diff() {
+        let dir = init();
+        let p = dir.path();
+        fs::write(p.join("f.txt"), "staged\n").unwrap();
+        status::stage(p, &["f.txt".into()]).unwrap();
+        fs::write(p.join("f.txt"), "staged\nedited again\n").unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "f.txt").unwrap()).unwrap();
+        assert!(patch.contains("new file mode") && patch.contains("+staged") && patch.contains("+edited again"), "{patch}");
+
+        // An external diff program prints its own output (here: nothing) instead of a patch.
+        sh(p, &["config", "diff.external", "true"]);
+        fs::write(p.join("new.txt"), "hello\n").unwrap();
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt").unwrap()).unwrap();
+        assert!(untracked.contains("new file mode") && untracked.contains("+hello"), "{untracked}");
+        let tracked = String::from_utf8(diff::file_patch(p, "f.txt").unwrap()).unwrap();
+        assert!(tracked.contains("+edited again"), "{tracked}");
+    }
+
+    #[test]
+    fn file_blame_reads_a_sha256_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        sh(p, &["init", "-q", "-b", "main", "--object-format=sha256"]);
+        sh(p, &["config", "user.name", "Tester"]);
+        sh(p, &["config", "user.email", "t@example.com"]);
+        sh(p, &["config", "commit.gpgsign", "false"]);
+        write_commit(p, "a.txt", "one\ntwo\n", "first");
+        let blame = diff::file_blame(p, "a.txt").unwrap();
+        assert_eq!(blame.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["one", "two"]);
+        assert_eq!(blame[0].sha.len(), 64);
+    }
+
+    #[test]
     fn delete_file_removes_it_from_the_work_tree() {
         let dir = init();
         let p = dir.path();

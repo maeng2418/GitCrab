@@ -128,6 +128,12 @@ pub fn open_in_terminal(path: &Path, app: &str) -> Result<(), String> {
     }
 }
 
+/// The path spelled with the platform's own separator. Paths built from git's output carry "/",
+/// which Explorer does not accept: it opens the default folder instead.
+fn native(path: &Path) -> std::path::PathBuf {
+    path.components().collect()
+}
+
 pub fn reveal(path: &Path) -> Result<(), String> {
     let opener = if cfg!(target_os = "macos") {
         "open"
@@ -136,7 +142,7 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     } else {
         "xdg-open"
     };
-    spawn(Command::new(opener).arg(path))
+    spawn(Command::new(opener).arg(native(path)))
 }
 
 /// Opens a file with the program the OS associates with its type.
@@ -145,7 +151,7 @@ pub fn open_default(path: &Path) -> Result<(), String> {
         spawn(Command::new("open").arg(path))
     } else if cfg!(target_os = "windows") {
         // Not `cmd /C start`: cmd would run `&`, `|` or `^` found in a file name as commands.
-        spawn(Command::new("explorer").arg(path))
+        spawn(Command::new("explorer").arg(native(path)))
     } else {
         spawn(Command::new("xdg-open").arg(path))
     }
@@ -156,7 +162,7 @@ pub fn reveal_file(path: &Path) -> Result<(), String> {
     if cfg!(target_os = "macos") {
         spawn(Command::new("open").arg("-R").arg(path))
     } else if cfg!(target_os = "windows") {
-        spawn(Command::new("explorer").arg("/select,").arg(path))
+        spawn(Command::new("explorer").arg("/select,").arg(native(path)))
     } else {
         spawn(Command::new("xdg-open").arg(path.parent().unwrap_or(path)))
     }

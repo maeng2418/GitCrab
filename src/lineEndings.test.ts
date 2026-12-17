@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { joinEols, splitEols } from "./lineEndings";
+
+const save = (raw: string, edit: (text: string) => string) => {
+  const split = splitEols(raw);
+  return joinEols(split, edit(split.text));
+};
+
+describe("line endings of an edited file", () => {
+  it("keeps a file with one kind of ending as it is", () => {
+    expect(save("a\nb\n", (t) => t.replace("b", "B"))).toBe("a\nB\n");
+    expect(save("a\r\nb\r\n", (t) => t.replace("b", "B\nc"))).toBe("a\r\nB\r\nc\r\n");
+    expect(save("no newline", (t) => t + "\nmore")).toBe("no newline\nmore");
+  });
+
+  it("leaves every untouched line of a mixed file alone", () => {
+    const raw = "one\ntwo\r\nthree\nfour\n";
+    expect(save(raw, (t) => t)).toBe(raw);
+    expect(save(raw, (t) => t.replace("three", "THREE"))).toBe("one\ntwo\r\nTHREE\nfour\n");
+    expect(save(raw, (t) => t.replace("two", "TWO"))).toBe("one\nTWO\r\nthree\nfour\n");
+  });
+
+  it("gives added lines the file's usual ending and keeps the rest", () => {
+    const raw = "one\ntwo\r\nthree\nfour\n";
+    expect(save(raw, (t) => t.replace("three", "three\nnew"))).toBe("one\ntwo\r\nthree\nnew\nfour\n");
+    expect(save(raw, (t) => t.replace("one\n", ""))).toBe("two\r\nthree\nfour\n");
+    expect(save(raw, (t) => t + "tail\n")).toBe("one\ntwo\r\nthree\nfour\ntail\n");
+    expect(save("a\r\nb\r\nc\nd\r\n", (t) => t.replace("b", "b\nx"))).toBe("a\r\nb\r\nx\r\nc\nd\r\n");
+  });
+});
