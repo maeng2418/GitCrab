@@ -793,7 +793,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Stable callbacks for the memoized panels: identity never changes, the latest closure is always called.
   const rowMenu = useEvent((e: React.MouseEvent, row: GraphRow) => {
     selectRow(row.sha);
-    openMenu(e, commitMenu(menuCtx, row, stageAll, unstageAll));
+    // A stash row is not a commit to branch from or cherry-pick: it gets the stash actions.
+    if (row.stash != null) openMenu(e, stashMenu(menuCtx, { index: row.stash, sha: row.sha, message: row.subject }));
+    else openMenu(e, commitMenu(menuCtx, row, stageAll, unstageAll));
   });
   // Picking a branch, tag or stash in the left panel means "show me the graph", also from a GitHub screen.
   const onSelectSha = useEvent((sha: string) => {

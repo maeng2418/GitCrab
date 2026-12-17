@@ -235,13 +235,6 @@ fn run_checked(mut cmd: Command) -> Result<(), String> {
     Ok(())
 }
 
-fn commit_base(repo: &Path, sha: &str) -> Result<String, String> {
-    match git::run(repo, &["rev-parse", "--verify", "-q", &format!("{sha}^1")]) {
-        Ok(p) => Ok(p.trim().to_string()),
-        Err(_) => git::run(repo, &["hash-object", "-t", "tree", "/dev/null"]).map(|s| s.trim().to_string()).map_err(String::from),
-    }
-}
-
 pub fn diff_args(repo: &Path, tool: &str, spec: &DiffSpec) -> Result<Vec<String>, String> {
     let (mut args, tool_flag) = tool_args(false, tool)?;
     args.extend(["difftool".into(), "-y".into()]);
@@ -254,7 +247,9 @@ pub fn diff_args(repo: &Path, tool: &str, spec: &DiffSpec) -> Result<Vec<String>
             args.extend(["--".into(), path.clone()]);
         }
         DiffSpec::Commit { sha, path } => {
-            args.extend([commit_base(repo, sha)?, sha.clone(), "--".into(), path.clone()]);
+            // Same two sides as the built-in diff, so a stashed untracked file opens too.
+            let (base, tip) = crate::diff::commit_sides(repo, sha, path)?;
+            args.extend([base, tip, "--".into(), path.clone()]);
         }
     }
     Ok(args)

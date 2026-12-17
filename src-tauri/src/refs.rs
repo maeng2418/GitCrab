@@ -138,10 +138,13 @@ pub fn load(repo: &Path) -> GitResult<Refs> {
         ],
     )?;
     let mut refs = parse_refs(&raw, &remote_names);
-    // `stash list` fails only when refs/stash is missing, which simply means no stashes.
-    let stashes = git::run(repo, &["stash", "list", "--format=%gd%x1f%H%x1f%gs"]).unwrap_or_default();
-    refs.stashes = parse_stashes(&stashes);
+    refs.stashes = stashes(repo);
     Ok(refs)
+}
+
+pub fn stashes(repo: &Path) -> Vec<Stash> {
+    // `stash list` fails only when refs/stash is missing, which simply means no stashes.
+    parse_stashes(&git::run(repo, &["stash", "list", "--format=%gd%x1f%H%x1f%gs"]).unwrap_or_default())
 }
 
 #[cfg(test)]

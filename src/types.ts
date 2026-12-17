@@ -14,6 +14,8 @@ export interface GraphRow {
   subject: string;
   refs: RefLabel[];
   isWip: boolean;
+  /** `stash@{n}` when the row is a stash entry. */
+  stash?: number | null;
   column: number;
   color: number;
   /** Flat quads: from, to, top (1 = top half), color. */

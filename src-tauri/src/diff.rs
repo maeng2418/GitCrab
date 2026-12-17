@@ -165,7 +165,14 @@ pub fn image_bytes(repo: &Path, path: &str, rev: Option<&str>) -> GitResult<Vec<
     let bytes = match rev {
         None => std::fs::read(crate::status::work_path(repo, path)?)
             .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?,
-        Some(r) => git::run_bytes(repo, &["show", &format!("{r}:{path}")], None)?,
+        Some(r) => match git::run_bytes(repo, &["show", &format!("{r}:{path}")], None) {
+            Ok(bytes) => bytes,
+            // A stashed untracked file is not in the stash's own tree but in its third parent.
+            Err(e) => match stash_untracked(repo, r) {
+                Some(untracked) if !r.is_empty() => git::run_bytes(repo, &["show", &format!("{untracked}:{path}")], None)?,
+                _ => return Err(e),
+            },
+        },
     };
     if bytes.len() > MAX_IMAGE {
         return Err(GitError(t!("diff.image.error.tooLarge")));
@@ -183,6 +190,31 @@ fn commit_base(repo: &Path, sha: &str) -> GitResult<String> {
         Ok(p) => Ok(p.trim().to_string()),
         Err(_) => empty_tree(repo),
     }
+}
+
+/// The commit holding a stash's untracked files (its third parent), when `sha` is such a stash.
+/// Those files are in no diff against the base, so the detail and file diffs add them from here.
+fn stash_untracked(repo: &Path, sha: &str) -> Option<String> {
+    let third = git::run(repo, &["rev-parse", "--verify", "-q", &format!("{sha}^3")]).ok()?;
+    let third = third.trim();
+    let info = git::run(repo, &["log", "-1", "--format=%P%x1f%s", third]).ok()?;
+    let (parents, subject) = info.trim_end().split_once('\x1f')?;
+    (parents.is_empty() && subject.starts_with("untracked files on ")).then(|| third.to_string())
+}
+
+/// The two revisions whose diff shows `path` in commit `sha`: its base and the commit itself, or
+/// for a stashed untracked file the empty tree and the stash's third parent, as an addition.
+pub fn commit_sides(repo: &Path, sha: &str, path: &str) -> GitResult<(String, String)> {
+    let base = commit_base(repo, sha)?;
+    if let Some(untracked) = stash_untracked(repo, sha) {
+        // A path can be in both (`git rm --cached` leaves a tracked file untracked on disk):
+        // what the stash itself changed wins, as it does in the file list.
+        let in_untracked = git::run(repo, &["cat-file", "-e", &format!("{untracked}:{path}")]).is_ok();
+        if in_untracked && git::run(repo, &["diff", "--quiet", &base, sha, "--", path]).is_ok() {
+            return Ok((empty_tree(repo)?, untracked));
+        }
+    }
+    Ok((base, sha.to_string()))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -222,6 +254,13 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
     }
     let base = commit_base(repo, f[0])?;
     let names = git::run(repo, &["diff", "--name-status", "-z", "--find-renames", &base, f[0]])?;
+    let mut files = parse_name_status(&names);
+    if let Some(untracked) = stash_untracked(repo, f[0]) {
+        let names = git::run(repo, &["diff", "--name-status", "-z", &empty_tree(repo)?, &untracked])?;
+        // A path the stash itself changed is listed once, with that change.
+        let listed: std::collections::HashSet<String> = files.iter().map(|f| f.path.clone()).collect();
+        files.extend(parse_name_status(&names).into_iter().filter(|f| !listed.contains(&f.path)));
+    }
     Ok(CommitDetail {
         sha: f[0].into(),
         parents: f[1].split_whitespace().map(String::from).collect(),
@@ -231,18 +270,18 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
         committer: f[5].into(),
         commit_time: f[6].parse().unwrap_or(0),
         message: f[7].trim_end().into(),
-        files: parse_name_status(&names),
+        files,
     })
 }
 
 pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>, full: bool) -> GitResult<FileDiff> {
-    let base = commit_base(repo, sha)?;
+    let (base, sha) = commit_sides(repo, sha, path)?;
     let mut args = vec!["diff"];
     args.extend(DIFF_FLAGS);
     if full {
         args.push(FULL_CONTEXT);
     }
-    args.extend([base.as_str(), sha, "--", path]);
+    args.extend([base.as_str(), sha.as_str(), "--", path]);
     if let Some(o) = orig_path {
         args.push(o);
     }

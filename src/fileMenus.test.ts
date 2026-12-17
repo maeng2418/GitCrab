@@ -122,10 +122,20 @@ describe("fileMenu", () => {
     await vi.waitFor(() => expect(c.deleteFile).toHaveBeenCalledWith("a.txt"));
   });
 
-  it("stashes only the clicked file", () => {
-    const c = ctx();
+  it("stashes only the clicked file, with the name typed in the prompt", async () => {
+    const c = ctx({ dialogs: { confirm: vi.fn(async () => true), prompt: vi.fn(async () => " my name ") } });
     item(fileMenu(c, file("a.txt"), false, false), t("menu.file.action.stashFile"))!.onClick!();
-    expect(c.run).toHaveBeenCalledWith({ type: "stashFiles", paths: ["a.txt"], message: null });
+    await vi.waitFor(() => expect(c.run).toHaveBeenCalledWith({ type: "stashFiles", paths: ["a.txt"], message: "my name" }));
+    // An empty name is fine (git words the stash itself); cancelling the prompt stashes nothing.
+    const unnamed = ctx({ dialogs: { confirm: vi.fn(async () => true), prompt: vi.fn(async () => "") } });
+    item(fileMenu(unnamed, file("a.txt"), false, false), t("menu.file.action.stashFile"))!.onClick!();
+    await vi.waitFor(() => expect(unnamed.run).toHaveBeenCalledWith({ type: "stashFiles", paths: ["a.txt"], message: null }));
+    // The real prompt rejects an empty value unless it is told the name is optional.
+    expect(unnamed.dialogs.prompt).toHaveBeenCalledWith(expect.objectContaining({ allowEmpty: true }));
+    const cancelled = ctx();
+    item(fileMenu(cancelled, file("a.txt"), false, false), t("menu.file.action.stashFile"))!.onClick!();
+    await Promise.resolve();
+    expect(cancelled.run).not.toHaveBeenCalled();
   });
 });
 
