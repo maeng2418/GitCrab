@@ -64,8 +64,14 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -
         let b = s.spawn(|| (git::current_branch(repo), refs::load(repo)));
         let c = s.spawn(|| {
             let head = git::head_sha(repo);
-            let log = (visibility.solo.is_empty() && head.is_some())
-                .then(|| graph::fetch_log(repo, limit, visibility, true));
+            // The log walks the stashes, so it is fetched with a stash list of its own, which
+            // then replaces the one in the refs: the graph, the panel and the fingerprint must
+            // describe the same stashes even when one is made or dropped while this runs.
+            let log = (visibility.solo.is_empty() && head.is_some()).then(|| {
+                let stashes = refs::stashes(repo);
+                let log = graph::fetch_log(repo, limit, visibility, true, &stashes);
+                (stashes, log)
+            });
             (head, log)
         });
         // Join every worker even when one failed: a panic left unjoined escapes the scope.
@@ -74,11 +80,14 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -
     let (head, early_log) = head_log?;
     let status = status??;
     let (branch, refs) = branch_refs?;
-    let refs = refs?;
+    let mut refs = refs?;
 
     let labels = graph::labels(&refs, branch.as_deref());
     let log_raw = match early_log {
-        Some(log) => log?,
+        Some((stashes, log)) => {
+            refs.stashes = stashes;
+            log?
+        }
         None => {
             // Ignore solo entries for refs that no longer exist (e.g. deleted branches).
             let hidden: HashSet<&str> = visibility.hidden.iter().map(String::as_str).collect();
@@ -93,7 +102,7 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -
                 hidden: visibility.hidden.clone(),
             };
             if head.is_some() || !labels.is_empty() {
-                graph::fetch_log(repo, limit, &visible, head.is_some())?
+                graph::fetch_log(repo, limit, &visible, head.is_some(), &refs.stashes)?
             } else {
                 String::new()
             }

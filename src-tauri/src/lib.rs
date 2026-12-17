@@ -985,6 +985,43 @@ mod integration {
     }
 
     #[test]
+    fn hiding_a_ref_keeps_a_stash_whose_base_no_ref_reaches() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        write_commit(p, "a.txt", "two\n", "second");
+        sh(p, &["branch", "other"]);
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "orphan"]);
+        // The stash base leaves every branch, as after an amend or a rebase.
+        sh(p, &["reset", "-q", "--hard", "HEAD~1"]);
+        sh(p, &["branch", "-f", "other", "HEAD"]);
+        sh(p, &["tag", "v1"]);
+
+        let stash_rows = |v: &graph::Visibility| graph::load(p, 100, v).unwrap().rows.iter().filter(|r| r.stash.is_some()).count();
+        assert_eq!(stash_rows(&Default::default()), 1);
+        // Hiding an unrelated ref, or one that no longer exists, changes nothing for that stash.
+        for hidden in ["refs/heads/other", "refs/tags/v1", "refs/heads/gone"] {
+            let v = graph::Visibility { solo: vec![], hidden: vec![hidden.into()] };
+            assert_eq!(stash_rows(&v), 1, "{hidden}");
+        }
+    }
+
+    #[test]
+    fn the_log_walks_the_stashes_it_is_given_and_no_others() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "kept out"]);
+        // A stash that the caller's list lacks must not reach the log: its helper commits would be plain rows.
+        let log = graph::fetch_log(p, 100, &Default::default(), true, &[]).unwrap();
+        assert!(!log.contains("kept out"), "{log}");
+        let log = graph::fetch_log(p, 100, &Default::default(), true, &refs::stashes(p)).unwrap();
+        assert!(log.contains("kept out"), "{log}");
+    }
+
+    #[test]
     fn a_stashed_untracked_image_and_its_external_diff_read_the_untracked_commit() {
         let dir = init();
         let p = dir.path();

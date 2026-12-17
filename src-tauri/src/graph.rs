@@ -273,41 +273,49 @@ pub fn labels(refs: &refs::Refs, current: Option<&str>) -> HashMap<String, Vec<R
     map
 }
 
-/// The stashes to walk. With hidden refs, a stash made on commits that only hidden refs reach is
-/// left out: walking it would bring those commits back into the graph.
-fn visible_stashes(repo: &Path, revs: &[String], any_hidden: bool) -> Vec<String> {
-    // `stash list` fails only when refs/stash is missing, which simply means no stashes.
-    let raw = git::run(repo, &["stash", "list", "--format=%H %P"]).unwrap_or_default();
-    // (stash, its base commit)
-    let stashes: Vec<(&str, &str)> = raw
-        .lines()
-        .filter_map(|l| {
-            let mut f = l.split_whitespace();
-            Some((f.next()?, f.next()?))
-        })
-        .collect();
-    let mut off_graph: HashSet<String> = HashSet::new();
-    if any_hidden && !stashes.is_empty() {
-        // Every commit under a stash base that no walked ref reaches.
-        let mut args = vec!["rev-list"];
-        args.extend(stashes.iter().map(|s| s.1));
-        args.push("--not");
-        args.extend(revs.iter().map(String::as_str));
-        args.push("--");
-        // On failure nothing is filtered: showing too much beats losing the stashes.
-        off_graph = git::run(repo, &args).unwrap_or_default().lines().map(String::from).collect();
+/// The stashes to walk. A stash made on commits that only hidden refs reach is left out: walking
+/// it would bring those commits back into the graph. One whose base no ref reaches at all (the
+/// commit was amended or rebased away, its branch deleted) hides nothing and stays.
+fn visible_stashes(repo: &Path, revs: &[String], hidden: &[String], stashes: &[refs::Stash]) -> Vec<String> {
+    let all = || stashes.iter().map(|s| s.sha.clone()).collect();
+    if hidden.is_empty() || stashes.is_empty() {
+        return all();
     }
-    stashes.iter().filter(|s| !off_graph.contains(s.1)).map(|s| s.0.to_string()).collect()
+    // Every commit that a hidden ref reaches and no walked ref does. A hidden ref that is gone is skipped.
+    let mut args = vec!["rev-list", "--ignore-missing"];
+    args.extend(hidden.iter().map(String::as_str));
+    args.push("--not");
+    args.extend(revs.iter().map(String::as_str));
+    args.push("--");
+    // On a failure nothing is filtered: showing too much beats losing the stashes.
+    let Ok(out) = git::run(repo, &args) else { return all() };
+    let hidden_only: HashSet<&str> = out.lines().collect();
+    if hidden_only.is_empty() {
+        return all();
+    }
+    // The base of each stash (its first parent), one line per stash in the same order.
+    let parents: Vec<String> = stashes.iter().map(|s| format!("{}^", s.sha)).collect();
+    let mut args = vec!["rev-parse"];
+    args.extend(parents.iter().map(String::as_str));
+    let Ok(bases) = git::run(repo, &args) else { return all() };
+    let bases: Vec<&str> = bases.lines().collect();
+    if bases.len() != stashes.len() {
+        return all();
+    }
+    stashes.iter().zip(bases).filter(|(_, base)| !hidden_only.contains(base)).map(|(s, _)| s.sha.clone()).collect()
 }
 
 /// Runs `git log` for the walked refs. `visibility.solo` must already be filtered to existing refs.
-pub fn fetch_log(repo: &Path, limit: usize, visibility: &Visibility, has_head: bool) -> GitResult<String> {
+/// `stashes` has to be the list that `assemble` gets too: a stash walked here that `assemble`
+/// does not know would show its helper commits as ordinary rows.
+pub fn fetch_log(repo: &Path, limit: usize, visibility: &Visibility, has_head: bool, stashes: &[refs::Stash]) -> GitResult<String> {
     let mut revs = rev_args(visibility, has_head);
-    let mut stashes = Vec::new();
+    let mut stashes_walked = Vec::new();
     if visibility.solo.is_empty() {
         // Stashes are walked like branch tips so they show in the graph; soloing leaves them out.
-        stashes = visible_stashes(repo, &revs, !visibility.hidden.is_empty());
+        stashes_walked = visible_stashes(repo, &revs, &visibility.hidden, stashes);
     }
+    let stashes = stashes_walked;
     // `assemble` drops up to two helper commits per stash (index, untracked files) before it
     // counts rows, so fetch that many more: a cut-off log must still come out longer than `limit`.
     let max = format!("--max-count={}", limit + 1 + 2 * stashes.len());
