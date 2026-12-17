@@ -57,6 +57,9 @@ function GraphCell({ row, width, lane, avatars, isHead }: { row: GraphRow; width
       ))}
       {row.isWip ? (
         <circle cx={cx} cy={cy} r={6} fill="var(--bg)" stroke={color} strokeWidth={2} strokeDasharray="3 2" />
+      ) : row.stash != null ? (
+        // A stash is not a commit on a branch: a dashed square sets it apart.
+        <rect x={cx - 5} y={cy - 5} width={10} height={10} rx={2} fill="var(--bg)" stroke={color} strokeWidth={2} strokeDasharray="3 2" />
       ) : row.parents.length > 1 ? (
         <circle cx={cx} cy={cy} r={4} fill={color} />
       ) : avatars ? (
@@ -216,7 +219,10 @@ const GraphRowView = memo(function GraphRowView({
             {wipStats && <DiffStats stats={wipStats} className="wip-stats" />}
           </span>
         ) : (
-          row.subject
+          <>
+            {row.stash != null && <span className="inline-ref">{`stash@{${row.stash}}`}</span>}
+            {row.subject}
+          </>
         )}
       </span>
       {show("author") && (

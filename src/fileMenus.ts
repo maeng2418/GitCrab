@@ -55,6 +55,16 @@ async function discardFlow(ctx: FileMenuContext, file: FileChange) {
   if (ok) await ctx.run({ type: "discardFile", path: file.path, origPath: file.status === "R" ? file.origPath : null });
 }
 
+/** Asks for an optional name, like "Stash all"; cancelling the prompt stashes nothing. */
+async function stashFlow(ctx: FileMenuContext, path: string) {
+  const message = await ctx.dialogs.prompt({
+    title: t("menu.file.title.stash", { path }),
+    placeholder: t("menu.stash.placeholder.message"),
+    confirmLabel: "Stash",
+  });
+  if (message !== null) await ctx.run({ type: "stashFiles", paths: [path], message: message.trim() || null });
+}
+
 async function deleteFlow(ctx: FileMenuContext, path: string) {
   const ok = await ctx.dialogs.confirm({
     title: t("menu.file.confirm.delete", { path }),
@@ -93,7 +103,7 @@ export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean
         ...(ext ? [{ label: t("menu.file.action.ignoreExt", { ext }), onClick: () => ctx.ignore([`*${ignorePattern(ext)}`]) }] : []),
       ],
     },
-    { label: t("menu.file.action.stashFile"), onClick: () => void ctx.run({ type: "stashFiles", paths: [path], message: null }) },
+    { label: t("menu.file.action.stashFile"), onClick: () => void stashFlow(ctx, path) },
     "separator",
     { label: t("menu.file.action.history"), onClick: () => ctx.openHistory(path) },
     { label: t("menu.file.action.blame"), disabled: untracked || gone, onClick: () => ctx.openBlame(path) },

@@ -827,6 +827,37 @@ mod integration {
     }
 
     #[test]
+    fn stashes_are_graph_rows_with_their_untracked_files() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        fs::write(p.join("new.txt"), "fresh\n").unwrap();
+        actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into(), "new.txt".into()], message: Some("my files".into()) }).unwrap();
+
+        let g = graph::load(p, 100, &Default::default()).unwrap();
+        // One row for the stash on top of its base commit; the index/untracked helper commits are not rows.
+        assert_eq!(g.rows.len(), 2, "{:?}", g.rows.iter().map(|r| &r.subject).collect::<Vec<_>>());
+        let stash = &g.rows[0];
+        assert_eq!(stash.stash, Some(0));
+        assert!(stash.subject.ends_with("my files"), "{}", stash.subject);
+        assert_eq!(stash.parents, vec![g.rows[1].sha.clone()]);
+        assert_eq!(g.rows[1].stash, None);
+
+        let detail = diff::commit_detail(p, &stash.sha).unwrap();
+        let mut files: Vec<_> = detail.files.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
+        files.sort();
+        assert_eq!(files, vec![("a.txt", "M"), ("new.txt", "A")]);
+        let added = diff::commit_file(p, &stash.sha, "new.txt", None, false).unwrap();
+        assert!(added.hunks.iter().flat_map(|h| &h.lines).any(|l| l.text == "fresh"));
+
+        // Soloing a branch leaves stashes out.
+        let solo = graph::Visibility { solo: vec!["refs/heads/main".into()], hidden: vec![] };
+        assert!(graph::load(p, 100, &solo).unwrap().rows.iter().all(|r| r.stash.is_none()));
+    }
+
+    #[test]
     fn delete_file_removes_it_from_the_work_tree() {
         let dir = init();
         let p = dir.path();

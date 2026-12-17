@@ -101,7 +101,7 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -
     };
 
     let fingerprint = Fingerprint { status: fp(&status), refs: fp(&(&head, &branch, &refs)) };
-    let graph = graph::assemble(head, branch, labels, &log_raw, limit, !status.is_clean(), visibility);
+    let graph = graph::assemble(head, branch, labels, &log_raw, limit, !status.is_clean(), visibility, &refs.stashes);
     Ok(RepoState { graph, status, refs, undo: undo::state(repo), fingerprint })
 }
 

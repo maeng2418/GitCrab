@@ -185,6 +185,16 @@ fn commit_base(repo: &Path, sha: &str) -> GitResult<String> {
     }
 }
 
+/// The commit holding a stash's untracked files (its third parent), when `sha` is such a stash.
+/// Those files are in no diff against the base, so the detail and file diffs add them from here.
+fn stash_untracked(repo: &Path, sha: &str) -> Option<String> {
+    let third = git::run(repo, &["rev-parse", "--verify", "-q", &format!("{sha}^3")]).ok()?;
+    let third = third.trim();
+    let info = git::run(repo, &["log", "-1", "--format=%P%x1f%s", third]).ok()?;
+    let (parents, subject) = info.trim_end().split_once('\x1f')?;
+    (parents.is_empty() && subject.starts_with("untracked files on ")).then(|| third.to_string())
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitDetail {
@@ -222,6 +232,11 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
     }
     let base = commit_base(repo, f[0])?;
     let names = git::run(repo, &["diff", "--name-status", "-z", "--find-renames", &base, f[0]])?;
+    let mut files = parse_name_status(&names);
+    if let Some(untracked) = stash_untracked(repo, f[0]) {
+        let names = git::run(repo, &["diff", "--name-status", "-z", &empty_tree(repo)?, &untracked])?;
+        files.extend(parse_name_status(&names));
+    }
     Ok(CommitDetail {
         sha: f[0].into(),
         parents: f[1].split_whitespace().map(String::from).collect(),
@@ -231,18 +246,26 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
         committer: f[5].into(),
         commit_time: f[6].parse().unwrap_or(0),
         message: f[7].trim_end().into(),
-        files: parse_name_status(&names),
+        files,
     })
 }
 
 pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>, full: bool) -> GitResult<FileDiff> {
-    let base = commit_base(repo, sha)?;
+    let mut base = commit_base(repo, sha)?;
+    let mut sha = sha.to_string();
+    // A stashed untracked file lives in the stash's third parent, as an addition.
+    if let Some(untracked) = stash_untracked(repo, &sha) {
+        if git::run(repo, &["cat-file", "-e", &format!("{untracked}:{path}")]).is_ok() {
+            base = empty_tree(repo)?;
+            sha = untracked;
+        }
+    }
     let mut args = vec!["diff"];
     args.extend(DIFF_FLAGS);
     if full {
         args.push(FULL_CONTEXT);
     }
-    args.extend([base.as_str(), sha, "--", path]);
+    args.extend([base.as_str(), sha.as_str(), "--", path]);
     if let Some(o) = orig_path {
         args.push(o);
     }

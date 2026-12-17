@@ -175,6 +175,8 @@ pub struct GraphRow {
     pub subject: String,
     pub refs: Vec<RefLabel>,
     pub is_wip: bool,
+    /// `stash@{n}` when the row is a stash entry; it hangs off the commit it was made on.
+    pub stash: Option<usize>,
     pub column: usize,
     pub color: usize,
     /// Serialized as a flat `[from, to, top (0|1), color, ...]` array to keep the payload small.
@@ -274,7 +276,13 @@ pub fn labels(refs: &refs::Refs, current: Option<&str>) -> HashMap<String, Vec<R
 /// Runs `git log` for the walked refs. `visibility.solo` must already be filtered to existing refs.
 pub fn fetch_log(repo: &Path, limit: usize, visibility: &Visibility, has_head: bool) -> GitResult<String> {
     let max = format!("--max-count={}", limit + 1);
-    let revs = rev_args(visibility, has_head);
+    let mut revs = rev_args(visibility, has_head);
+    if visibility.solo.is_empty() {
+        // Stashes are walked like branch tips so they show in the graph; soloing leaves them out.
+        // `stash list` fails only when refs/stash is missing, which simply means no stashes.
+        let stashes = git::run(repo, &["stash", "list", "--format=%H"]).unwrap_or_default();
+        revs.extend(stashes.lines().filter(|l| !l.is_empty()).map(String::from));
+    }
     let mut args = vec!["log", "--topo-order", max.as_str(), "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1e"];
     args.extend(revs.iter().map(String::as_str));
     args.push("--");
@@ -290,6 +298,7 @@ pub fn assemble(
     limit: usize,
     dirty: bool,
     visibility: &Visibility,
+    stashes: &[refs::Stash],
 ) -> Graph {
     let hidden: HashSet<&str> = visibility.hidden.iter().map(String::as_str).collect();
     for l in labels.values_mut() {
@@ -316,6 +325,14 @@ pub fn assemble(
             f[5].to_string(),
         ));
     }
+    // A stash is a merge of its base commit with helper commits (the index, untracked files).
+    // Only the stash itself is a row: it keeps the base as its one parent and the helpers go.
+    let stash_index: HashMap<&str, usize> = stashes.iter().map(|s| (s.sha.as_str(), s.index)).collect();
+    let mut helpers: HashSet<String> = HashSet::new();
+    for c in commits.iter_mut().filter(|c| stash_index.contains_key(c.0.as_str())) {
+        helpers.extend(c.1.drain(1.min(c.1.len())..));
+    }
+    commits.retain(|c| !helpers.contains(&c.0));
     if commits.len() > limit {
         commits.truncate(limit);
         truncated = true;
@@ -337,6 +354,7 @@ pub fn assemble(
         .zip(layouts)
         .map(|((sha, parents, author, email, timestamp, subject), l)| GraphRow {
             is_wip: sha == WIP_SHA,
+            stash: stash_index.get(sha.as_str()).copied(),
             refs: labels.remove(&sha).unwrap_or_default(),
             sha,
             parents,
@@ -423,7 +441,7 @@ mod tests {
     fn segments_serialize_as_flat_quads() {
         let row = GraphRow {
             sha: "a".into(), parents: vec![], author: String::new(), email: String::new(), timestamp: 0,
-            subject: String::new(), refs: vec![], is_wip: false, column: 0, color: 0,
+            subject: String::new(), refs: vec![], is_wip: false, stash: None, column: 0, color: 0,
             segments: vec![
                 Segment { from: 0, to: 1, top: true, color: 3 },
                 Segment { from: 2, to: 2, top: false, color: 4 },

@@ -161,6 +161,7 @@
   "menu.file.action.ignoreFolder": { "ko": "{folder}/ 폴더 무시", "en": "Ignore folder {folder}/", "zh": "忽略文件夹 {folder}/", "ja": "フォルダ {folder}/ を無視" },
   "menu.file.action.ignoreExt": { "ko": "{ext} 확장자 무시", "en": "Ignore {ext} files", "zh": "忽略 {ext} 文件", "ja": "{ext} ファイルを無視" },
   "menu.file.message.ignored": { "ko": ".gitignore에 추가: {pattern}", "en": "Added to .gitignore: {pattern}", "zh": "已添加到 .gitignore：{pattern}", "ja": ".gitignore に追加: {pattern}" },
+  "menu.file.title.stash": { "ko": "파일 stash: {path}", "en": "Stash file: {path}", "zh": "stash 文件：{path}", "ja": "ファイルを stash: {path}" },
   "menu.file.action.stashFile": { "ko": "파일 stash", "en": "Stash file", "zh": "stash 此文件", "ja": "ファイルを stash" },
   "menu.file.action.history": { "ko": "파일 기록", "en": "File History", "zh": "文件历史", "ja": "ファイル履歴" },
   "menu.file.action.blame": { "ko": "파일 블레임", "en": "File Blame", "zh": "文件 Blame", "ja": "ファイル Blame" },
