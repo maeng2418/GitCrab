@@ -110,6 +110,25 @@ describe("fileMenu", () => {
     expect(item(fileMenu(c, file("a.txt"), false, false), t("menu.file.action.stashFile"))!.disabled).toBe(false);
   });
 
+  it("disables what changes the index or work tree while another git command runs", () => {
+    const c = ctx();
+    const busy = fileMenu(c, file("new.txt", "?"), false, false, true);
+    const idle = fileMenu(c, file("new.txt", "?"), false, false, false);
+    for (const key of ["stage", "discard", "ignore", "stashFile", "delete"] as const) {
+      expect(item(busy, t(`menu.file.action.${key}`))!.disabled, key).toBe(true);
+      expect(item(idle, t(`menu.file.action.${key}`))!.disabled, key).toBeFalsy();
+    }
+    // Reading stays possible.
+    expect(item(busy, t("menu.file.action.history"))!.disabled).toBeFalsy();
+  });
+
+  it("offers the external diff tool only for a file git can diff", () => {
+    const c = ctx();
+    expect(item(fileMenu(c, file("new.txt", "?"), false, false), t("menu.file.action.diffTool"))!.disabled).toBe(true);
+    expect(item(fileMenu(c, file("a.txt", "M"), false, false), t("menu.file.action.diffTool"))!.disabled).toBeFalsy();
+    expect(item(fileMenu(c, file("a.txt", "A"), true, false), t("menu.file.action.diffTool"))!.disabled).toBeFalsy();
+  });
+
   it("copies the absolute path and opens the patch flow", () => {
     const c = ctx();
     const items = fileMenu(c, file("src/a.txt"), false, false);

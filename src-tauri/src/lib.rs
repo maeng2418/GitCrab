@@ -1074,6 +1074,8 @@ mod integration {
         assert_eq!(g.rows[1].stash, None);
 
         let detail = diff::commit_detail(p, &stash.sha).unwrap();
+        // Like the row, the detail names only the base: the helper commits are no parents to jump to.
+        assert_eq!(detail.parents, vec![g.rows[1].sha.clone()]);
         let mut files: Vec<_> = detail.files.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
         files.sort();
         assert_eq!(files, vec![("a.txt", "M"), ("new.txt", "A")]);

@@ -81,8 +81,10 @@ async function deleteFlow(ctx: FileMenuContext, path: string) {
  * Right-click menu of a changed file in the staging panel, mirroring the analysed git client:
  * stage/unstage, discard, ignore, stash, history/blame, external tools, path/patch, edit/delete.
  * `operation` disables discarding and stashing while a merge/rebase is in progress (like Discard all).
+ * `busy` disables what changes the index or the work tree while another git command runs, like the
+ * row's own buttons.
  */
-export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean, operation: boolean): MenuItem[] {
+export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean, operation: boolean, busy = false): MenuItem[] {
   const path = file.path;
   // "?" untracked: nothing committed to blame. "D": the work tree file is gone, so opening it cannot work.
   const untracked = file.status === "?";
@@ -92,12 +94,12 @@ export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean
   const stageLabel = staged ? t("menu.file.action.unstage") : file.status === "U" ? t("menu.file.action.markResolved") : t("menu.file.action.stage");
 
   return [
-    { label: stageLabel, onClick: () => (staged ? ctx.unstage([path]) : ctx.stage([path])) },
-    { label: t("menu.file.action.discard"), danger: true, disabled: operation, onClick: () => void discardFlow(ctx, file) },
+    { label: stageLabel, disabled: busy, onClick: () => (staged ? ctx.unstage([path]) : ctx.stage([path])) },
+    { label: t("menu.file.action.discard"), danger: true, disabled: operation || busy, onClick: () => void discardFlow(ctx, file) },
     {
       label: t("menu.file.action.ignore"),
       // .gitignore has no effect on a file git already tracks, so only untracked files offer it.
-      disabled: !untracked,
+      disabled: !untracked || busy,
       // File and folder are anchored at the root ("/"), so the same name deeper down is not caught.
       submenu: [
         { label: t("menu.file.action.ignoreFile", { path }), onClick: () => ctx.ignore([`/${ignorePattern(path)}`]) },
@@ -105,12 +107,13 @@ export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean
         ...(ext ? [{ label: t("menu.file.action.ignoreExt", { ext }), onClick: () => ctx.ignore([`*${ignorePattern(ext)}`]) }] : []),
       ],
     },
-    { label: t("menu.file.action.stashFile"), disabled: operation, onClick: () => void stashFlow(ctx, path) },
+    { label: t("menu.file.action.stashFile"), disabled: operation || busy, onClick: () => void stashFlow(ctx, path) },
     "separator",
     { label: t("menu.file.action.history"), onClick: () => ctx.openHistory(path) },
     { label: t("menu.file.action.blame"), disabled: untracked || gone, onClick: () => ctx.openBlame(path) },
     "separator",
-    { label: t("menu.file.action.diffTool"), onClick: () => ctx.openDiffTool(path, staged) },
+    // git has no diff for an untracked file, so `git difftool` would end without opening anything.
+    { label: t("menu.file.action.diffTool"), disabled: untracked, onClick: () => ctx.openDiffTool(path, staged) },
     { label: t("menu.file.action.editor"), disabled: gone, onClick: () => ctx.openExternal(path, "editor") },
     { label: t("menu.file.action.defaultProgram"), disabled: gone, onClick: () => ctx.openExternal(path, "default") },
     { label: t("menu.file.action.reveal"), disabled: gone, onClick: () => ctx.openExternal(path, "reveal") },
@@ -119,6 +122,6 @@ export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean
     { label: t("menu.file.action.patch"), onClick: () => ctx.savePatch(path, untracked) },
     "separator",
     { label: t("menu.file.action.edit"), disabled: gone, onClick: () => ctx.openEdit(path) },
-    { label: t("menu.file.action.delete"), danger: true, disabled: gone, onClick: () => void deleteFlow(ctx, path) },
+    { label: t("menu.file.action.delete"), danger: true, disabled: gone || busy, onClick: () => void deleteFlow(ctx, path) },
   ];
 }

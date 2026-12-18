@@ -916,7 +916,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [repo, run, dialogs, notify, runOp, onStage, onUnstage, onIgnore, onDeleteFile, onSavePatch, prefs.diffTool, prefs.editorCommand],
   );
   const onFileMenu = useEvent((e: React.MouseEvent, file: FileChange, staged: boolean) => {
-    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!statusRef.current?.operation));
+    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!statusRef.current?.operation, !!busyRef.current));
   });
   const onFileEdited = useEvent(() => {
     notify("info", t("file.edit.message.saved", { path: fileDialog?.path ?? "" }));

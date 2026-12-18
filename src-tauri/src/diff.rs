@@ -261,9 +261,15 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
         let listed: std::collections::HashSet<String> = files.iter().map(|f| f.path.clone()).collect();
         files.extend(parse_name_status(&names).into_iter().filter(|f| !listed.contains(&f.path)));
     }
+    let mut parents: Vec<String> = f[1].split_whitespace().map(String::from).collect();
+    // A stash is a merge of its base with helper commits (the index, untracked files) that are
+    // no rows of the graph: like its row, the detail keeps the base as its one parent.
+    if parents.len() > 1 && crate::refs::stashes(repo).iter().any(|s| s.sha == f[0]) {
+        parents.truncate(1);
+    }
     Ok(CommitDetail {
         sha: f[0].into(),
-        parents: f[1].split_whitespace().map(String::from).collect(),
+        parents,
         author: f[2].into(),
         email: f[3].into(),
         author_time: f[4].parse().unwrap_or(0),
