@@ -14,6 +14,8 @@ export interface GraphRow {
   subject: string;
   refs: RefLabel[];
   isWip: boolean;
+  /** `stash@{n}` when the row is a stash entry. */
+  stash?: number | null;
   column: number;
   color: number;
   /** Flat quads: from, to, top (1 = top half), color. */
@@ -60,6 +62,24 @@ export interface Hunk {
 export interface FileDiff {
   binary: boolean;
   hunks: Hunk[];
+}
+
+/** One commit in a file's history (File History). */
+export interface FileCommit {
+  sha: string;
+  author: string;
+  email: string;
+  timestamp: number;
+  subject: string;
+}
+
+/** One blamed line: the commit that last touched it, and the line's current text. */
+export interface BlameLine {
+  sha: string;
+  author: string;
+  authorTime: number;
+  lineNo: number;
+  text: string;
 }
 
 export interface CommitDetail {
@@ -143,12 +163,14 @@ export type Action =
   /** `force`: the offer from a rejected push, passed back unchanged once the user confirmed it. */
   | { type: "push"; force?: ForcePush }
   | { type: "stashSave"; message: string | null }
+  | { type: "stashFiles"; paths: string[]; message: string | null }
   | { type: "stashApply"; index: number }
   | { type: "stashPop"; index: number }
   | { type: "stashDrop"; index: number }
   | { type: "continueOperation" }
   | { type: "abortOperation" }
-  | { type: "discardAll" };
+  | { type: "discardAll" }
+  | { type: "discardFile"; path: string; origPath: string | null };
 
 /** What a force push overwrites: `target` on `remote`, as long as it still points at `expected`. */
 export interface ForcePush {

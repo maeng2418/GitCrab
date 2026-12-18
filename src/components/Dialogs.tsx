@@ -19,6 +19,8 @@ interface PromptOptions {
   placeholder?: string;
   confirmLabel?: string;
   multiline?: boolean;
+  /** Lets an empty value through (an optional field); it resolves to "". */
+  allowEmpty?: boolean;
   /** Return an error message to keep the dialog open. */
   validate?: (value: string) => string | null;
 }
@@ -46,7 +48,7 @@ function PromptBody({ opts, onDone, inputRef }: { opts: PromptOptions; onDone: (
     inputRef.current?.select();
   }, [inputRef]);
   const submit = () => {
-    const err = opts.validate?.(value) ?? (value.trim() ? null : t("repo.dialog.error.empty"));
+    const err = opts.validate?.(value) ?? (opts.allowEmpty || value.trim() ? null : t("repo.dialog.error.empty"));
     if (err) return setError(err);
     onDone(value.trim());
   };

@@ -311,6 +311,50 @@ fn open_external(repo: String, kind: String, command: Option<String>) -> Result<
 }
 
 #[tauri::command]
+async fn ignore_files(repo: String, patterns: Vec<String>) -> Result<(), String> {
+    blocking(move || status::ignore(&PathBuf::from(repo), &patterns)).await
+}
+
+#[tauri::command]
+async fn delete_file(repo: String, path: String) -> Result<(), String> {
+    blocking(move || status::delete_file(&PathBuf::from(repo), &path)).await
+}
+
+#[tauri::command]
+async fn get_file_history(repo: String, path: String, limit: Option<usize>) -> Result<Vec<diff::FileCommit>, String> {
+    blocking(move || diff::file_history(&PathBuf::from(repo), &path, limit.unwrap_or(500))).await
+}
+
+#[tauri::command]
+async fn get_file_blame(repo: String, path: String) -> Result<Vec<diff::BlameLine>, String> {
+    blocking(move || diff::file_blame(&PathBuf::from(repo), &path)).await
+}
+
+/// Writes the file's uncommitted changes as a patch to `dest`, picked in a save dialog.
+#[tauri::command]
+async fn save_file_patch(repo: String, path: String, untracked: bool, dest: String) -> Result<(), String> {
+    blocking(move || {
+        let patch = diff::file_patch(&PathBuf::from(repo), &path, untracked)?;
+        std::fs::write(&dest, patch).map_err(|e| git::GitError(t!("status.file.error.write", path = dest, error = e)))
+    })
+    .await
+}
+
+/// Opens one work tree file in an external app: the configured editor, the OS default
+/// program, or the file manager with the file selected.
+#[tauri::command]
+fn open_file_external(repo: String, path: String, kind: String, command: Option<String>) -> Result<(), String> {
+    let full = status::work_path(&PathBuf::from(repo), &path).map_err(String::from)?;
+    let command = command.unwrap_or_default();
+    match kind.as_str() {
+        "editor" => external::open_in_editor(&full, &command),
+        "default" => external::open_default(&full),
+        "reveal" => external::reveal_file(&full),
+        other => Err(t!("app.externalTool.error.unknown", tool = other)),
+    }
+}
+
+#[tauri::command]
 async fn get_commit(repo: String, sha: String) -> Result<diff::CommitDetail, String> {
     blocking(move || diff::commit_detail(&PathBuf::from(repo), &sha)).await
 }
@@ -451,6 +495,12 @@ pub fn run() {
             get_commit_diff,
             get_commit_tree,
             get_file_at,
+            ignore_files,
+            delete_file,
+            get_file_history,
+            get_file_blame,
+            save_file_patch,
+            open_file_external,
         ])
         .run(tauri::generate_context!())
         .expect("error while running GitCrab");
@@ -573,6 +623,707 @@ mod integration {
         assert_eq!(std::fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
         assert!(!p.join("staged.txt").exists() && !p.join("dir").exists());
         assert!(p.join("ignored.txt").exists());
+    }
+
+    #[test]
+    fn discard_file_restores_tracked_removes_added_and_untracked() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        // Tracked edit, staged addition and an untracked file: each goes back to nothing/HEAD.
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        fs::write(p.join("added.txt"), "new\n").unwrap();
+        status::stage(p, &["added.txt".into()]).unwrap();
+        fs::write(p.join("untracked.txt"), "u\n").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "a.txt".into(), orig_path: None }).unwrap();
+        actions::execute(p, Action::DiscardFile { path: "added.txt".into(), orig_path: None }).unwrap();
+        actions::execute(p, Action::DiscardFile { path: "untracked.txt".into(), orig_path: None }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("added.txt").exists() && !p.join("untracked.txt").exists());
+        assert!(status::load(p).unwrap().is_clean());
+
+        // A rename is undone as a whole: the old path comes back, the new one goes.
+        sh(p, &["mv", "a.txt", "renamed.txt"]);
+        let st = status::load(p).unwrap();
+        let renamed = st.staged.iter().find(|f| f.path == "renamed.txt").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "renamed.txt".into(), orig_path: renamed.orig_path.clone() }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("renamed.txt").exists());
+        assert!(status::load(p).unwrap().is_clean());
+
+        // Paths outside the work tree are refused.
+        assert!(actions::execute(p, Action::DiscardFile { path: "../x".into(), orig_path: None }).is_err());
+    }
+
+    #[test]
+    fn ignore_appends_patterns_once_and_hides_untracked() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        fs::write(p.join("note.log"), "x\n").unwrap();
+        status::ignore(p, &["note.log".into(), "*.tmp".into()]).unwrap();
+        status::ignore(p, &["note.log".into()]).unwrap();
+        let text = fs::read_to_string(p.join(".gitignore")).unwrap();
+        assert_eq!(text, "note.log\n*.tmp\n");
+        assert!(status::load(p).unwrap().unstaged.iter().all(|f| f.path != "note.log"));
+        // An existing .gitignore without a trailing newline keeps its last line intact.
+        fs::write(p.join(".gitignore"), "keep.log").unwrap();
+        status::ignore(p, &["other.log".into()]).unwrap();
+        assert_eq!(fs::read_to_string(p.join(".gitignore")).unwrap(), "keep.log\nother.log\n");
+        assert!(status::ignore(p, &["bad\npattern".into()]).is_err());
+    }
+
+    #[test]
+    fn stash_files_leaves_other_changes_alone() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        write_commit(p, "b.txt", "two\n", "two");
+        fs::write(p.join("a.txt"), "dirty a\n").unwrap();
+        fs::write(p.join("b.txt"), "dirty b\n").unwrap();
+        fs::write(p.join("new.txt"), "untracked\n").unwrap();
+        actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into(), "new.txt".into()], message: Some("only a".into()) }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("new.txt").exists());
+        assert_eq!(fs::read_to_string(p.join("b.txt")).unwrap(), "dirty b\n");
+        let stashes = refs::load(p).unwrap().stashes;
+        assert_eq!(stashes.len(), 1);
+        assert!(stashes[0].message.contains("only a"));
+        actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "dirty a\n");
+        assert_eq!(fs::read_to_string(p.join("new.txt")).unwrap(), "untracked\n");
+    }
+
+    #[test]
+    fn file_patch_history_and_blame_describe_one_file() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        write_commit(p, "a.txt", "one\ntwo\n", "second");
+        fs::write(p.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+        fs::write(p.join("new.txt"), "fresh\n").unwrap();
+
+        let patch = String::from_utf8(diff::file_patch(p, "a.txt", false).unwrap()).unwrap();
+        assert!(patch.contains("+three"), "{patch}");
+        assert!(!patch.contains("-one\n"), "committed lines stay: {patch}");
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt", false).unwrap()).unwrap();
+        assert!(untracked.contains("+fresh"), "{untracked}");
+
+        let history = diff::file_history(p, "a.txt", 100).unwrap();
+        assert_eq!(history.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["second", "first"]);
+        assert!(history[0].author == "Tester");
+
+        let blame = diff::file_blame(p, "a.txt").unwrap();
+        assert_eq!(blame.len(), 3);
+        assert_eq!(blame[0].line_no, 1);
+        assert_eq!(blame[2].text, "three");
+        // The uncommitted line blames to the zero sha, committed lines to their commit.
+        assert_eq!(blame[2].sha, "0".repeat(40));
+        assert_eq!(blame[0].sha, history[1].sha);
+        assert_eq!(blame[1].sha, history[0].sha);
+    }
+
+    #[test]
+    fn discard_file_takes_paths_literally() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "[id].txt", "one\n", "one");
+        write_commit(p, "i.txt", "two\n", "two");
+        fs::write(p.join("[id].txt"), "dirty\n").unwrap();
+        fs::write(p.join("i.txt"), "keep me\n").unwrap();
+        // "[id].txt" as a glob would match "i.txt" and revert it too.
+        actions::execute(p, Action::DiscardFile { path: "[id].txt".into(), orig_path: None }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("[id].txt")).unwrap(), "one\n");
+        assert_eq!(fs::read_to_string(p.join("i.txt")).unwrap(), "keep me\n");
+        fs::write(p.join("[id].txt"), "dirty\n").unwrap();
+        actions::execute(p, Action::StashFiles { paths: vec!["[id].txt".into()], message: None }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("[id].txt")).unwrap(), "one\n");
+        assert_eq!(fs::read_to_string(p.join("i.txt")).unwrap(), "keep me\n");
+    }
+
+    #[test]
+    fn discard_file_undoes_a_rename_from_either_list_and_spares_a_new_file() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        // Renamed and edited (RM): the unstaged entry has no old path, yet the rename is undone whole.
+        sh(p, &["mv", "a.txt", "b.txt"]);
+        fs::write(p.join("b.txt"), "one\nmore\n").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "b.txt".into(), orig_path: None }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert!(!p.join("b.txt").exists());
+        assert!(status::load(p).unwrap().is_clean());
+
+        // A new file at the old path is not overwritten: the discard is refused and nothing changes.
+        sh(p, &["mv", "a.txt", "b.txt"]);
+        fs::write(p.join("a.txt"), "brand new\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "b.txt".into(), orig_path: Some("a.txt".into()) }).is_err());
+        assert!(actions::execute(p, Action::DiscardFile { path: "b.txt".into(), orig_path: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "brand new\n");
+        assert!(p.join("b.txt").exists());
+    }
+
+    #[test]
+    fn discard_file_works_before_the_first_commit() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::write(p.join("f.txt"), "staged\n").unwrap();
+        status::stage(p, &["f.txt".into()]).unwrap();
+        fs::write(p.join("f.txt"), "edited again\n").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "f.txt".into(), orig_path: None }).unwrap();
+        assert!(!p.join("f.txt").exists());
+        assert!(status::load(p).unwrap().is_clean());
+    }
+
+    #[test]
+    fn ignore_keeps_a_gitignore_it_cannot_decode() {
+        let dir = init();
+        let p = dir.path();
+        // Not UTF-8 (a comment in a legacy encoding): the bytes stay, the pattern is appended.
+        let legacy: Vec<u8> = [b"# \xc7\xd1\xb1\xdb\n".as_slice(), b"keep.log"].concat();
+        fs::write(p.join(".gitignore"), &legacy).unwrap();
+        status::ignore(p, &["/note.log".into()]).unwrap();
+        let after = fs::read(p.join(".gitignore")).unwrap();
+        assert_eq!(after, [legacy.as_slice(), b"\n/note.log\n"].concat());
+        status::ignore(p, &["keep.log".into()]).unwrap();
+        assert_eq!(fs::read(p.join(".gitignore")).unwrap(), after);
+    }
+
+    #[test]
+    fn staged_rename_keeps_its_old_path_in_stash_history_and_patch() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\ntwo\nthree\n", "first");
+        sh(p, &["mv", "a.txt", "b.txt"]);
+
+        let history = diff::file_history(p, "b.txt", 100).unwrap();
+        assert_eq!(history.iter().map(|c| c.subject.as_str()).collect::<Vec<_>>(), ["first"]);
+        let patch = String::from_utf8(diff::file_patch(p, "b.txt", false).unwrap()).unwrap();
+        assert!(patch.contains("rename from a.txt") && patch.contains("rename to b.txt"), "{patch}");
+
+        actions::execute(p, Action::StashFiles { paths: vec!["b.txt".into()], message: None }).unwrap();
+        assert!(status::load(p).unwrap().is_clean());
+        assert!(p.join("a.txt").exists() && !p.join("b.txt").exists());
+        // The stash holds the whole rename: popping it brings back the new path without the old one.
+        actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+        assert!(!p.join("a.txt").exists() && p.join("b.txt").exists());
+    }
+
+    #[test]
+    fn file_patch_covers_a_staged_deletion_and_refuses_a_missing_file() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        sh(p, &["rm", "-q", "a.txt"]);
+        let patch = String::from_utf8(diff::file_patch(p, "a.txt", false).unwrap()).unwrap();
+        assert!(patch.contains("deleted file mode") && patch.contains("-one"), "{patch}");
+        assert!(diff::file_patch(p, "nothing-here.txt", false).is_err());
+    }
+
+    #[test]
+    fn discard_file_spares_untracked_files_at_a_deleted_path() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "config", "one\n", "first");
+        // The file became a directory of untracked files: checking it out again would remove them.
+        fs::remove_file(p.join("config")).unwrap();
+        fs::create_dir(p.join("config")).unwrap();
+        fs::write(p.join("config/keep.txt"), "keep\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "config".into(), orig_path: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("config/keep.txt")).unwrap(), "keep\n");
+    }
+
+    #[test]
+    fn discard_file_removes_an_untracked_file_without_restoring_the_directory_it_replaced() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("d")).unwrap();
+        write_commit(p, "d/x.txt", "one\n", "first");
+        fs::remove_dir_all(p.join("d")).unwrap();
+        fs::write(p.join("d"), "a file now\n").unwrap();
+        actions::execute(p, Action::DiscardFile { path: "d".into(), orig_path: None }).unwrap();
+        // Only the untracked file went away; the deletion of d/x.txt is still there to decide on.
+        assert!(!p.join("d").exists());
+        let st = status::load(p).unwrap();
+        assert_eq!(st.unstaged.iter().map(|c| (c.path.as_str(), c.status.as_str())).collect::<Vec<_>>(), [("d/x.txt", "D")]);
+    }
+
+    #[test]
+    fn stash_files_refuses_a_rename_whose_old_path_holds_a_new_file() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        sh(p, &["mv", "a.txt", "b.txt"]);
+        fs::write(p.join("a.txt"), "brand new\n").unwrap();
+        assert!(actions::execute(p, Action::StashFiles { paths: vec!["b.txt".into()], message: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "brand new\n");
+        assert!(p.join("b.txt").exists());
+        assert!(git::run(p, &["rev-parse", "-q", "--verify", "refs/stash"]).is_err());
+    }
+
+    #[test]
+    fn file_patch_holds_unstaged_edits_before_the_first_commit_and_ignores_an_external_diff() {
+        let dir = init();
+        let p = dir.path();
+        fs::write(p.join("f.txt"), "staged\n").unwrap();
+        status::stage(p, &["f.txt".into()]).unwrap();
+        fs::write(p.join("f.txt"), "staged\nedited again\n").unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "f.txt", false).unwrap()).unwrap();
+        assert!(patch.contains("new file mode") && patch.contains("+staged") && patch.contains("+edited again"), "{patch}");
+
+        // An external diff program prints its own output (here: nothing) instead of a patch.
+        sh(p, &["config", "diff.external", "true"]);
+        fs::write(p.join("new.txt"), "hello\n").unwrap();
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt", false).unwrap()).unwrap();
+        assert!(untracked.contains("new file mode") && untracked.contains("+hello"), "{untracked}");
+        let tracked = String::from_utf8(diff::file_patch(p, "f.txt", false).unwrap()).unwrap();
+        assert!(tracked.contains("+edited again"), "{tracked}");
+
+        // `git apply` strips one path component, so the prefixes stay whatever the user's config says.
+        sh(p, &["config", "diff.noprefix", "true"]);
+        let untracked = String::from_utf8(diff::file_patch(p, "new.txt", false).unwrap()).unwrap();
+        assert!(untracked.contains("+++ b/new.txt"), "{untracked}");
+        let tracked = String::from_utf8(diff::file_patch(p, "f.txt", false).unwrap()).unwrap();
+        assert!(tracked.contains("+++ b/f.txt"), "{tracked}");
+    }
+
+    #[test]
+    fn file_patch_follows_the_row_not_what_else_bears_the_name() {
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("d")).unwrap();
+        fs::write(p.join("b.txt"), "one\n").unwrap();
+        write_commit(p, "d/x.txt", "one\n", "first");
+        // Dropped from the index and edited: a deletion row and an untracked row, one real change.
+        sh(p, &["rm", "-q", "--cached", "b.txt"]);
+        fs::write(p.join("b.txt"), "two\n").unwrap();
+        for untracked in [false, true] {
+            let patch = String::from_utf8(diff::file_patch(p, "b.txt", untracked).unwrap()).unwrap();
+            assert!(patch.contains("--- a/b.txt") && patch.contains("+++ b/b.txt") && patch.contains("-one") && patch.contains("+two"), "{patch}");
+        }
+        // A file named like a branch is still a path.
+        fs::write(p.join("main"), "one\n").unwrap();
+        status::stage(p, &["main".into()]).unwrap();
+        status::commit(p, "a file called main").unwrap();
+        sh(p, &["rm", "-q", "--cached", "main"]);
+        fs::write(p.join("main"), "two\n").unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "main", true).unwrap()).unwrap();
+        assert!(patch.contains("+++ b/main") && patch.contains("+two"), "{patch}");
+        // An untracked file where a tracked folder was: the patch adds the file, it deletes nothing.
+        fs::remove_dir_all(p.join("d")).unwrap();
+        fs::write(p.join("d"), "a file now\n").unwrap();
+        let patch = String::from_utf8(diff::file_patch(p, "d", true).unwrap()).unwrap();
+        assert!(patch.contains("new file mode") && patch.contains("+a file now") && !patch.contains("x.txt"), "{patch}");
+    }
+
+    #[test]
+    fn stash_files_leaves_the_staged_changes_of_other_files_out() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        write_commit(p, "b.txt", "two\n", "two");
+        write_commit(p, "old.txt", "three\n", "three");
+        // Other files with staged changes: an edit, a new file and a rename.
+        fs::write(p.join("b.txt"), "staged b\n").unwrap();
+        fs::write(p.join("c.txt"), "staged new\n").unwrap();
+        sh(p, &["mv", "old.txt", "moved.txt"]);
+        status::stage(p, &["b.txt".into(), "c.txt".into()]).unwrap();
+        // The file to stash has a staged and an unstaged edit.
+        fs::write(p.join("a.txt"), "staged a\n").unwrap();
+        status::stage(p, &["a.txt".into()]).unwrap();
+        fs::write(p.join("a.txt"), "dirty a\n").unwrap();
+        let staged = || status::load(p).unwrap().staged.iter().map(|c| (c.path.clone(), c.status.clone())).collect::<Vec<_>>();
+        let others = [("b.txt".to_string(), "M".to_string()), ("c.txt".into(), "A".into()), ("moved.txt".into(), "R".into())];
+
+        actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into()], message: None }).unwrap();
+        let names = git::run(p, &["diff", "--name-only", "stash@{0}^", "stash@{0}"]).unwrap();
+        assert_eq!(names.lines().collect::<Vec<_>>(), ["a.txt"]);
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "one\n");
+        assert_eq!(staged(), others);
+        assert!(status::load(p).unwrap().unstaged.is_empty());
+        assert_eq!(fs::read_to_string(p.join("b.txt")).unwrap(), "staged b\n");
+        assert!(!git::git_dir(p).unwrap().join("index.gitcrab-stash").exists());
+        actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "dirty a\n");
+    }
+
+    #[test]
+    fn a_file_where_a_tracked_folder_was_leaves_the_folders_staged_changes_alone() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("d")).unwrap();
+        write_commit(p, "d/x.txt", "one\n", "first");
+        fs::write(p.join("d/x.txt"), "staged\n").unwrap();
+        status::stage(p, &["d/x.txt".into()]).unwrap();
+        fs::remove_dir_all(p.join("d")).unwrap();
+        fs::write(p.join("d"), "a file now\n").unwrap();
+        let staged = || git::run(p, &["show", ":d/x.txt"]).unwrap();
+
+        // Stashing that row would take the folder's files along: refused, nothing changes.
+        assert!(actions::execute(p, Action::StashFiles { paths: vec!["d".into()], message: None }).is_err());
+        assert!(p.join("d").is_file() && refs::stashes(p).is_empty());
+        assert_eq!(staged(), "staged\n");
+        // Discarding it removes the file and nothing else.
+        actions::execute(p, Action::DiscardFile { path: "d".into(), orig_path: None }).unwrap();
+        assert!(!p.join("d").exists());
+        assert_eq!(staged(), "staged\n");
+    }
+
+    #[test]
+    fn stash_files_is_refused_during_a_merge() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        write_commit(p, "c.txt", "base\n", "base");
+        sh(p, &["checkout", "-q", "-b", "feature"]);
+        fs::write(p.join("a.txt"), "theirs\n").unwrap();
+        write_commit(p, "c.txt", "theirs\n", "feature");
+        sh(p, &["checkout", "-q", "main"]);
+        write_commit(p, "c.txt", "ours\n", "main");
+        assert!(git::run(p, &["merge", "feature"]).is_err());
+        // a.txt merged cleanly and is staged; stashing it would drop it from the merge.
+        assert!(actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into()], message: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "theirs\n");
+        assert!(refs::stashes(p).is_empty());
+    }
+
+    #[test]
+    fn stash_files_finishes_when_git_saved_the_stash_and_then_failed() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        let stashes = || refs::stashes(p).len();
+        // A staged deletion: git saves it, then finds no file to clean.
+        sh(p, &["rm", "-q", "a.txt"]);
+        actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into()], message: None }).unwrap();
+        assert!(status::load(p).unwrap().is_clean());
+        assert!(p.join("a.txt").exists());
+        assert_eq!(stashes(), 1);
+        actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+        assert!(!p.join("a.txt").exists());
+        sh(p, &["reset", "-q", "--hard"]);
+        // A staged new file that is gone from disk.
+        fs::write(p.join("new.txt"), "new\n").unwrap();
+        status::stage(p, &["new.txt".into()]).unwrap();
+        fs::remove_file(p.join("new.txt")).unwrap();
+        actions::execute(p, Action::StashFiles { paths: vec!["new.txt".into()], message: None }).unwrap();
+        assert!(status::load(p).unwrap().is_clean());
+        assert_eq!(stashes(), 1);
+    }
+
+    #[test]
+    fn discard_file_spares_a_folder_in_the_place_of_a_staged_new_file() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        fs::write(p.join("foo"), "new\n").unwrap();
+        status::stage(p, &["foo".into()]).unwrap();
+        fs::remove_file(p.join("foo")).unwrap();
+        fs::create_dir(p.join("foo")).unwrap();
+        fs::write(p.join("foo/x.txt"), "keep\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "foo".into(), orig_path: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("foo/x.txt")).unwrap(), "keep\n");
+        assert_eq!(status::load(p).unwrap().staged.len(), 1);
+    }
+
+    #[test]
+    fn file_blame_reads_a_sha256_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        sh(p, &["init", "-q", "-b", "main", "--object-format=sha256"]);
+        sh(p, &["config", "user.name", "Tester"]);
+        sh(p, &["config", "user.email", "t@example.com"]);
+        sh(p, &["config", "commit.gpgsign", "false"]);
+        write_commit(p, "a.txt", "one\ntwo\n", "first");
+        let blame = diff::file_blame(p, "a.txt").unwrap();
+        assert_eq!(blame.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["one", "two"]);
+        assert_eq!(blame[0].sha.len(), 64);
+    }
+
+    #[test]
+    fn stashes_are_graph_rows_with_their_untracked_files() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        fs::write(p.join("new.txt"), "fresh\n").unwrap();
+        actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into(), "new.txt".into()], message: Some("my files".into()) }).unwrap();
+
+        let g = graph::load(p, 100, &Default::default()).unwrap();
+        // One row for the stash on top of its base commit; the index/untracked helper commits are not rows.
+        assert_eq!(g.rows.len(), 2, "{:?}", g.rows.iter().map(|r| &r.subject).collect::<Vec<_>>());
+        let stash = &g.rows[0];
+        assert_eq!(stash.stash, Some(0));
+        assert!(stash.subject.ends_with("my files"), "{}", stash.subject);
+        assert_eq!(stash.parents, vec![g.rows[1].sha.clone()]);
+        assert_eq!(g.rows[1].stash, None);
+
+        let detail = diff::commit_detail(p, &stash.sha).unwrap();
+        // Like the row, the detail names only the base: the helper commits are no parents to jump to.
+        assert_eq!(detail.parents, vec![g.rows[1].sha.clone()]);
+        let mut files: Vec<_> = detail.files.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
+        files.sort();
+        assert_eq!(files, vec![("a.txt", "M"), ("new.txt", "A")]);
+        let added = diff::commit_file(p, &stash.sha, "new.txt", None, false).unwrap();
+        assert!(added.hunks.iter().flat_map(|h| &h.lines).any(|l| l.text == "fresh"));
+
+        // Soloing a branch leaves stashes out.
+        let solo = graph::Visibility { solo: vec!["refs/heads/main".into()], hidden: vec![] };
+        assert!(graph::load(p, 100, &solo).unwrap().rows.iter().all(|r| r.stash.is_none()));
+    }
+
+    #[test]
+    fn a_cut_off_log_stays_truncated_with_a_stash_in_the_window() {
+        let dir = init();
+        let p = dir.path();
+        for i in 1..=5 {
+            write_commit(p, "a.txt", &format!("{i}\n"), &format!("c{i}"));
+        }
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        fs::write(p.join("new.txt"), "fresh\n").unwrap();
+        sh(p, &["stash", "push", "-q", "--include-untracked"]);
+
+        // The stash's two helper commits must not use up the window or hide that more is left.
+        let g = graph::load(p, 3, &Default::default()).unwrap();
+        let subjects: Vec<_> = g.rows.iter().map(|r| r.subject.as_str()).collect();
+        assert_eq!(g.rows.len(), 3, "{subjects:?}");
+        assert_eq!(g.rows[0].stash, Some(0));
+        assert_eq!(&subjects[1..], ["c5", "c4"]);
+        assert!(g.truncated);
+        // With everything loaded there is nothing more to ask for.
+        let all = graph::load(p, 6, &Default::default()).unwrap();
+        assert_eq!(all.rows.len(), 6);
+        assert!(!all.truncated);
+    }
+
+    #[test]
+    fn a_stash_on_a_hidden_branch_does_not_bring_its_commits_back() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        sh(p, &["checkout", "-q", "-b", "feature"]);
+        write_commit(p, "a.txt", "two\n", "feature work");
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "on feature"]);
+        sh(p, &["checkout", "-q", "main"]);
+        fs::write(p.join("a.txt"), "dirty main\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "on main"]);
+
+        let subjects = |v: &graph::Visibility| -> Vec<String> { graph::load(p, 100, v).unwrap().rows.iter().map(|r| r.subject.clone()).collect() };
+        assert_eq!(subjects(&Default::default()).len(), 4);
+        // Hiding the branch hides its commits and the stash made on them; the other stash stays.
+        let hidden = graph::Visibility { solo: vec![], hidden: vec!["refs/heads/feature".into()] };
+        let rows = subjects(&hidden);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert!(rows[0].ends_with("on main"), "{rows:?}");
+        assert_eq!(rows[1], "first");
+        // A stash whose base a visible ref still reaches is kept.
+        let other = graph::Visibility { solo: vec![], hidden: vec!["refs/heads/nothing".into()] };
+        assert_eq!(subjects(&other).len(), 4);
+    }
+
+    #[test]
+    fn a_stash_on_a_rewritten_tip_of_a_hidden_branch_does_not_bring_its_commits_back() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        sh(p, &["checkout", "-q", "-b", "feature"]);
+        write_commit(p, "a.txt", "two\n", "feature 1");
+        write_commit(p, "a.txt", "three\n", "feature 2");
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "on old tip"]);
+        // The stash base is no longer on any branch, but the commit under it is only on `feature`.
+        sh(p, &["commit", "-q", "--amend", "-m", "feature 2 rewritten"]);
+        sh(p, &["checkout", "-q", "main"]);
+
+        let hidden = graph::Visibility { solo: vec![], hidden: vec!["refs/heads/feature".into()] };
+        let rows: Vec<String> = graph::load(p, 100, &hidden).unwrap().rows.iter().map(|r| r.subject.clone()).collect();
+        assert_eq!(rows, ["first"]);
+        assert_eq!(graph::load(p, 100, &Default::default()).unwrap().rows.iter().filter(|r| r.stash.is_some()).count(), 1);
+    }
+
+    #[test]
+    fn a_stashed_file_with_glob_characters_shows_its_own_diff() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "i.txt", "one\n", "first");
+        fs::write(p.join("i.txt"), "dirty\n").unwrap();
+        fs::write(p.join("[id].txt"), "brand new\n").unwrap();
+        sh(p, &["stash", "push", "-q", "--include-untracked"]);
+        let stash = git::run(p, &["rev-parse", "refs/stash"]).unwrap().trim().to_string();
+        let untracked = git::run(p, &["rev-parse", "refs/stash^3"]).unwrap().trim().to_string();
+        // As a glob "[id].txt" also matches the changed "i.txt"; taken literally it is the new file.
+        assert_eq!(diff::commit_sides(p, &stash, "[id].txt").unwrap().1, untracked);
+        let d = diff::commit_file(p, &stash, "[id].txt", None, false).unwrap();
+        let text: Vec<&str> = d.hunks.iter().flat_map(|h| h.lines.iter().map(|l| l.text.as_str())).collect();
+        assert_eq!(text, ["brand new"]);
+    }
+
+    #[test]
+    fn discard_and_stash_say_so_when_they_cannot_act_on_a_repository_row() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        // A repository inside the work tree, committed as a submodule entry, then moved on by a commit.
+        let sub = p.join("sub");
+        fs::create_dir(&sub).unwrap();
+        sh(&sub, &["init", "-q", "-b", "main"]);
+        for (k, v) in [("user.name", "Tester"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+            sh(&sub, &["config", k, v]);
+        }
+        write_commit(&sub, "s.txt", "one\n", "sub first");
+        sh(p, &["-c", "advice.addEmbeddedRepo=false", "add", "sub"]);
+        status::commit(p, "add sub").unwrap();
+        write_commit(&sub, "s.txt", "two\n", "sub second");
+        assert_eq!(status::load(p).unwrap().unstaged.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["sub"]);
+
+        assert!(actions::execute(p, Action::DiscardFile { path: "sub".into(), orig_path: None }).is_err());
+        assert!(actions::execute(p, Action::StashFiles { paths: vec!["sub".into()], message: None }).is_err());
+        assert_eq!(fs::read_to_string(sub.join("s.txt")).unwrap(), "two\n");
+
+        // A file added past .gitignore is still the file to remove.
+        fs::write(p.join(".gitignore"), "*.log\n").unwrap();
+        fs::write(p.join("x.log"), "log\n").unwrap();
+        sh(p, &["add", "-f", "x.log"]);
+        actions::execute(p, Action::DiscardFile { path: "x.log".into(), orig_path: None }).unwrap();
+        assert!(!p.join("x.log").exists());
+    }
+
+    #[test]
+    fn hiding_a_ref_keeps_a_stash_whose_base_no_ref_reaches() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        write_commit(p, "a.txt", "two\n", "second");
+        sh(p, &["branch", "other"]);
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "orphan"]);
+        // The stash base leaves every branch, as after an amend or a rebase.
+        sh(p, &["reset", "-q", "--hard", "HEAD~1"]);
+        sh(p, &["branch", "-f", "other", "HEAD"]);
+        sh(p, &["tag", "v1"]);
+
+        let stash_rows = |v: &graph::Visibility| graph::load(p, 100, v).unwrap().rows.iter().filter(|r| r.stash.is_some()).count();
+        assert_eq!(stash_rows(&Default::default()), 1);
+        // Hiding an unrelated ref, or one that no longer exists, changes nothing for that stash.
+        for hidden in ["refs/heads/other", "refs/tags/v1", "refs/heads/gone"] {
+            let v = graph::Visibility { solo: vec![], hidden: vec![hidden.into()] };
+            assert_eq!(stash_rows(&v), 1, "{hidden}");
+        }
+    }
+
+    #[test]
+    fn the_log_walks_the_stashes_it_is_given_and_no_others() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        fs::write(p.join("a.txt"), "dirty\n").unwrap();
+        sh(p, &["stash", "push", "-q", "-m", "kept out"]);
+        // A stash that the caller's list lacks must not reach the log: its helper commits would be plain rows.
+        let log = graph::fetch_log(p, 100, &Default::default(), true, &[]).unwrap();
+        assert!(!log.contains("kept out"), "{log}");
+        let log = graph::fetch_log(p, 100, &Default::default(), true, &refs::stashes(p)).unwrap();
+        assert!(log.contains("kept out"), "{log}");
+    }
+
+    #[test]
+    fn a_stashed_untracked_image_and_its_external_diff_read_the_untracked_commit() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        let png: Vec<u8> = vec![0x89, b'P', b'N', b'G', 0, 1, 2, 3];
+        fs::write(p.join("logo.png"), &png).unwrap();
+        sh(p, &["stash", "push", "-q", "--include-untracked"]);
+        let stash = git::run(p, &["rev-parse", "refs/stash"]).unwrap().trim().to_string();
+        let untracked = git::run(p, &["rev-parse", "refs/stash^3"]).unwrap().trim().to_string();
+
+        assert_eq!(diff::image_bytes(p, "logo.png", Some(&stash)).unwrap(), png);
+        assert!(diff::image_bytes(p, "missing.png", Some(&stash)).is_err());
+        let (base, tip) = diff::commit_sides(p, &stash, "logo.png").unwrap();
+        assert_eq!(tip, untracked);
+        assert_ne!(base, git::run(p, &["rev-parse", "HEAD"]).unwrap().trim());
+        let args = external::diff_args(p, "", &external::DiffSpec::Commit { sha: stash.clone(), path: "logo.png".into() }).unwrap();
+        assert!(args.contains(&untracked) && !args.contains(&stash), "{args:?}");
+    }
+
+    #[test]
+    fn a_path_both_changed_and_untracked_in_a_stash_is_listed_once() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "b.txt", "one\n", "first");
+        sh(p, &["rm", "-q", "--cached", "b.txt"]);
+        fs::write(p.join("b.txt"), "two\n").unwrap();
+        sh(p, &["stash", "push", "-q", "--include-untracked"]);
+        let stash = git::run(p, &["rev-parse", "refs/stash"]).unwrap().trim().to_string();
+
+        let detail = diff::commit_detail(p, &stash).unwrap();
+        let files: Vec<_> = detail.files.iter().map(|f| (f.path.as_str(), f.status.as_str())).collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        // The row opens the diff of its own status, not a whole-file addition for both.
+        let d = diff::commit_file(p, &stash, "b.txt", None, false).unwrap();
+        let lines: Vec<_> = d.hunks.iter().flat_map(|h| &h.lines).collect();
+        if files[0].1 == "A" {
+            assert!(lines.iter().all(|l| l.old_no.is_none()), "{files:?}");
+        } else {
+            assert!(lines.iter().any(|l| l.new_no.is_none()), "a change against the base shows the old side: {files:?}");
+        }
+    }
+
+    #[test]
+    fn delete_file_removes_it_from_the_work_tree() {
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "one");
+        status::delete_file(p, "a.txt").unwrap();
+        assert!(!p.join("a.txt").exists());
+        assert_eq!(status::load(p).unwrap().unstaged[0].status, "D");
+        assert!(status::delete_file(p, "../outside").is_err());
+        // A directory at the path is not the one file the row stands for: it stays.
+        fs::create_dir(p.join("a.txt")).unwrap();
+        fs::write(p.join("a.txt/keep.txt"), "keep\n").unwrap();
+        assert!(status::delete_file(p, "a.txt").is_err());
+        assert!(p.join("a.txt/keep.txt").exists());
+    }
+
+    #[test]
+    fn discard_file_refused_over_something_in_the_way_changes_nothing() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("d")).unwrap();
+        fs::write(p.join("config"), "one\n").unwrap();
+        write_commit(p, "d/x.txt", "one\n", "first");
+        // A staged edit, then a directory in the file's place: the refusal keeps the staged edit.
+        fs::write(p.join("config"), "staged\n").unwrap();
+        status::stage(p, &["config".into()]).unwrap();
+        fs::remove_file(p.join("config")).unwrap();
+        fs::create_dir(p.join("config")).unwrap();
+        fs::write(p.join("config/keep.txt"), "keep\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "config".into(), orig_path: None }).is_err());
+        assert!(p.join("config/keep.txt").exists());
+        assert_eq!(status::load(p).unwrap().staged.iter().map(|c| (c.path.as_str(), c.status.as_str())).collect::<Vec<_>>(), [("config", "M")]);
+
+        // An untracked file where the deleted file's folder was: restoring would replace it.
+        fs::remove_dir_all(p.join("d")).unwrap();
+        fs::write(p.join("d"), "a file now\n").unwrap();
+        assert!(actions::execute(p, Action::DiscardFile { path: "d/x.txt".into(), orig_path: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("d")).unwrap(), "a file now\n");
     }
 
     #[test]

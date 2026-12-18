@@ -128,6 +128,12 @@ pub fn open_in_terminal(path: &Path, app: &str) -> Result<(), String> {
     }
 }
 
+/// The path spelled with the platform's own separator. Paths built from git's output carry "/",
+/// which Explorer does not accept: it opens the default folder instead.
+fn native(path: &Path) -> std::path::PathBuf {
+    path.components().collect()
+}
+
 pub fn reveal(path: &Path) -> Result<(), String> {
     let opener = if cfg!(target_os = "macos") {
         "open"
@@ -136,7 +142,30 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     } else {
         "xdg-open"
     };
-    spawn(Command::new(opener).arg(path))
+    spawn(Command::new(opener).arg(native(path)))
+}
+
+/// Opens a file with the program the OS associates with its type.
+pub fn open_default(path: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        spawn(Command::new("open").arg(path))
+    } else if cfg!(target_os = "windows") {
+        // Not `cmd /C start`: cmd would run `&`, `|` or `^` found in a file name as commands.
+        spawn(Command::new("explorer").arg(native(path)))
+    } else {
+        spawn(Command::new("xdg-open").arg(path))
+    }
+}
+
+/// Shows a file selected in the file manager (Finder / Explorer); Linux opens its folder.
+pub fn reveal_file(path: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        spawn(Command::new("open").arg("-R").arg(path))
+    } else if cfg!(target_os = "windows") {
+        spawn(Command::new("explorer").arg("/select,").arg(native(path)))
+    } else {
+        spawn(Command::new("xdg-open").arg(path.parent().unwrap_or(path)))
+    }
 }
 
 /// What to show in the external diff tool.
@@ -206,13 +235,6 @@ fn run_checked(mut cmd: Command) -> Result<(), String> {
     Ok(())
 }
 
-fn commit_base(repo: &Path, sha: &str) -> Result<String, String> {
-    match git::run(repo, &["rev-parse", "--verify", "-q", &format!("{sha}^1")]) {
-        Ok(p) => Ok(p.trim().to_string()),
-        Err(_) => git::run(repo, &["hash-object", "-t", "tree", "/dev/null"]).map(|s| s.trim().to_string()).map_err(String::from),
-    }
-}
-
 pub fn diff_args(repo: &Path, tool: &str, spec: &DiffSpec) -> Result<Vec<String>, String> {
     let (mut args, tool_flag) = tool_args(false, tool)?;
     args.extend(["difftool".into(), "-y".into()]);
@@ -225,7 +247,9 @@ pub fn diff_args(repo: &Path, tool: &str, spec: &DiffSpec) -> Result<Vec<String>
             args.extend(["--".into(), path.clone()]);
         }
         DiffSpec::Commit { sha, path } => {
-            args.extend([commit_base(repo, sha)?, sha.clone(), "--".into(), path.clone()]);
+            // Same two sides as the built-in diff, so a stashed untracked file opens too.
+            let (base, tip) = crate::diff::commit_sides(repo, sha, path)?;
+            args.extend([base, tip, "--".into(), path.clone()]);
         }
     }
     Ok(args)

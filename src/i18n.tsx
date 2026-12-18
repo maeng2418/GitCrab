@@ -3,6 +3,7 @@ import actions from "./locales/actions.json";
 import commit from "./locales/commit.json";
 import common from "./locales/common.json";
 import diff from "./locales/diff.json";
+import file from "./locales/file.json";
 import github from "./locales/github.json";
 import graph from "./locales/graph.json";
 import issue from "./locales/issue.json";
@@ -32,7 +33,7 @@ export const LANGUAGES: { id: Lang; name: string }[] = [
 ];
 
 /** One file per namespace; a file holds only keys that start with its own name. */
-export const NAMESPACES = { actions, commit, common, diff, github, graph, issue, menu, newRepo, prefs, profile, pull, rebase, repo, update };
+export const NAMESPACES = { actions, commit, common, diff, file, github, graph, issue, menu, newRepo, prefs, profile, pull, rebase, repo, update };
 
 type Files = typeof NAMESPACES;
 /** Every translation key. A key that does not exist is a compile error. */

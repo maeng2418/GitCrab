@@ -9,6 +9,7 @@
     "core:window:allow-internal-toggle-maximize",
     "core:webview:allow-set-webview-zoom",
     "dialog:allow-open",
+    "dialog:allow-save",
     "updater:default",
     "process:allow-restart"
   ]

@@ -176,6 +176,154 @@ pub fn restore_conflict(repo: &Path, path: &str) -> GitResult<()> {
     git::run(repo, &["checkout", "--merge", "--", path]).map(|_| ())
 }
 
+/// The old path of a rename staged at `path`, or None when `path` is not a staged rename.
+/// The unstaged side of a renamed file carries no old path, so callers ask here.
+pub fn rename_source(repo: &Path, path: &str) -> Option<String> {
+    let st = load_passive(repo).ok()?;
+    st.staged.into_iter().find(|c| c.path == path && c.status == "R").and_then(|c| c.orig_path)
+}
+
+/// The index entries a literal pathspec matches: the path itself and, when the index knows the
+/// name as a folder, every file under it.
+fn index_paths(repo: &Path, path: &str) -> Vec<String> {
+    let out = git::run(repo, &["--literal-pathspecs", "ls-files", "-z", "--", path]).unwrap_or_default();
+    out.split('\0').filter(|p| !p.is_empty()).map(String::from).collect()
+}
+
+/// Whether git tracks files under a folder named `path`, in the index or in HEAD. A command given
+/// that path would act on all of them, not on the one file the row stands for.
+pub fn tracked_under(repo: &Path, path: &str) -> bool {
+    index_paths(repo, path).iter().any(|e| e != path) || git::run(repo, &["cat-file", "-t", &format!("HEAD:{path}")]).is_ok_and(|t| t.trim() == "tree")
+}
+
+/// Throws away every change to one file, staged and unstaged: the work tree and the index
+/// go back to HEAD. A file HEAD does not know (added or untracked) is removed from disk.
+/// Restoring a file never removes other files: when something else sits at its path or at a parent
+/// of it, the discard is refused before anything changes.
+/// A rename also restores its old path, so the rename is undone as a whole; the old path is
+/// looked up when the caller does not know it (the unstaged side of a renamed file).
+pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()> {
+    work_path(repo, path)?;
+    let found = if orig_path.is_none() { rename_source(repo, path) } else { None };
+    let orig_path = orig_path.or(found.as_deref());
+    let mut paths = vec![path];
+    if let Some(o) = orig_path {
+        work_path(repo, o)?;
+        // Restoring the old path would overwrite a file created there after the rename.
+        let taken = git::run(repo, &["--literal-pathspecs", "ls-files", "--others", "-z", "--", o])?;
+        if !taken.is_empty() {
+            return Err(git::GitError(t!("status.discard.error.oldPathTaken", path = o)));
+        }
+        paths.push(o);
+    }
+    let has_head = git::head_sha(repo).is_some();
+    // A submodule or a nested repository is not a file: checkout and clean leave it as it is, so
+    // refuse instead of reporting a discard that did nothing. A submodule is mode 160000 in the
+    // index or in HEAD; a nested repository is a directory that HEAD has no file for.
+    for p in paths.iter().copied() {
+        let staged = git::run(repo, &["--literal-pathspecs", "ls-files", "--stage", "--", p]).unwrap_or_default();
+        let head = if has_head { git::run(repo, &["ls-tree", "HEAD", "--", p.trim_end_matches('/')]).unwrap_or_default() } else { String::new() };
+        let gitlink = staged.lines().chain(head.lines()).any(|l| l.starts_with("160000 ") && l.split('\t').nth(1) == Some(p.trim_end_matches('/')));
+        let nested = p.ends_with('/') && std::fs::symlink_metadata(repo.join(p)).is_ok_and(|m| m.is_dir());
+        if gitlink || nested {
+            return Err(git::GitError(t!("status.discard.error.repository", path = p)));
+        }
+    }
+    // A file in HEAD is checked out again. A directory in HEAD is not a file to restore: an untracked
+    // file that took its place is only removed, so the files deleted under it stay deleted.
+    let restored = |p: &str| has_head && git::run(repo, &["cat-file", "-t", &format!("HEAD:{p}")]).is_ok_and(|t| t.trim() != "tree");
+    // Checkout and clean both replace whatever is in the way: a directory at the path with all it
+    // holds (the row stands for one file, not for those), or for a restored file a file where a
+    // parent directory has to be. Refuse before the index is touched, so nothing is half done.
+    for p in paths.iter().copied() {
+        let full = work_path(repo, p)?;
+        if std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_dir()) && std::fs::read_dir(&full).map_or(true, |mut d| d.next().is_some()) {
+            return Err(git::GitError(t!("status.discard.error.pathTaken", path = p)));
+        }
+        if !restored(p) {
+            continue;
+        }
+        // Staged files under a folder of this name would be unstaged along with it.
+        if tracked_under(repo, p) {
+            return Err(git::GitError(t!("status.discard.error.pathTaken", path = p)));
+        }
+        for (at, _) in p.match_indices('/') {
+            let parent = &p[..at];
+            if std::fs::symlink_metadata(repo.join(parent)).is_ok_and(|m| !m.is_dir()) {
+                return Err(git::GitError(t!("status.discard.error.pathTaken", path = parent)));
+            }
+        }
+    }
+    // Paths are taken literally: "[id].tsx" must not match "i.tsx" as a glob would.
+    for p in paths {
+        if restored(p) {
+            // Unstage first so the index matches HEAD again.
+            git::run(repo, &["--literal-pathspecs", "reset", "-q", "HEAD", "--", p])?;
+            git::run(repo, &["--literal-pathspecs", "checkout", "-q", "--", p])?;
+        } else {
+            // Not a file in HEAD, so there is nothing to reset to: only its own index entry goes.
+            // A pathspec would also match every file under a folder of that name (the path may be
+            // an untracked file where a tracked folder was) and unstage their changes with it.
+            if index_paths(repo, p).iter().any(|e| e == p) {
+                // -f: the staged content may differ from the file, which plain `rm --cached` refuses.
+                git::run(repo, &["--literal-pathspecs", "rm", "--cached", "-f", "-q", "--", p])?;
+            }
+            // Not in HEAD: after the reset it is untracked, so clean removes it from disk.
+            // -x: a file added with `add -f` is ignored once unstaged, and is still the file to remove.
+            git::run(repo, &["--literal-pathspecs", "clean", "-fdqx", "--", p])?;
+        }
+    }
+    Ok(())
+}
+
+/// Appends ignore patterns to the work tree's .gitignore (created when missing).
+/// Patterns already listed are skipped, so ignoring twice does not duplicate the line.
+/// The file is only ever appended to: what it holds (in any encoding) stays untouched.
+pub fn ignore(repo: &Path, patterns: &[String]) -> GitResult<()> {
+    use std::io::Write;
+    let file = repo.join(".gitignore");
+    let fail_read = |e: std::io::Error| git::GitError(t!("status.file.error.read", path = ".gitignore", error = e));
+    let fail_write = |e: std::io::Error| git::GitError(t!("status.file.error.write", path = ".gitignore", error = e));
+    let bytes = match std::fs::read(&file) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(fail_read(e)),
+    };
+    let existing = String::from_utf8_lossy(&bytes);
+    let mut add = String::new();
+    for p in patterns {
+        // Trailing whitespace can be an escaped part of the pattern ("name\ "), so it is kept.
+        let p = p.trim_start();
+        if p.trim().is_empty() || p.contains(['\n', '\r']) {
+            return Err(git::GitError(t!("status.ignore.error.invalidPattern", pattern = p)));
+        }
+        if existing.lines().any(|l| l == p || l.trim() == p) || add.lines().any(|l| l == p) {
+            continue;
+        }
+        add.push_str(p);
+        add.push('\n');
+    }
+    if add.is_empty() {
+        return Ok(());
+    }
+    if !bytes.is_empty() && !bytes.ends_with(b"\n") {
+        add.insert(0, '\n');
+    }
+    let mut out = std::fs::OpenOptions::new().append(true).create(true).open(&file).map_err(fail_write)?;
+    out.write_all(add.as_bytes()).map_err(fail_write)
+}
+
+/// Deletes a work tree file ("Delete file"); git then reports it as deleted or gone.
+/// Only a file: a directory at the path (a nested repository, a submodule, or what replaced a
+/// deleted file) holds more than the one row shows, so it is never removed from here.
+pub fn delete_file(repo: &Path, path: &str) -> GitResult<()> {
+    let p = work_path(repo, path)?;
+    if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
+        return Err(git::GitError(t!("status.file.error.deleteFolder", path = path)));
+    }
+    std::fs::remove_file(&p).map_err(|e| git::GitError(t!("status.file.error.delete", path = path, error = e)))
+}
+
 #[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitOptions {

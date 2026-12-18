@@ -142,5 +142,45 @@
     "en": "\"{message}\" — this cannot be undone.",
     "zh": "\"{message}\" — 此操作无法撤销。",
     "ja": "\"{message}\" — 元に戻せません。"
-  }
+  },
+
+  "menu.file.action.stage": { "ko": "스테이징", "en": "Stage", "zh": "暂存", "ja": "ステージ" },
+  "menu.file.action.unstage": { "ko": "언스테이징", "en": "Unstage", "zh": "取消暂存", "ja": "ステージ解除" },
+  "menu.file.action.markResolved": { "ko": "해결됨으로 표시", "en": "Mark as resolved", "zh": "标记为已解决", "ja": "解決済みにする" },
+  "menu.file.action.discard": { "ko": "변경 버리기", "en": "Discard changes", "zh": "丢弃更改", "ja": "変更を破棄" },
+  "menu.file.confirm.discard": { "ko": "{path} 변경을 버릴까요?", "en": "Discard changes to {path}?", "zh": "要丢弃 {path} 的更改吗？", "ja": "{path} の変更を破棄しますか？" },
+  "menu.file.help.discard": {
+    "ko": "스테이징된 것과 작업 트리의 변경이 모두 사라지고 되돌릴 수 없습니다.",
+    "en": "Staged and working tree changes are lost and cannot be undone.",
+    "zh": "暂存区和工作区的更改都将丢失，且无法撤销。",
+    "ja": "ステージ済みと作業ツリーの変更がすべて失われ、元に戻せません。"
+  },
+  "menu.file.action.discardConfirm": { "ko": "변경 버리기", "en": "Discard", "zh": "丢弃", "ja": "破棄" },
+  "menu.file.action.ignore": { "ko": "Ignore", "en": "Ignore", "zh": "Ignore", "ja": "Ignore" },
+  "menu.file.action.ignoreFile": { "ko": "{path} 무시", "en": "Ignore {path}", "zh": "忽略 {path}", "ja": "{path} を無視" },
+  "menu.file.action.ignoreFolder": { "ko": "{folder}/ 폴더 무시", "en": "Ignore folder {folder}/", "zh": "忽略文件夹 {folder}/", "ja": "フォルダ {folder}/ を無視" },
+  "menu.file.action.ignoreExt": { "ko": "{ext} 확장자 무시", "en": "Ignore {ext} files", "zh": "忽略 {ext} 文件", "ja": "{ext} ファイルを無視" },
+  "menu.file.message.ignored": { "ko": ".gitignore에 추가: {pattern}", "en": "Added to .gitignore: {pattern}", "zh": "已添加到 .gitignore：{pattern}", "ja": ".gitignore に追加: {pattern}" },
+  "menu.file.title.stash": { "ko": "파일 stash: {path}", "en": "Stash file: {path}", "zh": "stash 文件：{path}", "ja": "ファイルを stash: {path}" },
+  "menu.file.action.stashFile": { "ko": "파일 stash", "en": "Stash file", "zh": "stash 此文件", "ja": "ファイルを stash" },
+  "menu.file.action.history": { "ko": "파일 기록", "en": "File History", "zh": "文件历史", "ja": "ファイル履歴" },
+  "menu.file.action.blame": { "ko": "파일 블레임", "en": "File Blame", "zh": "文件 Blame", "ja": "ファイル Blame" },
+  "menu.file.action.diffTool": { "ko": "외부 diff 도구로 열기", "en": "Open in external diff tool", "zh": "在外部 diff 工具中打开", "ja": "外部 diff ツールで開く" },
+  "menu.file.action.editor": { "ko": "외부 에디터로 열기", "en": "Open in external editor", "zh": "在外部编辑器中打开", "ja": "外部エディタで開く" },
+  "menu.file.action.defaultProgram": { "ko": "기본 프로그램으로 열기", "en": "Open file in default program", "zh": "用默认程序打开", "ja": "既定のプログラムで開く" },
+  "menu.file.action.reveal": { "ko": "Finder에서 보기", "en": "Show in Finder", "zh": "在 Finder 中显示", "ja": "Finder に表示" },
+  "menu.file.action.copyPath": { "ko": "파일 경로 복사", "en": "Copy file path", "zh": "复制文件路径", "ja": "ファイルパスをコピー" },
+  "menu.file.message.pathCopied": { "ko": "파일 경로 복사됨", "en": "File path copied", "zh": "已复制文件路径", "ja": "ファイルパスをコピーしました" },
+  "menu.file.action.patch": { "ko": "변경 사항으로 패치 만들기", "en": "Create patch from file changes", "zh": "从文件更改创建补丁", "ja": "変更からパッチを作成" },
+  "menu.file.message.patchSaved": { "ko": "패치 저장: {path}", "en": "Patch saved: {path}", "zh": "补丁已保存：{path}", "ja": "パッチを保存: {path}" },
+  "menu.file.action.edit": { "ko": "파일 편집", "en": "Edit file", "zh": "编辑文件", "ja": "ファイルを編集" },
+  "menu.file.action.delete": { "ko": "파일 삭제", "en": "Delete file", "zh": "删除文件", "ja": "ファイルを削除" },
+  "menu.file.confirm.delete": { "ko": "{path} 파일을 삭제할까요?", "en": "Delete {path}?", "zh": "要删除 {path} 吗？", "ja": "{path} を削除しますか？" },
+  "menu.file.help.delete": {
+    "ko": "작업 트리에서 파일이 삭제됩니다. 커밋된 파일은 삭제된 변경으로 표시됩니다.",
+    "en": "The file is removed from the work tree. A tracked file shows up as a deleted change.",
+    "zh": "文件将从工作区删除。已跟踪的文件会显示为删除更改。",
+    "ja": "作業ツリーからファイルが削除されます。追跡済みのファイルは削除の変更として表示されます。"
+  },
+  "menu.file.action.deleteConfirm": { "ko": "삭제", "en": "Delete", "zh": "删除", "ja": "削除" }
 }

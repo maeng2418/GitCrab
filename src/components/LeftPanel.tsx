@@ -138,6 +138,8 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRo
       icon = <StashIcon />;
       label = s.message;
       title = `stash@{${s.index}} · ${s.message}`;
+      hoverSha = s.sha;
+      onClick = () => acts.onSelectSha(s.sha);
       onContextMenu = (e) => acts.onStashMenu(e, s);
       break;
     }

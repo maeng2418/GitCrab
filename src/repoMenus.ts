@@ -4,9 +4,17 @@ import type { Action, GraphRow, LocalBranch, Outcome, RefLabel, RemoteBranch, Re
 
 export type RunResult = { ok: true; outcome: Outcome } | { ok: false; error: string };
 
-interface DialogsLike {
+export interface DialogsLike {
   confirm: (o: { title: string; message?: string; confirmLabel?: string; danger?: boolean }) => Promise<boolean>;
-  prompt: (o: { title: string; label?: string; initial?: string; placeholder?: string; confirmLabel?: string; multiline?: boolean }) => Promise<string | null>;
+  prompt: (o: {
+    title: string;
+    label?: string;
+    initial?: string;
+    placeholder?: string;
+    confirmLabel?: string;
+    multiline?: boolean;
+    allowEmpty?: boolean;
+  }) => Promise<string | null>;
 }
 
 export interface MenuContext {
@@ -108,7 +116,7 @@ export function flows(ctx: MenuContext) {
       }
     },
     async stashSave() {
-      const message = await dialogs.prompt({ title: t("menu.stash.title.save"), placeholder: t("menu.stash.placeholder.message"), confirmLabel: "Stash" });
+      const message = await dialogs.prompt({ title: t("menu.stash.title.save"), placeholder: t("menu.stash.placeholder.message"), confirmLabel: "Stash", allowEmpty: true });
       if (message !== null) await run({ type: "stashSave", message: message || null });
     },
     async stashDrop(stash: Stash) {

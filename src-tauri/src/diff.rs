@@ -165,7 +165,14 @@ pub fn image_bytes(repo: &Path, path: &str, rev: Option<&str>) -> GitResult<Vec<
     let bytes = match rev {
         None => std::fs::read(crate::status::work_path(repo, path)?)
             .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?,
-        Some(r) => git::run_bytes(repo, &["show", &format!("{r}:{path}")], None)?,
+        Some(r) => match git::run_bytes(repo, &["show", &format!("{r}:{path}")], None) {
+            Ok(bytes) => bytes,
+            // A stashed untracked file is not in the stash's own tree but in its third parent.
+            Err(e) => match stash_untracked(repo, r) {
+                Some(untracked) if !r.is_empty() => git::run_bytes(repo, &["show", &format!("{untracked}:{path}")], None)?,
+                _ => return Err(e),
+            },
+        },
     };
     if bytes.len() > MAX_IMAGE {
         return Err(GitError(t!("diff.image.error.tooLarge")));
@@ -183,6 +190,31 @@ fn commit_base(repo: &Path, sha: &str) -> GitResult<String> {
         Ok(p) => Ok(p.trim().to_string()),
         Err(_) => empty_tree(repo),
     }
+}
+
+/// The commit holding a stash's untracked files (its third parent), when `sha` is such a stash.
+/// Those files are in no diff against the base, so the detail and file diffs add them from here.
+fn stash_untracked(repo: &Path, sha: &str) -> Option<String> {
+    let third = git::run(repo, &["rev-parse", "--verify", "-q", &format!("{sha}^3")]).ok()?;
+    let third = third.trim();
+    let info = git::run(repo, &["log", "-1", "--format=%P%x1f%s", third]).ok()?;
+    let (parents, subject) = info.trim_end().split_once('\x1f')?;
+    (parents.is_empty() && subject.starts_with("untracked files on ")).then(|| third.to_string())
+}
+
+/// The two revisions whose diff shows `path` in commit `sha`: its base and the commit itself, or
+/// for a stashed untracked file the empty tree and the stash's third parent, as an addition.
+pub fn commit_sides(repo: &Path, sha: &str, path: &str) -> GitResult<(String, String)> {
+    let base = commit_base(repo, sha)?;
+    if let Some(untracked) = stash_untracked(repo, sha) {
+        // A path can be in both (`git rm --cached` leaves a tracked file untracked on disk):
+        // what the stash itself changed wins, as it does in the file list.
+        let in_untracked = git::run(repo, &["cat-file", "-e", &format!("{untracked}:{path}")]).is_ok();
+        if in_untracked && git::run(repo, &["--literal-pathspecs", "diff", "--quiet", &base, sha, "--", path]).is_ok() {
+            return Ok((empty_tree(repo)?, untracked));
+        }
+    }
+    Ok((base, sha.to_string()))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -222,27 +254,41 @@ pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
     }
     let base = commit_base(repo, f[0])?;
     let names = git::run(repo, &["diff", "--name-status", "-z", "--find-renames", &base, f[0]])?;
+    let mut files = parse_name_status(&names);
+    if let Some(untracked) = stash_untracked(repo, f[0]) {
+        let names = git::run(repo, &["diff", "--name-status", "-z", &empty_tree(repo)?, &untracked])?;
+        // A path the stash itself changed is listed once, with that change.
+        let listed: std::collections::HashSet<String> = files.iter().map(|f| f.path.clone()).collect();
+        files.extend(parse_name_status(&names).into_iter().filter(|f| !listed.contains(&f.path)));
+    }
+    let mut parents: Vec<String> = f[1].split_whitespace().map(String::from).collect();
+    // A stash is a merge of its base with helper commits (the index, untracked files) that are
+    // no rows of the graph: like its row, the detail keeps the base as its one parent.
+    if parents.len() > 1 && crate::refs::stashes(repo).iter().any(|s| s.sha == f[0]) {
+        parents.truncate(1);
+    }
     Ok(CommitDetail {
         sha: f[0].into(),
-        parents: f[1].split_whitespace().map(String::from).collect(),
+        parents,
         author: f[2].into(),
         email: f[3].into(),
         author_time: f[4].parse().unwrap_or(0),
         committer: f[5].into(),
         commit_time: f[6].parse().unwrap_or(0),
         message: f[7].trim_end().into(),
-        files: parse_name_status(&names),
+        files,
     })
 }
 
 pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>, full: bool) -> GitResult<FileDiff> {
-    let base = commit_base(repo, sha)?;
-    let mut args = vec!["diff"];
+    let (base, sha) = commit_sides(repo, sha, path)?;
+    // Literal paths: "[id].tsx" must not show the diff of "i.tsx".
+    let mut args = vec!["--literal-pathspecs", "diff"];
     args.extend(DIFF_FLAGS);
     if full {
         args.push(FULL_CONTEXT);
     }
-    args.extend([base.as_str(), sha, "--", path]);
+    args.extend([base.as_str(), sha.as_str(), "--", path]);
     if let Some(o) = orig_path {
         args.push(o);
     }
@@ -280,11 +326,136 @@ pub fn file_at(repo: &Path, sha: &str, path: &str) -> GitResult<FileDiff> {
     Ok(FileDiff { binary: false, hunks, header: Vec::new() })
 }
 
+/// One commit in a file's history ("File History").
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCommit {
+    pub sha: String,
+    pub author: String,
+    pub email: String,
+    pub timestamp: i64,
+    pub subject: String,
+}
+
+/// Commits that touched `path`, newest first, following renames.
+pub fn file_history(repo: &Path, path: &str, limit: usize) -> GitResult<Vec<FileCommit>> {
+    let count = format!("-{limit}");
+    // A staged rename has no commits under its new name yet; its history is the old path's.
+    let source = crate::status::rename_source(repo, path);
+    let followed = source.as_deref().unwrap_or(path);
+    let out = git::run(repo, &["--literal-pathspecs", "log", "--follow", &count, "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%s%x1e", "--", followed])?;
+    let mut commits = Vec::new();
+    // git ends every record with a newline after the separator; drop it before splitting fields.
+    for record in out.split('\x1e').map(str::trim).filter(|r| !r.is_empty()) {
+        let f: Vec<&str> = record.splitn(5, '\x1f').collect();
+        if f.len() < 5 {
+            return Err(GitError(t!("diff.history.error.unreadable", path = path)));
+        }
+        commits.push(FileCommit {
+            sha: f[0].into(),
+            author: f[1].into(),
+            email: f[2].into(),
+            timestamp: f[3].parse().unwrap_or(0),
+            subject: f[4].into(),
+        });
+    }
+    Ok(commits)
+}
+
+/// One blamed line: the commit that last touched it and the line's current text.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameLine {
+    pub sha: String,
+    pub author: String,
+    pub author_time: i64,
+    pub line_no: u32,
+    pub text: String,
+}
+
+/// `git blame --line-porcelain`: every line carries its commit's full headers, then a tab-prefixed text line.
+pub fn file_blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
+    let out = git::run(repo, &["--literal-pathspecs", "blame", "--line-porcelain", "--", path])?;
+    let mut lines = Vec::new();
+    // Headers of the line being read: (sha, author, author-time, final line number).
+    let mut cur: Option<(String, String, i64, u32)> = None;
+    for line in out.lines() {
+        if let Some(text) = line.strip_prefix('\t') {
+            if let Some((sha, author, author_time, line_no)) = cur.take() {
+                lines.push(BlameLine { sha, author, author_time, line_no, text: text.to_string() });
+            }
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        if let (Some(sha), Some(_orig), Some(final_no)) = (parts.next(), parts.next(), parts.next()) {
+            // 40 hex digits for SHA-1, 64 in a SHA-256 repository.
+            if matches!(sha.len(), 40 | 64) && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+                cur = Some((sha.to_string(), String::new(), 0, final_no.parse().unwrap_or(0)));
+                continue;
+            }
+        }
+        if let Some(v) = line.strip_prefix("author ") {
+            if let Some(c) = cur.as_mut() {
+                c.1 = v.to_string();
+            }
+        } else if let Some(v) = line.strip_prefix("author-time ") {
+            if let Some(c) = cur.as_mut() {
+                c.2 = v.parse().unwrap_or(0);
+            }
+        }
+    }
+    Ok(lines)
+}
+
+/// A patch of every uncommitted change to `path` (staged and unstaged together).
+/// `untracked` is the row's own status: an untracked file is diffed against /dev/null, whatever
+/// else the index or HEAD hold under that name (a folder it replaced, say). `--binary` keeps
+/// binary changes appliable. A staged rename includes its old path, so the patch renames instead
+/// of adding a copy. The a/ and b/ prefixes are fixed: `git apply` expects them whatever
+/// diff.noprefix says here.
+pub fn file_patch(repo: &Path, path: &str, untracked: bool) -> GitResult<Vec<u8>> {
+    const FLAGS: [&str; 6] = ["--binary", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
+    let full = crate::status::work_path(repo, path)?;
+    let has_head = git::head_sha(repo).is_some();
+    // The path itself, not a file under a folder of that name.
+    let in_index = git::run(repo, &["--literal-pathspecs", "ls-files", "-z", "--", path]).is_ok_and(|out| out.split('\0').any(|p| p == path));
+    let head_file = has_head && git::run(repo, &["cat-file", "-t", &format!("HEAD:{path}")]).is_ok_and(|t| t.trim() == "blob");
+    let on_disk = std::fs::symlink_metadata(&full).is_ok_and(|m| m.is_file());
+    if !in_index && head_file && on_disk {
+        // Dropped from the index but still on disk (`git rm --cached`): git lists a deletion and an
+        // untracked file. The change to save is what HEAD's file became, not the deletion alone.
+        let blob = format!("HEAD:{path}");
+        let mut args = vec!["--literal-pathspecs", "diff"];
+        args.extend(FLAGS);
+        // "--": a file named like a branch or a tag ("main", "docs") is a path here, not a revision.
+        args.extend([blob.as_str(), "--", path]);
+        let out = git::run_bytes(repo, &args, None)?;
+        return Ok(out);
+    }
+    if untracked || (!in_index && !head_file) {
+        // `diff --no-index` exits 1 both for "differs" and for a missing file; rule the latter out first.
+        std::fs::symlink_metadata(&full).map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?;
+        let mut args = vec!["diff", "--no-index"];
+        args.extend(FLAGS);
+        args.extend(["--", "/dev/null", path]);
+        return git::run_diff_no_index(repo, &args);
+    }
+    // Before the first commit there is no HEAD; the empty tree stands in, so unstaged edits still count.
+    let empty_tree = if has_head { String::new() } else { git::run_with_stdin(repo, &["hash-object", "-t", "tree", "--stdin"], b"")?.trim().to_string() };
+    let base = if has_head { "HEAD" } else { empty_tree.as_str() };
+    let source = crate::status::rename_source(repo, path);
+    let mut args = vec!["--literal-pathspecs", "diff"];
+    args.extend(FLAGS);
+    args.extend(["-M", base, "--", path]);
+    args.extend(source.as_deref());
+    git::run_bytes(repo, &args, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const SAMPLE: &str = "diff --git a/f.txt b/f.txt\nindex 1..2 100644\n--- a/f.txt\n+++ b/f.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n@@ -10,2 +10,3 @@ fn x\n ten\n+ten-and-a-half\n eleven\n\\ No newline at end of file\n";
+    const SAMPLE: &str ="diff --git a/f.txt b/f.txt\nindex 1..2 100644\n--- a/f.txt\n+++ b/f.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n@@ -10,2 +10,3 @@ fn x\n ten\n+ten-and-a-half\n eleven\n\\ No newline at end of file\n";
 
     #[test]
     fn parses_hunks_with_line_numbers() {

@@ -1,0 +1,18 @@
+{
+  "file.history.title": { "ko": "파일 기록: {path}", "en": "File history: {path}", "zh": "文件历史：{path}", "ja": "ファイル履歴: {path}" },
+  "file.history.aria.dialog": { "ko": "파일 기록 대화 상자", "en": "File history dialog", "zh": "文件历史对话框", "ja": "ファイル履歴ダイアログ" },
+  "file.history.empty": { "ko": "기록 없음", "en": "No history", "zh": "没有历史", "ja": "履歴なし" },
+
+  "file.blame.title": { "ko": "블레임: {path}", "en": "Blame: {path}", "zh": "Blame：{path}", "ja": "Blame: {path}" },
+  "file.blame.aria.dialog": { "ko": "블레임 대화 상자", "en": "Blame dialog", "zh": "Blame 对话框", "ja": "Blame ダイアログ" },
+  "file.blame.empty": { "ko": "표시할 줄 없음", "en": "No lines to show", "zh": "没有可显示的行", "ja": "表示する行がありません" },
+  "file.blame.action.showRest": { "ko": "나머지 {n}줄 보기", "en": "Show {n} more lines", "zh": "显示其余 {n} 行", "ja": "残り {n} 行を表示" },
+
+  "file.edit.title": { "ko": "파일 편집: {path}", "en": "Edit file: {path}", "zh": "编辑文件：{path}", "ja": "ファイル編集: {path}" },
+  "file.edit.aria.dialog": { "ko": "파일 편집 대화 상자", "en": "Edit file dialog", "zh": "编辑文件对话框", "ja": "ファイル編集ダイアログ" },
+  "file.edit.aria.content": { "ko": "파일 내용", "en": "File content", "zh": "文件内容", "ja": "ファイル内容" },
+  "file.edit.confirm.close": { "ko": "편집을 닫을까요?", "en": "Close the editor?", "zh": "要关闭编辑器吗？", "ja": "編集を閉じますか？" },
+  "file.edit.help.close": { "ko": "저장하지 않은 변경이 사라집니다.", "en": "Unsaved changes will be lost.", "zh": "未保存的更改将丢失。", "ja": "保存していない変更は失われます。" },
+  "file.edit.action.closeConfirm": { "ko": "닫기", "en": "Close", "zh": "关闭", "ja": "閉じる" },
+  "file.edit.message.saved": { "ko": "저장됨: {path}", "en": "Saved: {path}", "zh": "已保存：{path}", "ja": "保存しました: {path}" }
+}
