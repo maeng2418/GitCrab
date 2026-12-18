@@ -183,6 +183,19 @@ pub fn rename_source(repo: &Path, path: &str) -> Option<String> {
     st.staged.into_iter().find(|c| c.path == path && c.status == "R").and_then(|c| c.orig_path)
 }
 
+/// The index entries a literal pathspec matches: the path itself and, when the index knows the
+/// name as a folder, every file under it.
+fn index_paths(repo: &Path, path: &str) -> Vec<String> {
+    let out = git::run(repo, &["--literal-pathspecs", "ls-files", "-z", "--", path]).unwrap_or_default();
+    out.split('\0').filter(|p| !p.is_empty()).map(String::from).collect()
+}
+
+/// Whether git tracks files under a folder named `path`, in the index or in HEAD. A command given
+/// that path would act on all of them, not on the one file the row stands for.
+pub fn tracked_under(repo: &Path, path: &str) -> bool {
+    index_paths(repo, path).iter().any(|e| e != path) || git::run(repo, &["cat-file", "-t", &format!("HEAD:{path}")]).is_ok_and(|t| t.trim() == "tree")
+}
+
 /// Throws away every change to one file, staged and unstaged: the work tree and the index
 /// go back to HEAD. A file HEAD does not know (added or untracked) is removed from disk.
 /// Restoring a file never removes other files: when something else sits at its path or at a parent
@@ -230,6 +243,10 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
         if !restored(p) {
             continue;
         }
+        // Staged files under a folder of this name would be unstaged along with it.
+        if tracked_under(repo, p) {
+            return Err(git::GitError(t!("status.discard.error.pathTaken", path = p)));
+        }
         for (at, _) in p.match_indices('/') {
             let parent = &p[..at];
             if std::fs::symlink_metadata(repo.join(parent)).is_ok_and(|m| !m.is_dir()) {
@@ -238,19 +255,19 @@ pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()
         }
     }
     // Paths are taken literally: "[id].tsx" must not match "i.tsx" as a glob would.
-    // Unstage first so the index matches HEAD again; without a commit there is nothing to reset to.
-    let mut args = if has_head {
-        vec!["--literal-pathspecs", "reset", "-q", "HEAD", "--"]
-    } else {
-        // -f: the staged content may differ from the file, which plain `rm --cached` refuses.
-        vec!["--literal-pathspecs", "rm", "--cached", "-f", "-r", "-q", "--ignore-unmatch", "--"]
-    };
-    args.extend(paths.iter().copied());
-    git::run(repo, &args)?;
     for p in paths {
         if restored(p) {
+            // Unstage first so the index matches HEAD again.
+            git::run(repo, &["--literal-pathspecs", "reset", "-q", "HEAD", "--", p])?;
             git::run(repo, &["--literal-pathspecs", "checkout", "-q", "--", p])?;
         } else {
+            // Not a file in HEAD, so there is nothing to reset to: only its own index entry goes.
+            // A pathspec would also match every file under a folder of that name (the path may be
+            // an untracked file where a tracked folder was) and unstage their changes with it.
+            if index_paths(repo, p).iter().any(|e| e == p) {
+                // -f: the staged content may differ from the file, which plain `rm --cached` refuses.
+                git::run(repo, &["--literal-pathspecs", "rm", "--cached", "-f", "-q", "--", p])?;
+            }
             // Not in HEAD: after the reset it is untracked, so clean removes it from disk.
             // -x: a file added with `add -f` is ignored once unstaged, and is still the file to remove.
             git::run(repo, &["--literal-pathspecs", "clean", "-fdqx", "--", p])?;

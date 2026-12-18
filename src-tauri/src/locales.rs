@@ -43,6 +43,8 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("actions.discard.message.done", "모든 변경을 버렸습니다", "Discarded all changes", "已丢弃所有更改", "すべての変更を破棄しました"),
     ("actions.discardFile.message.done", "{path} 변경을 버렸습니다", "Discarded changes to {path}", "已丢弃 {path} 的更改", "{path} の変更を破棄しました"),
     ("actions.stash.message.filesSaved", "파일 {count}개를 stash에 저장", "Stashed {count} file(s)", "已将 {count} 个文件保存到 stash", "{count} 個のファイルを stash に保存しました"),
+    ("actions.stash.error.inProgress", "머지/리베이스 진행 중에는 파일을 stash할 수 없습니다. 먼저 작업을 끝내거나 중단하세요", "Cannot stash a file while a merge or rebase is in progress. Finish or abort the operation first", "合并/变基进行中无法 stash 文件。请先完成或中止操作", "マージ/リベースの進行中はファイルを stash できません。先に操作を完了または中止してください"),
+    ("actions.stash.error.folderName", "git이 이 이름을 폴더로 추적하고 있어 이 파일만 stash할 수 없습니다: {path}", "Cannot stash this file alone: git tracks a folder of the same name: {path}", "无法单独 stash 此文件：git 正在跟踪同名文件夹：{path}", "このファイルだけを stash できません: git が同じ名前のフォルダを追跡しています: {path}"),
     ("actions.stash.error.nothingSaved", "stash에 저장할 변경이 없습니다", "There were no changes to stash", "没有可保存到 stash 的更改", "stash に保存する変更がありません"),
     ("actions.stash.error.oldPathTaken", "이름 변경 전 경로에 다른 파일이 있어 stash할 수 없습니다: {path}. 그 파일을 옮기거나 지운 뒤 다시 시도하세요", "Cannot stash the rename: another file now exists at the old path {path}. Move or delete it, then try again", "无法 stash 此重命名：旧路径 {path} 上已有其他文件。请移动或删除该文件后重试", "この名前変更を stash できません: 元のパス {path} に別のファイルがあります。そのファイルを移動または削除してから再試行してください"),
     // undo (undo labels and undo/redo results, undo.rs)

@@ -958,6 +958,48 @@ mod integration {
     }
 
     #[test]
+    fn a_file_where_a_tracked_folder_was_leaves_the_folders_staged_changes_alone() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        fs::create_dir(p.join("d")).unwrap();
+        write_commit(p, "d/x.txt", "one\n", "first");
+        fs::write(p.join("d/x.txt"), "staged\n").unwrap();
+        status::stage(p, &["d/x.txt".into()]).unwrap();
+        fs::remove_dir_all(p.join("d")).unwrap();
+        fs::write(p.join("d"), "a file now\n").unwrap();
+        let staged = || git::run(p, &["show", ":d/x.txt"]).unwrap();
+
+        // Stashing that row would take the folder's files along: refused, nothing changes.
+        assert!(actions::execute(p, Action::StashFiles { paths: vec!["d".into()], message: None }).is_err());
+        assert!(p.join("d").is_file() && refs::stashes(p).is_empty());
+        assert_eq!(staged(), "staged\n");
+        // Discarding it removes the file and nothing else.
+        actions::execute(p, Action::DiscardFile { path: "d".into(), orig_path: None }).unwrap();
+        assert!(!p.join("d").exists());
+        assert_eq!(staged(), "staged\n");
+    }
+
+    #[test]
+    fn stash_files_is_refused_during_a_merge() {
+        use actions::Action;
+        let dir = init();
+        let p = dir.path();
+        write_commit(p, "a.txt", "one\n", "first");
+        write_commit(p, "c.txt", "base\n", "base");
+        sh(p, &["checkout", "-q", "-b", "feature"]);
+        fs::write(p.join("a.txt"), "theirs\n").unwrap();
+        write_commit(p, "c.txt", "theirs\n", "feature");
+        sh(p, &["checkout", "-q", "main"]);
+        write_commit(p, "c.txt", "ours\n", "main");
+        assert!(git::run(p, &["merge", "feature"]).is_err());
+        // a.txt merged cleanly and is staged; stashing it would drop it from the merge.
+        assert!(actions::execute(p, Action::StashFiles { paths: vec!["a.txt".into()], message: None }).is_err());
+        assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "theirs\n");
+        assert!(refs::stashes(p).is_empty());
+    }
+
+    #[test]
     fn stash_files_finishes_when_git_saved_the_stash_and_then_failed() {
         use actions::Action;
         let dir = init();

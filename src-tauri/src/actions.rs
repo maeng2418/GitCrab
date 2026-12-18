@@ -283,6 +283,14 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             ok(t!("actions.stash.message.saved"))
         }
         StashFiles { paths, message } => {
+            // Mid-merge a stash would take a file's incoming change out of the operation unnoticed.
+            if status::operation(&git::git_dir(repo)?).is_some() {
+                return Err(GitError(t!("actions.stash.error.inProgress")));
+            }
+            // An untracked file where a tracked folder was: the pathspec would stash the folder's files too.
+            if let Some(p) = paths.iter().find(|p| status::tracked_under(repo, p)) {
+                return Err(GitError(t!("actions.stash.error.folderName", path = p)));
+            }
             let mut args = vec!["stash", "push", "--include-untracked"];
             if let Some(m) = message.as_deref().filter(|m| !m.trim().is_empty()) {
                 args.extend(["-m", m]);

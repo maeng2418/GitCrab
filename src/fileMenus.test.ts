@@ -101,10 +101,13 @@ describe("fileMenu", () => {
     expect(item(untracked, t("menu.file.action.editor"))!.disabled).toBe(false);
   });
 
-  it("disables discard while a merge or rebase is in progress", () => {
+  it("disables discard and stash while a merge or rebase is in progress", () => {
     const c = ctx();
     expect(item(fileMenu(c, file("a.txt"), false, true), t("menu.file.action.discard"))!.disabled).toBe(true);
     expect(item(fileMenu(c, file("a.txt"), false, false), t("menu.file.action.discard"))!.disabled).toBe(false);
+    // Stashing one file mid-merge would take it out of the merge.
+    expect(item(fileMenu(c, file("a.txt"), false, true), t("menu.file.action.stashFile"))!.disabled).toBe(true);
+    expect(item(fileMenu(c, file("a.txt"), false, false), t("menu.file.action.stashFile"))!.disabled).toBe(false);
   });
 
   it("copies the absolute path and opens the patch flow", () => {

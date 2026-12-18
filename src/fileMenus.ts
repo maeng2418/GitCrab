@@ -80,7 +80,7 @@ async function deleteFlow(ctx: FileMenuContext, path: string) {
 /**
  * Right-click menu of a changed file in the staging panel, mirroring the analysed git client:
  * stage/unstage, discard, ignore, stash, history/blame, external tools, path/patch, edit/delete.
- * `operation` disables discarding while a merge/rebase is in progress (like Discard all).
+ * `operation` disables discarding and stashing while a merge/rebase is in progress (like Discard all).
  */
 export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean, operation: boolean): MenuItem[] {
   const path = file.path;
@@ -105,7 +105,7 @@ export function fileMenu(ctx: FileMenuContext, file: FileChange, staged: boolean
         ...(ext ? [{ label: t("menu.file.action.ignoreExt", { ext }), onClick: () => ctx.ignore([`*${ignorePattern(ext)}`]) }] : []),
       ],
     },
-    { label: t("menu.file.action.stashFile"), onClick: () => void stashFlow(ctx, path) },
+    { label: t("menu.file.action.stashFile"), disabled: operation, onClick: () => void stashFlow(ctx, path) },
     "separator",
     { label: t("menu.file.action.history"), onClick: () => ctx.openHistory(path) },
     { label: t("menu.file.action.blame"), disabled: untracked || gone, onClick: () => ctx.openBlame(path) },
