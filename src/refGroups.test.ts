@@ -18,10 +18,7 @@ it("merges a local branch with its remote twins into one chip", () => {
 });
 
 it("shares a chip between a local branch and a slash-less remote ref", () => {
-  const groups = groupRefs([
-    ref("local", "pr-19", "refs/heads/pr-19", true),
-    ref("remote", "pr-19", "refs/remotes/pr-19"),
-  ]);
+  const groups = groupRefs([ref("local", "pr-19", "refs/heads/pr-19", true), ref("remote", "pr-19", "refs/remotes/pr-19")]);
   expect(groups.map((g) => g.label)).toEqual(["pr-19"]);
   expect(groups[0].remotes.map((r) => r.name)).toEqual(["pr-19"]);
   expect(remoteName(ref("remote", "pr-19", "refs/remotes/pr-19"))).toBe("");

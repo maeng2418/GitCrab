@@ -30,7 +30,9 @@ interface Dialogs {
   prompt: (o: PromptOptions) => Promise<string | null>;
 }
 
-type Pending = { id: number } & ({ kind: "confirm"; opts: ConfirmOptions; resolve: (v: boolean) => void } | { kind: "prompt"; opts: PromptOptions; resolve: (v: string | null) => void });
+type Pending = { id: number } & (
+  { kind: "confirm"; opts: ConfirmOptions; resolve: (v: boolean) => void } | { kind: "prompt"; opts: PromptOptions; resolve: (v: string | null) => void }
+);
 
 const DialogContext = createContext<Dialogs | null>(null);
 
