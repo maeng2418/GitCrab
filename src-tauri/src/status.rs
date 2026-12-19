@@ -161,14 +161,47 @@ pub(crate) fn work_path(repo: &Path, path: &str) -> GitResult<std::path::PathBuf
     Ok(repo.join(rel))
 }
 
+/// `work_path`, and the file's parent directory must really sit inside the work tree: both are
+/// canonicalized and compared, so a symlink on the way cannot lead out. The file itself may not
+/// exist yet (a write creates it). Commands that open the file themselves use this or
+/// [`contained_path`]; commands that work through git keep the textual check.
+pub(crate) fn contained_parent(repo: &Path, path: &str) -> GitResult<std::path::PathBuf> {
+    let full = work_path(repo, path)?;
+    let root = repo.canonicalize().map_err(|e| git::GitError(t!("status.file.error.read", path = path, error = e)))?;
+    let parent = full.parent().expect("work_path leaves at least one component");
+    let real = match parent.canonicalize() {
+        Ok(r) => r,
+        // A missing parent is no symlink escape: the file operation itself fails on it with its
+        // own message (fs::write does not create directories).
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(full),
+        Err(e) => return Err(git::GitError(t!("status.file.error.read", path = path, error = e))),
+    };
+    if !real.starts_with(&root) {
+        return Err(git::GitError(t!("status.file.error.symlinkOutside", path = path)));
+    }
+    Ok(full)
+}
+
+/// `contained_parent`, and the file itself must not be a symlink: reading or writing it would
+/// reach the link's target, which may sit outside the work tree. Deleting the link itself is
+/// fine (that removes the link, not its target), so `delete_file` uses `contained_parent`.
+pub(crate) fn contained_path(repo: &Path, path: &str) -> GitResult<std::path::PathBuf> {
+    let full = contained_parent(repo, path)?;
+    if full.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+        let target = std::fs::read_link(&full).map(|t| t.to_string_lossy().into_owned()).unwrap_or_else(|_| "?".into());
+        return Err(git::GitError(t!("status.file.error.symlink", path = path, target = target)));
+    }
+    Ok(full)
+}
+
 /// Text of a work tree file, for the conflict editor.
 pub fn read_text(repo: &Path, path: &str) -> GitResult<String> {
-    let bytes = std::fs::read(work_path(repo, path)?).map_err(|e| git::GitError(t!("status.file.error.read", path = path, error = e)))?;
+    let bytes = std::fs::read(contained_path(repo, path)?).map_err(|e| git::GitError(t!("status.file.error.read", path = path, error = e)))?;
     String::from_utf8(bytes).map_err(|_| git::GitError(t!("status.file.error.notText", path = path)))
 }
 
 pub fn write_text(repo: &Path, path: &str, text: &str) -> GitResult<()> {
-    std::fs::write(work_path(repo, path)?, text).map_err(|e| git::GitError(t!("status.file.error.write", path = path, error = e)))
+    std::fs::write(contained_path(repo, path)?, text).map_err(|e| git::GitError(t!("status.file.error.write", path = path, error = e)))
 }
 
 /// Writes the conflict markers of an unmerged file again, dropping what was resolved so far.
@@ -318,7 +351,9 @@ pub fn ignore(repo: &Path, patterns: &[String]) -> GitResult<()> {
 /// Only a file: a directory at the path (a nested repository, a submodule, or what replaced a
 /// deleted file) holds more than the one row shows, so it is never removed from here.
 pub fn delete_file(repo: &Path, path: &str) -> GitResult<()> {
-    let p = work_path(repo, path)?;
+    // Parent containment only: a symlink as the file itself is fine to remove (the link goes,
+    // not its target), and symlink_metadata below does not follow it.
+    let p = contained_parent(repo, path)?;
     if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
         return Err(git::GitError(t!("status.file.error.deleteFolder", path = path)));
     }

@@ -166,7 +166,7 @@ pub fn apply_hunk(repo: &Path, path: &str, index: usize, unstage: bool) -> GitRe
 pub fn image_bytes(repo: &Path, path: &str, rev: Option<&str>) -> GitResult<Vec<u8>> {
     const MAX_IMAGE: usize = 10 * 1024 * 1024;
     let bytes = match rev {
-        None => std::fs::read(crate::status::work_path(repo, path)?)
+        None => std::fs::read(crate::status::contained_path(repo, path)?)
             .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?,
         Some(r) => match git::run_bytes(repo, &["show", &format!("{r}:{path}")], None) {
             Ok(bytes) => bytes,

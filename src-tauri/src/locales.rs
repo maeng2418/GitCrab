@@ -138,6 +138,8 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("status.file.error.read", "파일을 읽을 수 없습니다: {path} ({error})", "Could not read the file: {path} ({error})", "无法读取文件：{path}（{error}）", "ファイルを読み取れません: {path}（{error}）"),
     ("status.file.error.write", "파일을 저장할 수 없습니다: {path} ({error})", "Could not save the file: {path} ({error})", "无法保存文件：{path}（{error}）", "ファイルを保存できません: {path}（{error}）"),
     ("status.file.error.notText", "텍스트 파일이 아니라 편집할 수 없습니다: {path}", "Not a text file, so it cannot be edited: {path}", "不是文本文件，无法编辑：{path}", "テキストファイルではないため編集できません: {path}"),
+    ("status.file.error.symlink", "심링크라서 여기서 열 수 없습니다: {path} → {target}. 대상 파일을 직접 편집하세요", "This is a symlink, so it cannot be opened here: {path} → {target}. Edit the target file directly", "这是符号链接，无法在此打开：{path} → {target}。请直接编辑目标文件", "シンボリックリンクのため、ここでは開けません: {path} → {target}。リンク先のファイルを直接編集してください"),
+    ("status.file.error.symlinkOutside", "경로의 심링크가 저장소 밖을 가리킵니다: {path}", "A symlink on the path leads outside the repository: {path}", "路径中的符号链接指向仓库之外：{path}", "パス内のシンボリックリンクがリポジトリの外を指しています: {path}"),
     ("status.commit.error.emptyMessage", "커밋 메시지가 비어 있습니다", "The commit message is empty", "提交信息为空", "コミットメッセージが空です"),
     ("status.file.error.delete", "파일을 삭제할 수 없습니다: {path} ({error})", "Could not delete the file: {path} ({error})", "无法删除文件：{path}（{error}）", "ファイルを削除できません: {path}（{error}）"),
     ("status.file.error.deleteFolder", "폴더라서 여기서 삭제할 수 없습니다: {path}", "This is a folder, so it cannot be deleted from here: {path}", "这是文件夹，无法在此删除：{path}", "フォルダのため、ここからは削除できません: {path}"),
