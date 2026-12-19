@@ -126,6 +126,8 @@ pub fn working_file(repo: &Path, path: &str, staged: bool, untracked: bool) -> G
 
 /// `working_file`; `full` shows the whole file instead of a few lines around each change.
 pub fn working_file_with(repo: &Path, path: &str, staged: bool, untracked: bool, full: bool) -> GitResult<FileDiff> {
+    // Like every other file command: refuse a path that leaves the work tree, on both branches.
+    crate::status::work_path(repo, path)?;
     if untracked {
         let raw = git::run_diff_no_index(repo, &["diff", "--no-index", "--no-color", "--", "/dev/null", path])?;
         return Ok(parse(&raw));
@@ -340,6 +342,7 @@ pub struct FileCommit {
 
 /// Commits that touched `path`, newest first, following renames.
 pub fn file_history(repo: &Path, path: &str, limit: usize) -> GitResult<Vec<FileCommit>> {
+    crate::status::work_path(repo, path)?;
     let count = format!("-{limit}");
     // A staged rename has no commits under its new name yet; its history is the old path's.
     let source = crate::status::rename_source(repo, path);
@@ -376,6 +379,7 @@ pub struct BlameLine {
 
 /// `git blame --line-porcelain`: every line carries its commit's full headers, then a tab-prefixed text line.
 pub fn file_blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
+    crate::status::work_path(repo, path)?;
     let out = git::run(repo, &["--literal-pathspecs", "blame", "--line-porcelain", "--", path])?;
     let mut lines = Vec::new();
     // Headers of the line being read: (sha, author, author-time, final line number).
