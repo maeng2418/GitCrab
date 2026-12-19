@@ -134,15 +134,34 @@ export const ConflictView = memo(function ConflictView({ repo, file, epoch, busy
   // The file text as last read from or written to disk.
   const onDisk = useRef<string | null>(null);
   const pending = useRef<{ text: string; timer: number } | null>(null);
-  const writes = useRef<Promise<void>>(Promise.resolve());
+  // Whether the last write succeeded; a failed write keeps the chain alive for the next one.
+  const writes = useRef<Promise<boolean>>(Promise.resolve(true));
+  const writeSeq = useRef(0);
 
-  const flush = useEvent((): Promise<void> => {
+  const flush = useEvent((): Promise<boolean> => {
     const p = pending.current;
     if (!p) return writes.current;
     window.clearTimeout(p.timer);
     pending.current = null;
-    onDisk.current = p.text;
-    writes.current = writes.current.then(() => api.writeWorkingFile(repo, path, p.text)).catch((e) => onError(errorText(e)));
+    const text = p.text;
+    const seq = ++writeSeq.current;
+    writes.current = writes.current.then(() =>
+      api.writeWorkingFile(repo, path, text).then(
+        () => {
+          // Recorded only once the text is really on disk, so a reload can trust it.
+          onDisk.current = text;
+          return true;
+        },
+        (e) => {
+          onError(errorText(e));
+          // The edit never reached disk: keep it pending (no timer) so reloads leave it alone
+          // and the next change or explicit action retries the write. A newer edit — still
+          // queued, or written after this one — supersedes it.
+          if (!pending.current && writeSeq.current === seq) pending.current = { text, timer: 0 };
+          return false;
+        },
+      ),
+    );
     return writes.current;
   });
   const save = (text: string, delay: number) => {
@@ -201,7 +220,8 @@ export const ConflictView = memo(function ConflictView({ repo, file, epoch, busy
   };
   const restore = async () => {
     if (!(await onConfirmRestore())) return;
-    await flush();
+    // A failed save must not be followed by an action that stages or overwrites the file.
+    if (!(await flush())) return;
     try {
       await api.restoreConflict(repo, path);
       setReload((n) => n + 1);
@@ -210,8 +230,7 @@ export const ConflictView = memo(function ConflictView({ repo, file, epoch, busy
     }
   };
   const resolve = async () => {
-    await flush();
-    onResolved();
+    if (await flush()) onResolved();
   };
 
   let conflictNo = 0;
