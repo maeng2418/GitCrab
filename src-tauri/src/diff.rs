@@ -130,7 +130,8 @@ pub fn working_file_with(repo: &Path, path: &str, staged: bool, untracked: bool,
         let raw = git::run_diff_no_index(repo, &["diff", "--no-index", "--no-color", "--", "/dev/null", path])?;
         return Ok(parse(&raw));
     }
-    let mut args = vec!["diff"];
+    // Literal paths: "[id].tsx" must not show the diff of "i.tsx".
+    let mut args = vec!["--literal-pathspecs", "diff"];
     if staged {
         args.push("--cached");
     }
