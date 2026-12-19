@@ -234,6 +234,133 @@ fn discard_file_takes_paths_literally() {
     assert_eq!(fs::read_to_string(p.join("i.txt")).unwrap(), "keep me\n");
 }
 
+/// Three committed files whose names the glob "[id]" would also match: [id].txt, i.txt, d.txt.
+/// Each gets an appended line, so every file has an unstaged change to tell apart.
+fn glob_bait() -> tempfile::TempDir {
+    let dir = init();
+    let p = dir.path();
+    write_commit(p, "[id].txt", "a\n", "one");
+    write_commit(p, "i.txt", "b\n", "two");
+    write_commit(p, "d.txt", "c\n", "three");
+    for f in ["[id].txt", "i.txt", "d.txt"] {
+        let body = fs::read_to_string(p.join(f)).unwrap();
+        fs::write(p.join(f), format!("{body}x\n")).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn stage_takes_paths_literally() {
+    let dir = glob_bait();
+    let p = dir.path();
+    status::stage(p, &["[id].txt".into()]).unwrap();
+    let st = status::load(p).unwrap();
+    let staged: Vec<&str> = st.staged.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(staged, vec!["[id].txt"]);
+    let mut unstaged: Vec<&str> = st.unstaged.iter().map(|c| c.path.as_str()).collect();
+    unstaged.sort();
+    assert_eq!(unstaged, vec!["d.txt", "i.txt"]);
+}
+
+#[test]
+fn unstage_takes_paths_literally() {
+    let dir = glob_bait();
+    let p = dir.path();
+    status::stage_all(p).unwrap();
+    status::unstage(p, &["[id].txt".into()]).unwrap();
+    let st = status::load(p).unwrap();
+    let mut staged: Vec<&str> = st.staged.iter().map(|c| c.path.as_str()).collect();
+    staged.sort();
+    assert_eq!(staged, vec!["d.txt", "i.txt"]);
+    let unstaged: Vec<&str> = st.unstaged.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(unstaged, vec!["[id].txt"]);
+}
+
+#[test]
+fn unstage_takes_paths_literally_before_the_first_commit() {
+    let dir = init();
+    let p = dir.path();
+    for f in ["[id].txt", "i.txt", "d.txt"] {
+        fs::write(p.join(f), "a\n").unwrap();
+    }
+    status::stage_all(p).unwrap();
+    // No HEAD to reset to: this takes the `rm --cached` branch.
+    status::unstage(p, &["[id].txt".into()]).unwrap();
+    let st = status::load(p).unwrap();
+    let mut staged: Vec<&str> = st.staged.iter().map(|c| c.path.as_str()).collect();
+    staged.sort();
+    assert_eq!(staged, vec!["d.txt", "i.txt"]);
+    assert_eq!(st.unstaged.len(), 1);
+    assert_eq!(st.unstaged[0].path, "[id].txt");
+    assert_eq!(st.unstaged[0].status, "?");
+}
+
+#[test]
+fn working_diff_takes_paths_literally() {
+    let dir = glob_bait();
+    let p = dir.path();
+    let d = diff::working_file(p, "[id].txt", false, false).unwrap();
+    // One hunk of [id].txt alone: a glob would add the hunks of i.txt and d.txt.
+    assert_eq!(d.hunks.len(), 1);
+    let texts: Vec<&str> = d.hunks[0].lines.iter().map(|l| l.text.as_str()).collect();
+    assert!(texts.contains(&"a"));
+    assert!(!texts.contains(&"b") && !texts.contains(&"c"));
+    status::stage(p, &["[id].txt".into()]).unwrap();
+    let d = diff::working_file(p, "[id].txt", true, false).unwrap();
+    assert_eq!(d.hunks.len(), 1);
+}
+
+#[test]
+fn apply_hunk_takes_paths_literally() {
+    let dir = glob_bait();
+    let p = dir.path();
+    diff::apply_hunk(p, "[id].txt", 0, false).unwrap();
+    let st = status::load(p).unwrap();
+    let staged: Vec<&str> = st.staged.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(staged, vec!["[id].txt"]);
+    let mut unstaged: Vec<&str> = st.unstaged.iter().map(|c| c.path.as_str()).collect();
+    unstaged.sort();
+    assert_eq!(unstaged, vec!["d.txt", "i.txt"]);
+    // The index holds exactly the change to [id].txt; the other two keep their HEAD content.
+    assert_eq!(git::run(p, &["show", ":[id].txt"]).unwrap(), "a\nx\n");
+    assert_eq!(git::run(p, &["show", ":i.txt"]).unwrap(), "b\n");
+    assert_eq!(git::run(p, &["show", ":d.txt"]).unwrap(), "c\n");
+}
+
+#[test]
+fn restore_conflict_takes_paths_literally() {
+    let dir = init();
+    let p = dir.path();
+    write_commit(p, "[id].txt", "base\n", "one");
+    write_commit(p, "i.txt", "base\n", "two");
+    write_commit(p, "d.txt", "base\n", "three");
+    sh(p, &["checkout", "-q", "-b", "other"]);
+    for f in ["[id].txt", "i.txt", "d.txt"] {
+        fs::write(p.join(f), "other\n").unwrap();
+    }
+    status::stage_all(p).unwrap();
+    status::commit(p, "other side").unwrap();
+    sh(p, &["checkout", "-q", "main"]);
+    for f in ["[id].txt", "i.txt", "d.txt"] {
+        fs::write(p.join(f), "main\n").unwrap();
+    }
+    status::stage_all(p).unwrap();
+    status::commit(p, "main side").unwrap();
+    // The merge conflicts on all three; resolve i.txt and d.txt, leave [id].txt unmerged.
+    assert!(git::run(p, &["merge", "other"]).is_err());
+    for f in ["i.txt", "d.txt"] {
+        fs::write(p.join(f), "resolved\n").unwrap();
+        sh(p, &["add", "--", f]);
+    }
+    status::restore_conflict(p, "[id].txt").unwrap();
+    assert!(fs::read_to_string(p.join("[id].txt")).unwrap().contains("<<<<<<<"));
+    assert_eq!(fs::read_to_string(p.join("i.txt")).unwrap(), "resolved\n");
+    assert_eq!(fs::read_to_string(p.join("d.txt")).unwrap(), "resolved\n");
+    let st = status::load(p).unwrap();
+    assert_eq!(st.conflicted.len(), 1);
+    assert_eq!(st.conflicted[0].path, "[id].txt");
+}
+
 #[test]
 fn discard_file_undoes_a_rename_from_either_list_and_spares_a_new_file() {
     use actions::Action;

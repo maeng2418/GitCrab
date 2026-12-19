@@ -123,7 +123,8 @@ fn load_with(repo: &Path, envs: &[(&str, &str)]) -> GitResult<Status> {
 }
 
 pub fn stage(repo: &Path, paths: &[String]) -> GitResult<()> {
-    let mut args = vec!["add", "-A", "--"];
+    // Paths are taken literally: "[id].tsx" must not stage "i.tsx" as a glob would.
+    let mut args = vec!["--literal-pathspecs", "add", "-A", "--"];
     args.extend(paths.iter().map(String::as_str));
     git::run(repo, &args).map(|_| ())
 }
@@ -131,9 +132,9 @@ pub fn stage(repo: &Path, paths: &[String]) -> GitResult<()> {
 pub fn unstage(repo: &Path, paths: &[String]) -> GitResult<()> {
     // Before the first commit there is no HEAD to reset to; drop from the index instead.
     let mut args = if git::head_sha(repo).is_some() {
-        vec!["reset", "-q", "HEAD", "--"]
+        vec!["--literal-pathspecs", "reset", "-q", "HEAD", "--"]
     } else {
-        vec!["rm", "--cached", "-r", "-q", "--"]
+        vec!["--literal-pathspecs", "rm", "--cached", "-r", "-q", "--"]
     };
     args.extend(paths.iter().map(String::as_str));
     git::run(repo, &args).map(|_| ())
@@ -173,7 +174,7 @@ pub fn write_text(repo: &Path, path: &str, text: &str) -> GitResult<()> {
 /// Writes the conflict markers of an unmerged file again, dropping what was resolved so far.
 pub fn restore_conflict(repo: &Path, path: &str) -> GitResult<()> {
     work_path(repo, path)?;
-    git::run(repo, &["checkout", "--merge", "--", path]).map(|_| ())
+    git::run(repo, &["--literal-pathspecs", "checkout", "--merge", "--", path]).map(|_| ())
 }
 
 /// The old path of a rename staged at `path`, or None when `path` is not a staged rename.

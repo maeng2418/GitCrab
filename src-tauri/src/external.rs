@@ -237,6 +237,9 @@ fn run_checked(mut cmd: Command) -> Result<(), String> {
 
 pub fn diff_args(repo: &Path, tool: &str, spec: &DiffSpec) -> Result<Vec<String>, String> {
     let (mut args, tool_flag) = tool_args(false, tool)?;
+    // A global option, before the subcommand: "[id].tsx" must not open "i.tsx" as a glob would.
+    // git exports it to the tool run as GIT_LITERAL_PATHSPECS, so the tool inherits it.
+    args.push("--literal-pathspecs".into());
     args.extend(["difftool".into(), "-y".into()]);
     args.extend(tool_flag);
     match spec {
@@ -257,7 +260,7 @@ pub fn diff_args(repo: &Path, tool: &str, spec: &DiffSpec) -> Result<Vec<String>
 
 pub fn merge_args(tool: &str, path: &str) -> Result<Vec<String>, String> {
     let (mut args, tool_flag) = tool_args(true, tool)?;
-    args.extend(["-c".into(), "mergetool.keepBackup=false".into(), "mergetool".into(), "-y".into()]);
+    args.extend(["-c".into(), "mergetool.keepBackup=false".into(), "--literal-pathspecs".into(), "mergetool".into(), "-y".into()]);
     args.extend(tool_flag);
     args.extend(["--".into(), path.into()]);
     Ok(args)
@@ -280,11 +283,12 @@ mod tests {
     fn builds_tool_arguments() {
         let repo = Path::new(".");
         let a = diff_args(repo, "", &DiffSpec::Working { path: "a b.txt".into(), staged: true }).unwrap();
-        assert_eq!(a, ["difftool", "-y", "--cached", "--", "a b.txt"]);
+        assert_eq!(a, ["--literal-pathspecs", "difftool", "-y", "--cached", "--", "a b.txt"]);
         let a = diff_args(repo, "meld", &DiffSpec::Working { path: "x".into(), staged: false }).unwrap();
-        assert_eq!(a, ["difftool", "-y", "--tool=meld", "--", "x"]);
+        assert_eq!(a, ["--literal-pathspecs", "difftool", "-y", "--tool=meld", "--", "x"]);
         let m = merge_args("vscode", "c.txt").unwrap();
         assert!(m[1].starts_with("mergetool.vscode.cmd=code --wait --merge"));
+        assert!(m.contains(&"--literal-pathspecs".into()));
         assert!(m.ends_with(&["mergetool".into(), "-y".into(), "--tool=vscode".into(), "--".into(), "c.txt".into()]));
         assert!(merge_args("x; rm -rf /", "c").is_err());
     }
