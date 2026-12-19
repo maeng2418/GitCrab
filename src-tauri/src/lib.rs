@@ -344,7 +344,9 @@ async fn save_file_patch(repo: String, path: String, untracked: bool, dest: Stri
 /// program, or the file manager with the file selected.
 #[tauri::command]
 fn open_file_external(repo: String, path: String, kind: String, command: Option<String>) -> Result<(), String> {
-    let full = status::work_path(&PathBuf::from(repo), &path).map_err(String::from)?;
+    // Parent containment only: opening a symlink in another app is ordinary, but a link on the
+    // way must not lead out of the work tree.
+    let full = status::contained_parent(&PathBuf::from(repo), &path).map_err(String::from)?;
     let command = command.unwrap_or_default();
     match kind.as_str() {
         "editor" => external::open_in_editor(&full, &command),

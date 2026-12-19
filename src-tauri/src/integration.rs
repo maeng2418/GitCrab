@@ -113,6 +113,52 @@ fn diff_entry_points_refuse_paths_outside_the_repo() {
     fs::remove_file(&outside).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn file_commands_do_not_follow_symlinks_out_of_the_repo() {
+    use std::os::unix::fs::symlink;
+    let dir = init();
+    let p = dir.path();
+    write_commit(p, "a.txt", "a\n", "one");
+    let uniq = p.file_name().unwrap().to_string_lossy().into_owned();
+    // A file symlink pointing beside the repository: reading or writing it must fail, the
+    // target must keep its content, and the error must name the link and its target.
+    let target = p.parent().unwrap().join(format!("target-{uniq}.txt"));
+    fs::write(&target, "secret\n").unwrap();
+    symlink(&target, p.join("link.txt")).unwrap();
+    let err = status::read_text(p, "link.txt").unwrap_err().0;
+    assert!(err.contains("link.txt") && err.contains("target-"), "message should name the link and its target: {err}");
+    assert!(status::write_text(p, "link.txt", "overwritten\n").is_err());
+    assert!(diff::image_bytes(p, "link.txt", None).is_err());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "secret\n");
+    // A directory symlink pointing beside the repository: nothing through it may touch the target.
+    let outside_dir = p.parent().unwrap().join(format!("dir-{uniq}"));
+    fs::create_dir(&outside_dir).unwrap();
+    fs::write(outside_dir.join("x.txt"), "keep\n").unwrap();
+    symlink(&outside_dir, p.join("dir")).unwrap();
+    assert!(status::write_text(p, "dir/x.txt", "overwritten\n").is_err());
+    assert!(status::delete_file(p, "dir/x.txt").is_err());
+    assert!(open_file_external(p.to_string_lossy().into_owned(), "dir/x.txt".into(), "default".into(), None).is_err());
+    assert_eq!(fs::read_to_string(outside_dir.join("x.txt")).unwrap(), "keep\n");
+    // A normal file in a normal subfolder still reads and writes.
+    fs::create_dir(p.join("sub")).unwrap();
+    fs::write(p.join("sub/f.txt"), "f\n").unwrap();
+    assert_eq!(status::read_text(p, "sub/f.txt").unwrap(), "f\n");
+    status::write_text(p, "sub/f.txt", "g\n").unwrap();
+    assert_eq!(fs::read_to_string(p.join("sub/f.txt")).unwrap(), "g\n");
+    // A symlink to another file inside the repository is refused too: one simple rule.
+    symlink(p.join("a.txt"), p.join("inner.txt")).unwrap();
+    assert!(status::read_text(p, "inner.txt").is_err());
+    assert!(status::write_text(p, "inner.txt", "overwritten\n").is_err());
+    assert_eq!(fs::read_to_string(p.join("a.txt")).unwrap(), "a\n");
+    // Deleting the link itself is fine: the link goes, not its target.
+    status::delete_file(p, "link.txt").unwrap();
+    assert!(!p.join("link.txt").exists());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "secret\n");
+    fs::remove_file(&target).unwrap();
+    fs::remove_dir_all(&outside_dir).unwrap();
+}
+
 #[test]
 fn discard_all_removes_staged_unstaged_and_untracked() {
     use actions::Action;
