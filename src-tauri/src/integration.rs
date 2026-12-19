@@ -93,6 +93,27 @@ fn image_bytes_reads_work_tree_index_and_commit() {
 }
 
 #[test]
+fn diff_entry_points_refuse_paths_outside_the_repo() {
+    let dir = init();
+    let p = dir.path();
+    write_commit(p, "a.txt", "a\n", "one");
+    // A real file beside the repository, named after it so parallel tests cannot collide:
+    // the refusal must come from the path check, not from a missing file.
+    let name = format!("outside-{}.txt", p.file_name().unwrap().to_string_lossy());
+    let outside = p.parent().unwrap().join(&name);
+    fs::write(&outside, "outside\n").unwrap();
+    let rel = format!("../{name}");
+    let abs = outside.to_string_lossy().to_string();
+    for path in [rel.as_str(), abs.as_str()] {
+        assert!(diff::working_file(p, path, false, true).is_err());
+        assert!(diff::working_file(p, path, false, false).is_err());
+        assert!(diff::file_history(p, path, 10).is_err());
+        assert!(diff::file_blame(p, path).is_err());
+    }
+    fs::remove_file(&outside).unwrap();
+}
+
+#[test]
 fn discard_all_removes_staged_unstaged_and_untracked() {
     use actions::Action;
     let dir = init();
