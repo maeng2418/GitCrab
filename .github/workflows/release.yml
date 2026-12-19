@@ -25,8 +25,13 @@ jobs:
         with:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
-      - name: Verify (typecheck, lint, test)
-        run: pnpm typecheck && pnpm lint && pnpm test
+      - name: Verify (typecheck, lint, test, build)
+        run: pnpm typecheck && pnpm lint && pnpm test && pnpm build
+      # cargo test compiles tauri::generate_context!, which embeds frontendDist, so the
+      # build above must come first. tauri-action rebuilds the frontend for the bundle.
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -340,17 +340,22 @@ pub fn fetch_log(repo: &Path, limit: usize, visibility: &Visibility, has_head: b
     git::run(repo, &args)
 }
 
+/// Everything [`assemble`] needs, grouped into one record so the call site reads as a list
+/// of named inputs instead of eight positional arguments.
+pub struct AssembleInput<'a> {
+    pub head: Option<String>,
+    pub branch: Option<String>,
+    pub labels: HashMap<String, Vec<RefLabel>>,
+    pub log_raw: &'a str,
+    pub limit: usize,
+    pub dirty: bool,
+    pub visibility: &'a Visibility,
+    pub stashes: &'a [refs::Stash],
+}
+
 /// Parses the raw log, attaches labels and the WIP row, and lays out the lanes.
-pub fn assemble(
-    head: Option<String>,
-    branch: Option<String>,
-    mut labels: HashMap<String, Vec<RefLabel>>,
-    log_raw: &str,
-    limit: usize,
-    dirty: bool,
-    visibility: &Visibility,
-    stashes: &[refs::Stash],
-) -> Graph {
+pub fn assemble(input: AssembleInput<'_>) -> Graph {
+    let AssembleInput { head, branch, mut labels, log_raw, limit, dirty, visibility, stashes } = input;
     let hidden: HashSet<&str> = visibility.hidden.iter().map(String::as_str).collect();
     for l in labels.values_mut() {
         l.retain(|l| !hidden.contains(l.full_name.as_str()));

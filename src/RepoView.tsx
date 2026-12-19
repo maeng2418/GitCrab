@@ -900,10 +900,14 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
   });
   const onIgnore = useEvent((patterns: string[]) =>
-    runOp(async () => {
-      await api.ignoreFiles(repo, patterns);
-      notify("info", t("menu.file.message.ignored", { pattern: patterns.join(", ") }));
-    }, undefined, "status"),
+    runOp(
+      async () => {
+        await api.ignoreFiles(repo, patterns);
+        notify("info", t("menu.file.message.ignored", { pattern: patterns.join(", ") }));
+      },
+      undefined,
+      "status",
+    ),
   );
   const onDeleteFile = useEvent((path: string) => runOp(() => api.deleteFile(repo, path), undefined, "status"));
   const onSavePatch = useEvent(async (path: string, untracked: boolean) => {
@@ -933,8 +937,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       deleteFile: (path) => void onDeleteFile(path),
       savePatch: (path, untracked) => void onSavePatch(path, untracked),
       openDiffTool: (path, staged) => api.openDiffTool(repo, prefs.diffTool, { kind: "working", path, staged }).catch((e) => notify("error", errorText(e))),
-      openExternal: (path, kind) =>
-        api.openFileExternal(repo, path, kind, kind === "editor" ? prefs.editorCommand : undefined).catch((e) => notify("error", errorText(e))),
+      openExternal: (path, kind) => api.openFileExternal(repo, path, kind, kind === "editor" ? prefs.editorCommand : undefined).catch((e) => notify("error", errorText(e))),
       openHistory: (path) => setFileDialog({ kind: "history", path }),
       openBlame: (path) => setFileDialog({ kind: "blame", path }),
       openEdit: (path) => setFileDialog({ kind: "edit", path }),
@@ -1216,22 +1219,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           </>
         )}
       </main>
-      {fileDialog?.kind === "history" && (
-        <FileHistoryDialog
-          repo={repo}
-          path={fileDialog.path}
-          onClose={() => setFileDialog(null)}
-          onSelect={onFileCommit}
-        />
-      )}
-      {fileDialog?.kind === "blame" && (
-        <FileBlameDialog
-          repo={repo}
-          path={fileDialog.path}
-          onClose={() => setFileDialog(null)}
-          onSelect={onFileCommit}
-        />
-      )}
+      {fileDialog?.kind === "history" && <FileHistoryDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
+      {fileDialog?.kind === "blame" && <FileBlameDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
       {fileDialog?.kind === "edit" && <FileEditDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSaved={onFileEdited} />}
       {rebaseBase && (
         <InteractiveRebase
