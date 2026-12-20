@@ -90,6 +90,12 @@
   "repo.busy.status.undo": { "ko": "실행 취소 중", "en": "Undoing", "zh": "正在撤销", "ja": "取り消し中" },
   "repo.busy.status.redo": { "ko": "다시 실행 중", "en": "Redoing", "zh": "正在重做", "ja": "やり直し中" },
   "repo.busy.status.commit": { "ko": "커밋 중", "en": "Committing", "zh": "正在提交", "ja": "コミット中" },
+  "repo.busy.message.anotherRunning": {
+    "ko": "다른 git 작업이 실행 중입니다. 잠시 후 다시 시도하세요",
+    "en": "Another git operation is running. Try again in a moment",
+    "zh": "另一个 git 操作正在运行。请稍后再试",
+    "ja": "別の git 操作が実行中です。少し待ってからもう一度お試しください"
+  },
 
   "repo.autoFetch.error.repeated": {
     "ko": "자동 fetch가 계속 실패합니다: {reason}",
