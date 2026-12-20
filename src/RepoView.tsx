@@ -8,6 +8,7 @@ import { planRefresh, wipFlipped } from "./refreshPlan";
 import { isOverlayOpen } from "./overlayGuard";
 import { createBusyGate, runGuarded } from "./busyGate";
 import { nextDiffState, sameDiffTarget } from "./diffState";
+import { latestOnly } from "./latestOnly";
 import type {
   Action,
   UndoState,
@@ -221,6 +222,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const detailCache = useRef(new LruCache<string, CommitDetail>(200));
   const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
   const polling = useRef(false);
+  // Overlapping refreshes apply only the newest response; a late older one is dropped whole.
+  const refreshSeq = useRef(latestOnly());
   // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
   // commit) starts the moment the previous finally releases the gate. The background loops read it too.
   const gateRef = useRef(createBusyGate());
@@ -262,8 +265,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // `passive` (background poll / auto-fetch follow-up) avoids git calls that rewrite the index.
   const refresh = useCallback(
     async (passive = false) => {
+      const ticket = refreshSeq.current.take();
       try {
         const state = await api.repoState(repo, commitLimit, visibility, passive);
+        // A newer refresh started while this one ran: drop the old response whole, so the
+        // graph, status, refs and fingerprint always come from one response.
+        if (!refreshSeq.current.isLatest(ticket)) return;
         setUndoState(state.undo);
         fp.current = state.fingerprint;
         loaded.current = true;
@@ -272,10 +279,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         setRefs(state.refs);
         setSelected((cur) => (cur && state.graph.rows.some((row) => row.sha === cur) ? cur : (state.graph.rows[0]?.sha ?? null)));
       } catch (e) {
+        if (!refreshSeq.current.isLatest(ticket)) return;
         if (!loaded.current) reportUnavailable(errorText(e));
         else notify("error", errorText(e));
       } finally {
-        setLoadingMore(false);
+        if (refreshSeq.current.isLatest(ticket)) setLoadingMore(false);
       }
     },
     [repo, commitLimit, visibility, notify, reportUnavailable, applyStatus],
@@ -286,8 +294,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // `passive` is kept separate from `silent` (they coincide today); a promoted full refresh inherits it.
   const refreshStatus = useCallback(
     async (silent = false, passive = false) => {
+      // Shares the counter with refresh: a status-only response that started before a full
+      // refresh must not overwrite the newer status.
+      const ticket = refreshSeq.current.take();
       try {
         const next = await api.statusState(repo, passive);
+        if (!refreshSeq.current.isLatest(ticket)) return;
         if (wipFlipped(statusRef.current, next.status)) {
           await refresh(passive);
           return;
@@ -295,6 +307,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         applyStatus(next.status);
         if (fp.current) fp.current = { ...fp.current, status: next.fingerprint };
       } catch (e) {
+        if (!refreshSeq.current.isLatest(ticket)) return;
         if (!silent) notify("error", errorText(e));
       }
     },
