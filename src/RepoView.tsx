@@ -6,6 +6,7 @@ import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
 import { planRefresh, wipFlipped } from "./refreshPlan";
 import { isOverlayOpen } from "./overlayGuard";
+import { createBusyGate, runGuarded } from "./busyGate";
 import type {
   Action,
   UndoState,
@@ -216,10 +217,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const detailCache = useRef(new LruCache<string, CommitDetail>(200));
   const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
   const polling = useRef(false);
-  const busyRef = useRef<string | null>(null);
+  // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
+  // commit) starts the moment the previous finally releases the gate. The background loops read it too.
+  const gateRef = useRef(createBusyGate());
   // Bumped to refetch the working-tree diff; commit diffs only refetch when the target changes.
   const [diffEpoch, setDiffEpoch] = useState(0);
-  busyRef.current = busy;
   diffTargetRef.current = diffTarget;
   const loaded = useRef(false);
 
@@ -342,7 +344,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       timer = undefined;
       if (stopped || inFlight) return;
       // Wait for the initial load (it fills fp) so the first poll cannot trigger a second full load.
-      if (!document.hidden && fp.current && !polling.current && !busyRef.current) {
+      if (!document.hidden && fp.current && !polling.current && !gateRef.current.held()) {
         inFlight = true;
         polling.current = true;
         try {
@@ -419,7 +421,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     async function tick() {
       timer = undefined;
       if (stopped || inFlight) return;
-      const round = fetchRound({ lateMs: Date.now() - due, settled, online: navigator.onLine, busy: !!busyRef.current, hasRemotes });
+      const round = fetchRound({ lateMs: Date.now() - due, settled, online: navigator.onLine, busy: gateRef.current.held(), hasRemotes });
       if (round === "settle") {
         settled = true;
         schedule(WAKE_SETTLE_MS);
@@ -478,65 +480,83 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, hasRemotes, syncIfChanged, notify]);
 
   const run = useCallback(
-    async (action: Action, opts?: { silent?: boolean }): Promise<RunResult> => {
-      const exec = async (a: Action): Promise<RunResult> => {
-        setBusy(t(BUSY_LABEL[a.type] ?? "repo.busy.status.working"));
-        try {
-          return { ok: true, outcome: await api.action(repo, a) };
-        } catch (e) {
-          const error = errorText(e);
-          if (!opts?.silent) notify("error", error);
+    (action: Action, opts?: { silent?: boolean }): Promise<RunResult> =>
+      // The gate guards the outer run only: the force-push flow below calls exec twice on purpose.
+      runGuarded(
+        gateRef.current,
+        async () => {
+          const exec = async (a: Action): Promise<RunResult> => {
+            setBusy(t(BUSY_LABEL[a.type] ?? "repo.busy.status.working"));
+            try {
+              return { ok: true, outcome: await api.action(repo, a) };
+            } catch (e) {
+              const error = errorText(e);
+              if (!opts?.silent) notify("error", error);
+              return { ok: false, error };
+            } finally {
+              await refresh();
+              setBusy(null);
+            }
+          };
+          const first = await exec(action);
+          // A push rejected by a diverged remote is a question ("force push?"), not a dead end.
+          if (first.ok && first.outcome.forcePush && action.type === "push") {
+            // Name the repository, branch and remote: the dialog is app-wide and can open over
+            // another tab, long after the click that started the push.
+            const offer = first.outcome.forcePush;
+            const ok = await dialogs.confirm({
+              title: t("repo.forcePush.confirm", { repo: repo.split("/").pop() ?? repo, branch: offer.branch, remote: offer.remote, target: offer.target }),
+              message: t("repo.forcePush.help"),
+              confirmLabel: t("repo.forcePush.action"),
+              danger: true,
+              defaultCancel: true,
+            });
+            if (!ok) {
+              // Declining the overwrite must not hide the way out: the remote has commits to pull.
+              notify("warn", t("repo.forcePush.message.skipped", { remote: offer.remote, target: offer.target }));
+              return { ok: false, error: first.outcome.message };
+            }
+            const forced = await exec({ type: "push", force: offer });
+            if (forced.ok) notify("info", forced.outcome.message);
+            return forced;
+          }
+          if (first.ok) {
+            notify(first.outcome.conflicts ? "warn" : "info", first.outcome.message);
+            if (first.outcome.conflicts) setSelected(WIP);
+          }
+          return first;
+        },
+        () => {
+          const error = t("repo.busy.message.anotherRunning");
+          notify("info", error);
           return { ok: false, error };
-        } finally {
-          await refresh();
-          setBusy(null);
-        }
-      };
-      const first = await exec(action);
-      // A push rejected by a diverged remote is a question ("force push?"), not a dead end.
-      if (first.ok && first.outcome.forcePush && action.type === "push") {
-        // Name the repository, branch and remote: the dialog is app-wide and can open over
-        // another tab, long after the click that started the push.
-        const offer = first.outcome.forcePush;
-        const ok = await dialogs.confirm({
-          title: t("repo.forcePush.confirm", { repo: repo.split("/").pop() ?? repo, branch: offer.branch, remote: offer.remote, target: offer.target }),
-          message: t("repo.forcePush.help"),
-          confirmLabel: t("repo.forcePush.action"),
-          danger: true,
-          defaultCancel: true,
-        });
-        if (!ok) {
-          // Declining the overwrite must not hide the way out: the remote has commits to pull.
-          notify("warn", t("repo.forcePush.message.skipped", { remote: offer.remote, target: offer.target }));
-          return { ok: false, error: first.outcome.message };
-        }
-        const forced = await exec({ type: "push", force: offer });
-        if (forced.ok) notify("info", forced.outcome.message);
-        return forced;
-      }
-      if (first.ok) {
-        notify(first.outcome.conflicts ? "warn" : "info", first.outcome.message);
-        if (first.outcome.conflicts) setSelected(WIP);
-      }
-      return first;
-    },
+        },
+      ),
     [repo, notify, refresh, dialogs],
   );
 
   const runOp = useCallback(
-    async (op: () => Promise<unknown>, label = t("repo.busy.status.working"), scope: "status" | "full" = "full") => {
-      setBusy(label);
-      try {
-        await op();
-        return true;
-      } catch (e) {
-        notify("error", errorText(e));
-        return false;
-      } finally {
-        await (scope === "status" ? refreshStatus() : refresh());
-        setBusy(null);
-      }
-    },
+    (op: () => Promise<unknown>, label = t("repo.busy.status.working"), scope: "status" | "full" = "full"): Promise<boolean> =>
+      runGuarded(
+        gateRef.current,
+        async () => {
+          setBusy(label);
+          try {
+            await op();
+            return true;
+          } catch (e) {
+            notify("error", errorText(e));
+            return false;
+          } finally {
+            await (scope === "status" ? refreshStatus() : refresh());
+            setBusy(null);
+          }
+        },
+        () => {
+          notify("info", t("repo.busy.message.anotherRunning"));
+          return false;
+        },
+      ),
     [notify, refresh, refreshStatus],
   );
 
@@ -684,20 +704,25 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
 
   const undoRedo = useCallback(
     async (redo: boolean) => {
-      if (busyRef.current) return;
       if (!(redo ? undoState.redo : undoState.undo)) {
         notify("info", redo ? t("repo.undo.message.nothingToRedo") : t("repo.undo.message.nothingToUndo"));
         return;
       }
-      setBusy(redo ? t("repo.busy.status.redo") : t("repo.busy.status.undo"));
-      try {
-        notify("info", await (redo ? api.redo(repo) : api.undo(repo)));
-      } catch (e) {
-        notify("error", errorText(e));
-      } finally {
-        await refresh();
-        setBusy(null);
-      }
+      await runGuarded(
+        gateRef.current,
+        async () => {
+          setBusy(redo ? t("repo.busy.status.redo") : t("repo.busy.status.undo"));
+          try {
+            notify("info", await (redo ? api.redo(repo) : api.undo(repo)));
+          } catch (e) {
+            notify("error", errorText(e));
+          } finally {
+            await refresh();
+            setBusy(null);
+          }
+        },
+        () => notify("info", t("repo.busy.message.anotherRunning")),
+      );
     },
     [repo, undoState, notify, refresh],
   );
@@ -945,7 +970,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [repo, run, dialogs, notify, runOp, onStage, onUnstage, onIgnore, onDeleteFile, onSavePatch, prefs.diffTool, prefs.editorCommand],
   );
   const onFileMenu = useEvent((e: React.MouseEvent, file: FileChange, staged: boolean) => {
-    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!statusRef.current?.operation, !!busyRef.current));
+    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!statusRef.current?.operation, gateRef.current.held()));
   });
   const onFileEdited = useEvent(() => {
     notify("info", t("file.edit.message.saved", { path: fileDialog?.path ?? "" }));
