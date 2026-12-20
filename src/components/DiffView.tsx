@@ -160,6 +160,8 @@ interface Props {
   epoch: number;
   diff: FileDiff | null;
   loading: boolean;
+  /** A failed load of a new target: shown in place of an empty panel. */
+  error?: string | null;
   busy: boolean;
   /** Whole file around the changes, instead of a few lines of context. */
   full: boolean;
@@ -171,7 +173,7 @@ interface Props {
   onExternal?: () => void;
 }
 
-export const DiffView = memo(function DiffView({ repo, target, epoch, diff, loading, busy, full, onFull, onClose, onHunk, onFile, onExternal }: Props) {
+export const DiffView = memo(function DiffView({ repo, target, epoch, diff, loading, error, busy, full, onFull, onClose, onHunk, onFile, onExternal }: Props) {
   countRender("DiffView");
   const { file } = target;
   const isWorking = target.kind === "working";
@@ -275,6 +277,7 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
           style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}
         >
           {loading && !diff && <div className="empty">{t("common.ui.status.loading")}</div>}
+          {!loading && !diff && error && <div className="empty">{error}</div>}
           {diff?.binary && (imageMime(file.path) ? <ImageDiff repo={repo} target={target} epoch={epoch} /> : <div className="empty">{t("diff.body.empty.binary")}</div>)}
           {diff && !diff.binary && diff.hunks.length === 0 && <div className="empty">{t("diff.body.empty.noChanges")}</div>}
           {/* Order and count are preserved by capHunks, so hi is the original hunk index. */}

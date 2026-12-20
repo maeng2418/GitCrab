@@ -7,6 +7,7 @@ import { t, type Key } from "./i18n";
 import { planRefresh, wipFlipped } from "./refreshPlan";
 import { isOverlayOpen } from "./overlayGuard";
 import { createBusyGate, runGuarded } from "./busyGate";
+import { nextDiffState, sameDiffTarget } from "./diffState";
 import type {
   Action,
   UndoState,
@@ -192,6 +193,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
   // Whole file around the changes (the default), or only a few lines of context. Kept across diffs and restarts.
   const [diffFull, setDiffFull] = useState(() => localStorage.getItem("gitcrab.diffRange") !== "changes");
   const [busy, setBusy] = useState<string | null>(null);
@@ -213,6 +215,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const fp = useRef<Fingerprint | null>(null);
   const statusRef = useRef<Status | null>(null);
   const diffTargetRef = useRef<DiffTarget | null>(null);
+  // The target whose diff is on screen; a different target clears the panel before its request.
+  const shownDiffTarget = useRef<DiffTarget | null>(null);
   // Per-repo caches (one RepoView per repo); a sha's details and per-file diff are immutable.
   const detailCache = useRef(new LruCache<string, CommitDetail>(200));
   const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
@@ -630,16 +634,25 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
 
   // Diff for the open file; working diffs refetch on diffEpoch so hunks match the index.
   useEffect(() => {
+    setDiffError(null);
     if (!diffTarget) {
+      shownDiffTarget.current = null;
       setDiff(null);
       return;
     }
     // Conflicted files open in the conflict editor, which reads the file itself.
     if (diffTarget.kind === "working" && diffTarget.file.status === "U") {
+      shownDiffTarget.current = null;
       setDiff(null);
       setDiffLoading(false);
       return;
     }
+    // A different target starts empty: if its load fails, the previous file's hunks must not
+    // stay under the new header. A refetch of the same target (epoch, full range) keeps them.
+    const prev = shownDiffTarget.current;
+    const same = sameDiffTarget(prev, diffTarget);
+    if (!same) setDiff(null);
+    shownDiffTarget.current = diffTarget;
     // A commit's per-file diff never changes for a given sha; working-tree diffs and whole-file views
     // (status "", full file contents) are never cached.
     const cacheKey =
@@ -663,7 +676,14 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         if (cacheKey !== null) commitDiffCache.current.set(cacheKey, d);
         if (!stale) setDiff(d);
       })
-      .catch((e) => !stale && notify("error", errorText(e)))
+      .catch((e) => {
+        if (stale) return;
+        const message = errorText(e);
+        notify("error", message);
+        setDiff((cur) => nextDiffState(prev, diffTarget, { ok: false }, cur));
+        // A failed load of a new target leaves an empty panel: say why in place.
+        if (!same) setDiffError(message);
+      })
       .finally(() => !stale && setDiffLoading(false));
     return () => {
       stale = true;
@@ -1164,6 +1184,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                   epoch={diffEpoch}
                   diff={diff}
                   loading={diffLoading}
+                  error={diffError}
                   busy={!!busy}
                   full={diffFull}
                   onFull={onDiffFull}
