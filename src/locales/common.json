@@ -6,6 +6,7 @@
   "common.ui.action.delete": { "ko": "삭제", "en": "Delete", "zh": "删除", "ja": "削除" },
   "common.ui.action.add": { "ko": "추가", "en": "Add", "zh": "添加", "ja": "追加" },
   "common.ui.action.refresh": { "ko": "새로고침", "en": "Refresh", "zh": "刷新", "ja": "更新" },
+  "common.ui.action.retry": { "ko": "다시 시도", "en": "Retry", "zh": "重试", "ja": "再試行" },
   "common.ui.status.loading": { "ko": "불러오는 중…", "en": "Loading…", "zh": "正在加载…", "ja": "読み込み中…" },
   "common.ui.option.system": { "ko": "시스템 설정 따르기", "en": "Follow system setting", "zh": "跟随系统设置", "ja": "システム設定に従う" }
 }

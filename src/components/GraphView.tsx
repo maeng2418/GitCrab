@@ -381,6 +381,8 @@ const GraphRowView = memo(function GraphRowView({
 
 interface Props {
   rows: GraphRow[];
+  /** The first load has not finished: an empty row list is not an empty repository yet. */
+  loading: boolean;
   columns: number;
   head: string | null;
   status: Status | null;
@@ -421,6 +423,7 @@ const LIMITS: Record<Sized, [number, number]> = { refs: [60, 400], graph: [24, 6
 
 export const GraphView = memo(function GraphView({
   rows,
+  loading,
   columns,
   head,
   status,
@@ -636,7 +639,7 @@ export const GraphView = memo(function GraphView({
       </div>
       <div className="graph-body">
         <div className="graph-scroll" ref={scrollRef} onScroll={onScroll}>
-          {rows.length === 0 && <div className="empty">{t("graph.list.empty")}</div>}
+          {rows.length === 0 && <div className="empty">{t(loading ? "common.ui.status.loading" : "graph.list.empty")}</div>}
           <div style={{ height: rows.length * ROW_HEIGHT, position: "relative" }}>
             {rows.slice(range.start, range.end).map((row, i) => {
               const index = range.start + i;

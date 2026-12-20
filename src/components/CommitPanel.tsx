@@ -21,6 +21,9 @@ const bodyOf = (message: string) => message.split("\n").slice(1).join("\n").trim
 interface Props {
   repo: string;
   detail: CommitDetail | null;
+  /** A failed detail load: shown with a retry instead of the loading text. */
+  detailError: string | null;
+  onRetryDetail: () => void;
   activePath: string | null;
   onOpenFile: (file: FileChange) => void;
   onSelectCommit: (sha: string) => void;
@@ -42,7 +45,20 @@ interface Reword {
 }
 
 /** Unchanged files from "View all files" have an empty status. */
-export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath, onOpenFile, onSelectCommit, wipCount, onViewChanges, busy, head, onReword }: Props) {
+export const CommitPanel = memo(function CommitPanel({
+  repo,
+  detail,
+  detailError,
+  onRetryDetail,
+  activePath,
+  onOpenFile,
+  onSelectCommit,
+  wipCount,
+  onViewChanges,
+  busy,
+  head,
+  onReword,
+}: Props) {
   countRender("CommitPanel");
   const { prefs, update } = usePrefs();
   const viewAll = prefs.viewAllFiles;
@@ -109,7 +125,16 @@ export const CommitPanel = memo(function CommitPanel({ repo, detail, activePath,
   if (!detail)
     return (
       <div className="panel">
-        <div className="empty">{t("common.ui.status.loading")}</div>
+        {detailError ? (
+          <div className="empty">
+            <p>{detailError}</p>
+            <button className="btn small" onClick={onRetryDetail}>
+              {t("common.ui.action.retry")}
+            </button>
+          </div>
+        ) : (
+          <div className="empty">{t("common.ui.status.loading")}</div>
+        )}
       </div>
     );
 
