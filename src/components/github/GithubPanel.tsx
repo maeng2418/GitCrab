@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { clsx } from "clsx";
 import { invoke } from "@tauri-apps/api/core";
 import { github, runState, RUN_LABEL, type Gh, type GhIssue, type GhRun } from "../../github";
 import { ChevronDown, ChevronRight, CloseIcon, PlusIcon } from "../icons";
-import { ago, ColumnResizer, GhClose, GhRepo, PanelToggle, GH_EVENT, GH_REFRESH, LabelChip, Loading, useGhBus, useLoad } from "./shared";
+import { ago, ColumnResizer, GhActive, GhClose, GhRepo, PanelToggle, GH_EVENT, GH_REFRESH, LabelChip, Loading, useGhBus, useLoad } from "./shared";
 import { DEFAULT_PREFS, usePrefs } from "../../prefs";
 import { Resizer } from "../Resizer";
 import { useEvent } from "../../useEvent";
@@ -70,6 +70,7 @@ export function GithubPanel(props: Props) {
 }
 
 function GithubPanelBody({ gh, route, onRoute, branch, localBranches, onCheckout, onError }: Props) {
+  const active = useContext(GhActive);
   const { prefs } = usePrefs();
   // With nothing selected the list is the only way forward, so it always shows.
   const listOpen = prefs.ghPanels.list || route.id === undefined;
@@ -102,7 +103,10 @@ function GithubPanelBody({ gh, route, onRoute, branch, localBranches, onCheckout
     changed();
   };
   // Coming back from the browser: whatever was changed there should show without a click.
+  // Only the active tab broadcasts: with several tabs mounted, one focus event would
+  // otherwise trigger a refresh round per tab.
   useEffect(() => {
+    if (!active) return;
     let last = 0;
     const onFocus = () => {
       if (Date.now() - last < 5000) return;
@@ -111,7 +115,7 @@ function GithubPanelBody({ gh, route, onRoute, branch, localBranches, onCheckout
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, []);
+  }, [active]);
   const openUrl = (url: string) => void invoke("open_url", { url }).catch((e) => onError(errorText(e)));
   const q = query.trim().toLowerCase();
   const match = (text: string, n: number) => !q || text.toLowerCase().includes(q) || `#${n}`.includes(q);
@@ -163,6 +167,11 @@ function GithubPanelBody({ gh, route, onRoute, branch, localBranches, onCheckout
               )}
             </div>
             {list.data && total != null && shown < total && <div className="gh-list-note dim small">{t("github.list.status.showingOf", { shown, total })}</div>}
+            {(list.rateLimited || summary.rateLimited) && (
+              <div className="gh-list-note dim small" role="status">
+                {t("github.list.status.ratePaused")}
+              </div>
+            )}
             <ul className="gh-rows gh-list-rows">
               {!list.data && (
                 <li>

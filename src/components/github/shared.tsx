@@ -19,6 +19,24 @@ export { errorText };
 /** Repository identity for query keys; provided by GithubPanel and GithubNav so details need not pass `gh`. */
 export const GhRepo = createContext<Gh | null>(null);
 
+/** Tab activeness, provided by RepoView: a hidden repository tab makes no GitHub requests.
+ * Every useLoad query is gated on it, and becoming active refetches once (staleTime is 0). */
+export const GhActive = createContext(true);
+
+/** The backend marks a rate-limit refusal with this invisible character, like the sign-in marker. */
+export const RATE_LIMIT_MARKER = "\u2061";
+export const isRateLimit = (message: string) => message.includes(RATE_LIMIT_MARKER);
+
+/** Polling decision: a rate-limit refusal pauses the interval; otherwise the caller's applies.
+ * The next manual refresh resumes: a successful refetch clears the error. */
+export function pollInterval(
+  base: number | false | ((query: { state: { data: unknown } }) => number | false),
+  query: { state: { data: unknown; error: unknown } },
+): number | false {
+  if (query.state.error && isRateLimit(errorText(query.state.error))) return false;
+  return typeof base === "function" ? base(query) : base;
+}
+
 /** Fired to make every open GitHub list and detail read its data again (toolbar refresh, returning to the window). */
 export const GH_REFRESH = "gitcrab:github-refresh";
 /** Fired after a GitHub mutation so the counts in the left panel refresh. */
@@ -37,6 +55,7 @@ type LoadOpts = {
 /** Loads `fn` on mount and whenever `deps` change; `reload` runs it again and keeps the old data meanwhile. */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], opts: LoadOpts = {}) {
   const repo = useContext(GhRepo);
+  const active = useContext(GhActive);
   const run = useEvent(fn);
   const q = useQuery({
     queryKey: ["gh", repo?.account ?? null, repo?.owner ?? null, repo?.name ?? null, ...deps],
@@ -45,13 +64,14 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], opts: Loa
     retry: false,
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
-    enabled: opts.enabled ?? true,
-    refetchInterval: opts.refetchInterval ?? false,
+    enabled: (opts.enabled ?? true) && active,
+    refetchInterval: (query) => pollInterval(opts.refetchInterval ?? false, query),
     refetchIntervalInBackground: opts.refetchIntervalInBackground ?? false,
   });
   const refetch = q.refetch;
   const reload = useCallback(() => void refetch(), [refetch]);
-  return { data: (q.data ?? null) as T | null, error: q.error ? errorText(q.error) : null, loading: q.isFetching, reload };
+  const error = q.error ? errorText(q.error) : null;
+  return { data: (q.data ?? null) as T | null, error, loading: q.isFetching, reload, rateLimited: error !== null && isRateLimit(error) };
 }
 
 /** One listener per repo: a refresh re-reads every cached query, a mutation only the summary counts. */
