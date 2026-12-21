@@ -358,7 +358,7 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
     return { comments, reviews, reviewComments, threads, decision };
   }, ["talk", number]);
   const sha = pull.data?.head.sha;
-  const checks = useLoad(() => api.checks(sha!).then((c) => c.check_runs), ["checks", sha], { enabled: !!sha });
+  const checks = useLoad(() => api.checks(sha!), ["checks", sha], { enabled: !!sha });
   const files = useLoad(() => api.pullFiles(number), ["files", number], { enabled: tab === "files" });
   const commits = useLoad(() => api.pullCommits(number), ["commits", number], { enabled: tab === "commits" });
   const repoInfo = useLoad(() => api.repo(), ["repo"]);
@@ -723,27 +723,33 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
 
             {tab === "commits" &&
               (commits.data ? (
-                <ul className="gh-rows">
-                  {commits.data.map((c) => (
-                    <CommitRow key={c.sha} api={api} commit={c} />
-                  ))}
-                </ul>
+                <>
+                  {commits.data.length >= 250 && <p className="hint">{t("pull.commits.message.ceiling")}</p>}
+                  <ul className="gh-rows">
+                    {commits.data.map((c) => (
+                      <CommitRow key={c.sha} api={api} commit={c} />
+                    ))}
+                  </ul>
+                </>
               ) : (
                 <Loading error={commits.error} loading="pull.commits.status.loading" failed="pull.commits.error.load" />
               ))}
 
             {tab === "files" &&
               (files.data ? (
-                files.data.map((f) => (
-                  <FileDiff
-                    key={f.filename}
-                    file={f}
-                    focusLine={focus?.path === f.filename ? focus.line : null}
-                    focusSide={focus?.side}
-                    focusKey={focus?.key}
-                    onComment={(line, side, body) => api.addReviewComment(number, { body, commit_id: pr.head.sha, path: f.filename, line, side }).then(talk.reload)}
-                  />
-                ))
+                <>
+                  {files.data.length >= 3000 && <p className="hint">{t("pull.files.message.ceiling")}</p>}
+                  {files.data.map((f) => (
+                    <FileDiff
+                      key={f.filename}
+                      file={f}
+                      focusLine={focus?.path === f.filename ? focus.line : null}
+                      focusSide={focus?.side}
+                      focusKey={focus?.key}
+                      onComment={(line, side, body) => api.addReviewComment(number, { body, commit_id: pr.head.sha, path: f.filename, line, side }).then(talk.reload)}
+                    />
+                  ))}
+                </>
               ) : (
                 <Loading error={files.error} loading="pull.files.status.loading" failed="pull.files.error.load" />
               ))}

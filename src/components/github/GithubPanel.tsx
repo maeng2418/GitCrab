@@ -84,11 +84,17 @@ function GithubPanelBody({ gh, route, onRoute, branch, localBranches, onCheckout
   const pulls = useLoad(() => api.pulls(state), ["pulls", state], { enabled: kind === "pulls" });
   const issues = useLoad(() => api.issues(state).then((list) => list.filter((i) => !i.pull_request)), ["issues", state], { enabled: kind === "issues" });
   // Runs change on their own: re-read often while one is going, otherwise once a minute.
-  const runs = useLoad(() => api.runs().then((r) => r.workflow_runs), ["runs"], {
+  const runsQ = useLoad(() => api.runs(), ["runs"], {
     enabled: kind === "actions",
-    refetchInterval: (q) => ((q.state.data as GhRun[] | null)?.some((r) => r.status !== "completed") ? 8000 : 60000),
+    refetchInterval: (q) => ((q.state.data as { workflow_runs: GhRun[] } | null)?.workflow_runs.some((r) => r.status !== "completed") ? 8000 : 60000),
   });
+  const runs = { ...runsQ, data: runsQ.data?.workflow_runs ?? null };
   const list = kind === "pulls" ? pulls : kind === "issues" ? issues : runs;
+  // The same query key as the nav's summary: react-query shares one cache entry, so the counts
+  // for "showing X of N" cost no extra request.
+  const summary = useLoad(() => api.summary(), ["summary"], { refetchInterval: 60000, refetchIntervalInBackground: false });
+  const shown = list.data?.length ?? 0;
+  const total = kind === "pulls" ? summary.data?.pullCount : kind === "issues" ? summary.data?.issueCount : runsQ.data?.total_count;
 
   const close = useEvent(() => onRoute(null));
   const refresh = () => {
@@ -151,6 +157,7 @@ function GithubPanelBody({ gh, route, onRoute, branch, localBranches, onCheckout
                 </div>
               )}
             </div>
+            {list.data && total != null && shown < total && <div className="gh-list-note dim small">{t("github.list.status.showingOf", { shown, total })}</div>}
             <ul className="gh-rows gh-list-rows">
               {!list.data && (
                 <li>

@@ -169,6 +169,30 @@ async function call<T>(
 export function github(gh: Gh) {
   const r = `repos/${gh.owner}/${gh.name}`;
   const get = <T>(path: string, schema?: ResponseSchema) => call<T>(gh, "GET", path, undefined, undefined, false, schema);
+  const paged = (path: string, perPage: number, page: number) => `${path}${path.includes("?") ? "&" : "?"}per_page=${perPage}&page=${page}`;
+  /** Every page of a list endpoint, fetched sequentially: parallel pages multiply the gh
+   * processes and bring the secondary rate limit closer. Stops at a short page or maxPages
+   * (30 pages of 100 = the API's own 3,000-file ceiling). */
+  const getAll = async <T>(path: string, schema?: ResponseSchema, perPage = 100, maxPages = 30): Promise<T[]> => {
+    const out: T[] = [];
+    for (let page = 1; page <= maxPages; page++) {
+      const items = await get<T[]>(paged(path, perPage, page), schema);
+      out.push(...items);
+      if (items.length < perPage) break;
+    }
+    return out;
+  };
+  /** Like getAll, for endpoints that wrap the array in an envelope (check_runs, jobs). */
+  const getAllOf = async <T>(path: string, key: string, perPage = 100, maxPages = 30): Promise<T[]> => {
+    const out: T[] = [];
+    for (let page = 1; page <= maxPages; page++) {
+      const res = await get<Record<string, T[]>>(paged(path, perPage, page));
+      const items = res[key] ?? [];
+      out.push(...items);
+      if (items.length < perPage) break;
+    }
+    return out;
+  };
   return {
     viewer: () => get<GhUser>("user"),
     repo: () => get<{ default_branch: string; allow_squash_merge: boolean; allow_merge_commit: boolean; allow_rebase_merge: boolean }>(r),
@@ -210,13 +234,14 @@ export function github(gh: Gh) {
     createPull: (p: { title: string; body: string; head: string; base: string; draft: boolean }) => call<GhPull>(gh, "POST", `${r}/pulls`, p),
     updatePull: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; base?: string }) => call<GhPull>(gh, "PATCH", `${r}/pulls/${n}`, patch),
     mergePull: (n: number, method: MergeMethod) => call<{ merged: boolean; message: string }>(gh, "PUT", `${r}/pulls/${n}/merge`, { merge_method: method }),
-    pullFiles: (n: number) => get<GhFile[]>(`${r}/pulls/${n}/files?per_page=100`),
+    pullFiles: (n: number) => getAll<GhFile>(`${r}/pulls/${n}/files`),
     /** One commit with the files it changed. */
     commit: (sha: string) => get<{ sha: string; commit: { message: string }; files?: GhFile[] }>(`${r}/commits/${sha}`),
-    pullCommits: (n: number) => get<GhCommit[]>(`${r}/pulls/${n}/commits?per_page=100`),
-    reviews: (n: number) => get<GhReview[]>(`${r}/pulls/${n}/reviews?per_page=100`),
+    // The commits endpoint caps at 250: its third page comes back short and ends the loop.
+    pullCommits: (n: number) => getAll<GhCommit>(`${r}/pulls/${n}/commits`),
+    reviews: (n: number) => getAll<GhReview>(`${r}/pulls/${n}/reviews`),
     submitReview: (n: number, event: ReviewEvent, body: string) => call<GhReview>(gh, "POST", `${r}/pulls/${n}/reviews`, { event, body }),
-    reviewComments: (n: number) => get<GhReviewComment[]>(`${r}/pulls/${n}/comments?per_page=100`),
+    reviewComments: (n: number) => getAll<GhReviewComment>(`${r}/pulls/${n}/comments`),
     addReviewComment: (n: number, c: { body: string; commit_id: string; path: string; line: number; side: "LEFT" | "RIGHT" }) =>
       call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments`, c),
     replyReviewComment: (n: number, to: number, body: string) => call<GhReviewComment>(gh, "POST", `${r}/pulls/${n}/comments/${to}/replies`, { body }),
@@ -224,7 +249,7 @@ export function github(gh: Gh) {
     deleteReviewComment: (id: number) => call<null>(gh, "DELETE", `${r}/pulls/comments/${id}`),
     requestReviewers: (n: number, reviewers: string[]) => call<GhPull>(gh, "POST", `${r}/pulls/${n}/requested_reviewers`, { reviewers }),
     removeReviewers: (n: number, reviewers: string[]) => call<GhPull>(gh, "DELETE", `${r}/pulls/${n}/requested_reviewers`, { reviewers }),
-    checks: (sha: string) => get<{ check_runs: GhCheck[] }>(`${r}/commits/${sha}/check-runs?per_page=100`),
+    checks: (sha: string) => getAllOf<GhCheck>(`${r}/commits/${sha}/check-runs`, "check_runs"),
     /** Whether the required reviews are in: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or null when none are required. */
     reviewDecision: async (n: number): Promise<string | null> => {
       const res = await call<GraphQl<{ repository: { pullRequest: { reviewDecision: string | null } | null } | null }>>(gh, "POST", "graphql", {
@@ -233,13 +258,32 @@ export function github(gh: Gh) {
       });
       return res.data?.repository?.pullRequest?.reviewDecision ?? null;
     },
-    /** Review threads with their resolved state (only GraphQL exposes it). */
+    /** Review threads with their resolved state (only GraphQL exposes it). Follows the cursor
+     * so a pull request with more than 100 threads reports them all — the unresolved count
+     * depends on it. Sequential like the REST pages, capped at the same 30 pages. */
     threads: async (n: number): Promise<GhThread[]> => {
-      const query = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`;
-      const res = await call<
-        GraphQl<{ repository: { pullRequest: { reviewThreads: { nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[] } } | null } | null }>
-      >(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name, n } });
-      return res.data?.repository?.pullRequest?.reviewThreads?.nodes.map((t) => ({ id: t.id, isResolved: t.isResolved, rootId: t.comments.nodes[0]?.databaseId ?? 0 })) ?? [];
+      const query = `query($o:String!,$r:String!,$n:Int!,$cursor:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`;
+      type Page = GraphQl<{
+        repository: {
+          pullRequest: {
+            reviewThreads: {
+              pageInfo: { hasNextPage: boolean; endCursor: string | null };
+              nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[];
+            };
+          } | null;
+        } | null;
+      }>;
+      const out: GhThread[] = [];
+      let cursor: string | null = null;
+      for (let i = 0; i < 30; i++) {
+        const res: Page = await call<Page>(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name, n, cursor } });
+        const conn = res.data?.repository?.pullRequest?.reviewThreads;
+        if (!conn) break;
+        out.push(...conn.nodes.map((t) => ({ id: t.id, isResolved: t.isResolved, rootId: t.comments.nodes[0]?.databaseId ?? 0 })));
+        if (!conn.pageInfo.hasNextPage) break;
+        cursor = conn.pageInfo.endCursor;
+      }
+      return out;
     },
     setThreadResolved: (id: string, resolved: boolean) =>
       call<GraphQl<unknown>>(gh, "POST", "graphql", {
@@ -253,21 +297,21 @@ export function github(gh: Gh) {
     createIssue: (p: { title: string; body: string }) => call<GhIssue>(gh, "POST", `${r}/issues`, p),
     updateIssue: (n: number, patch: { title?: string; body?: string; state?: "open" | "closed"; state_reason?: "completed" | "not_planned"; milestone?: number | null }) =>
       call<GhIssue>(gh, "PATCH", `${r}/issues/${n}`, patch),
-    comments: (n: number) => get<GhComment[]>(`${r}/issues/${n}/comments?per_page=100`, z.array(GhCommentSchema)),
+    comments: (n: number) => getAll<GhComment>(`${r}/issues/${n}/comments`, z.array(GhCommentSchema)),
     addComment: (n: number, body: string) => call<GhComment>(gh, "POST", `${r}/issues/${n}/comments`, { body }),
     editComment: (id: number, body: string) => call<GhComment>(gh, "PATCH", `${r}/issues/comments/${id}`, { body }),
     deleteComment: (id: number) => call<null>(gh, "DELETE", `${r}/issues/comments/${id}`),
     setLabels: (n: number, labels: string[]) => call<GhLabel[]>(gh, "PUT", `${r}/issues/${n}/labels`, { labels }),
     setAssignees: (n: number, assignees: string[]) => call<GhIssue>(gh, "PATCH", `${r}/issues/${n}`, { assignees }),
     lock: (n: number, locked: boolean) => call<null>(gh, locked ? "PUT" : "DELETE", `${r}/issues/${n}/lock`),
-    repoLabels: () => get<GhLabel[]>(`${r}/labels?per_page=100`),
-    assignable: () => get<GhUser[]>(`${r}/assignees?per_page=100`),
-    milestones: () => get<{ number: number; title: string }[]>(`${r}/milestones?state=open&per_page=100`),
+    repoLabels: () => getAll<GhLabel>(`${r}/labels`),
+    assignable: () => getAll<GhUser>(`${r}/assignees`),
+    milestones: () => getAll<{ number: number; title: string }>(`${r}/milestones?state=open`),
 
     // Actions
-    runs: () => get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=30`, RunsEnvelopeSchema),
+    runs: () => get<{ workflow_runs: GhRun[]; total_count: number }>(`${r}/actions/runs?per_page=30`, RunsEnvelopeSchema),
     run: (id: number) => get<GhRun>(`${r}/actions/runs/${id}`, GhRunSchema),
-    jobs: (id: number) => get<{ jobs: GhJob[] }>(`${r}/actions/runs/${id}/jobs?per_page=100`),
+    jobs: (id: number) => getAllOf<GhJob>(`${r}/actions/runs/${id}/jobs`, "jobs"),
     // The endpoint rejects any Accept other than JSON, then redirects to the plain-text log.
     jobLog: (id: number) => call<string>(gh, "GET", `${r}/actions/jobs/${id}/logs`, undefined, undefined, true),
     workflows: () => get<{ workflows: GhWorkflow[] }>(`${r}/actions/workflows?per_page=100`),

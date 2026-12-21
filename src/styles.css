@@ -2914,6 +2914,9 @@ body.resizing-y {
   align-self: center;
   flex: none;
 }
+.gh-list-note {
+  padding: 4px 16px;
+}
 .gh-filters {
   display: flex;
   gap: 6px;

@@ -142,6 +142,12 @@
   "pull.thread.action.resolve": { "ko": "대화 해결", "en": "Resolve conversation", "zh": "解决对话", "ja": "会話を解決" },
   "pull.thread.action.unresolve": { "ko": "해결 취소", "en": "Unresolve", "zh": "取消解决", "ja": "解決を取り消す" },
   "pull.commits.status.loading": { "ko": "커밋을 불러오는 중…", "en": "Loading commits…", "zh": "正在加载提交…", "ja": "コミットを読み込み中…" },
+  "pull.commits.message.ceiling": {
+    "ko": "GitHub는 PR당 최대 250개 커밋만 목록으로 제공합니다",
+    "en": "GitHub lists at most 250 commits per pull request",
+    "zh": "GitHub 每个拉取请求最多列出 250 个提交",
+    "ja": "GitHub はプルリクエストあたり最大 250 件のコミットしか一覧表示しません"
+  },
   "pull.commits.error.load": {
     "ko": "커밋을 불러오지 못했습니다: {error}",
     "en": "Could not load commits: {error}",
@@ -162,6 +168,12 @@
   },
   "pull.commitDetail.empty": { "ko": "변경된 파일이 없습니다.", "en": "No files changed.", "zh": "没有更改的文件。", "ja": "変更されたファイルはありません。" },
   "pull.files.status.loading": { "ko": "변경된 파일을 불러오는 중…", "en": "Loading changed files…", "zh": "正在加载更改的文件…", "ja": "変更されたファイルを読み込み中…" },
+  "pull.files.message.ceiling": {
+    "ko": "GitHub는 PR당 최대 3,000개 파일만 목록으로 제공합니다",
+    "en": "GitHub lists at most 3,000 files per pull request",
+    "zh": "GitHub 每个拉取请求最多列出 3,000 个文件",
+    "ja": "GitHub はプルリクエストあたり最大 3,000 件のファイルしか一覧表示しません"
+  },
   "pull.files.error.load": {
     "ko": "변경된 파일을 불러오지 못했습니다: {error}",
     "en": "Could not load changed files: {error}",
