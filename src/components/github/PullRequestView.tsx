@@ -18,6 +18,7 @@ import {
   type MergeMethod,
   type ReviewEvent,
 } from "../../github";
+import { checkSummary, latestVerdicts, reviewCounts } from "../../pullVerdicts";
 import { t, tn, type Key } from "../../i18n";
 import { usePrefs } from "../../prefs";
 import { ChevronDown, ChevronRight } from "../icons";
@@ -376,17 +377,10 @@ export function PullDetail({ api, me, number, onChanged, onOpenUrl, onError, onC
   /** Like `act`, but the error goes back to the caller (a picker shows it and restores its state). */
   const apply = (work: () => Promise<unknown>) => work().then(reloadAll);
   const reviews = talk.data?.reviews.filter((r) => r.state !== "PENDING") ?? [];
-  // Latest verdict per reviewer; plain comments do not replace an approval or a change request.
-  const verdicts = new Map<string, string>();
-  for (const r of reviews) {
-    const login = r.user?.login ?? "ghost";
-    if (r.state !== "COMMENTED" || !verdicts.has(login)) verdicts.set(login, r.state);
-  }
-  const approvals = [...verdicts.values()].filter((s) => s === "APPROVED").length;
-  const changes = [...verdicts.values()].filter((s) => s === "CHANGES_REQUESTED").length;
-  const checkStates = (checks.data ?? []).map((c) => runState(c.status, c.conclusion));
-  const failing = checkStates.filter((s) => s === "failure").length;
-  const pending = checkStates.filter((s) => s === "running" || s === "waiting").length;
+  // The merge box numbers come from tested pure functions (see pullVerdicts.ts for the rules).
+  const verdicts = latestVerdicts(reviews);
+  const { approvals, changes } = reviewCounts(verdicts);
+  const { failing, pending } = checkSummary(checks.data ?? []);
   const threads = threadComments(talk.data?.reviewComments ?? []);
   const threadOf = (rootId: number) => talk.data?.threads.find((t) => t.rootId === rootId) ?? null;
 
