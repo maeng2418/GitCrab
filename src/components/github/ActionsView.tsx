@@ -59,7 +59,7 @@ export function RunDetail({
   const [jobId, setJobId] = useState<number | null>(null);
   const openMenu = useContextMenu();
   const active = run.data ? run.data.status !== "completed" : false;
-  const jobs = useLoad(() => api.jobs(id).then((j) => j.jobs), ["jobs", id], { refetchInterval: active ? 5000 : false });
+  const jobs = useLoad(() => api.jobs(id), ["jobs", id], { refetchInterval: active ? 5000 : false });
 
   // Tell the list when the run reaches its final state.
   useEffect(() => {

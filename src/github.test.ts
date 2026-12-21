@@ -115,3 +115,76 @@ describe("graphql error responses", () => {
     await expect(github(gh).summary()).rejects.toThrow("GitHub returned an empty GraphQL response");
   });
 });
+
+describe("list pagination", () => {
+  const gh = { owner: "o", name: "r", account: null };
+  const pageNum = (path: string) => Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
+
+  it("concatenates two full pages and a short one, in order", async () => {
+    const calls: string[] = [];
+    vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
+      const path = (args as { path: string }).path;
+      calls.push(path);
+      const p = pageNum(path);
+      return JSON.stringify(p < 3 ? Array.from({ length: 100 }, (_, i) => (p - 1) * 100 + i) : [200, 201]);
+    });
+    const files = await github(gh).pullFiles(1);
+    expect(files).toEqual(Array.from({ length: 202 }, (_, i) => i));
+    expect(calls).toEqual(["repos/o/r/pulls/1/files?per_page=100&page=1", "repos/o/r/pulls/1/files?per_page=100&page=2", "repos/o/r/pulls/1/files?per_page=100&page=3"]);
+  });
+
+  it("makes one request for a single short page", async () => {
+    const calls: string[] = [];
+    vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
+      calls.push((args as { path: string }).path);
+      return JSON.stringify([1, 2, 3]);
+    });
+    await expect(github(gh).repoLabels()).resolves.toEqual([1, 2, 3]);
+    expect(calls).toEqual(["repos/o/r/labels?per_page=100&page=1"]);
+  });
+
+  it("stops at maxPages even while pages stay full", async () => {
+    let calls = 0;
+    vi.mocked(invoke).mockImplementation(async () => {
+      calls++;
+      return JSON.stringify(Array.from({ length: 100 }, (_, i) => i));
+    });
+    const labels = await github(gh).repoLabels();
+    expect(calls).toBe(30);
+    expect(labels).toHaveLength(3000);
+  });
+
+  it("concatenates envelope pages (check_runs)", async () => {
+    vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
+      const p = pageNum((args as { path: string }).path);
+      return JSON.stringify({ total_count: 150, check_runs: p === 1 ? Array.from({ length: 100 }, (_, i) => i) : Array.from({ length: 50 }, (_, i) => 100 + i) });
+    });
+    await expect(github(gh).checks("sha")).resolves.toEqual(Array.from({ length: 150 }, (_, i) => i));
+  });
+
+  it("follows the GraphQL cursor to the last thread page", async () => {
+    const cursors: (string | null)[] = [];
+    vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
+      const variables = JSON.parse((args as { body: string }).body).variables;
+      cursors.push(variables.cursor);
+      const last = variables.cursor === "c1";
+      return JSON.stringify({
+        data: {
+          repository: {
+            pullRequest: {
+              reviewThreads: {
+                pageInfo: { hasNextPage: !last, endCursor: last ? null : "c1" },
+                nodes: [{ id: last ? "t2" : "t1", isResolved: false, comments: { nodes: [{ databaseId: last ? 2 : 1 }] } }],
+              },
+            },
+          },
+        },
+      });
+    });
+    await expect(github(gh).threads(1)).resolves.toEqual([
+      { id: "t1", isResolved: false, rootId: 1 },
+      { id: "t2", isResolved: false, rootId: 2 },
+    ]);
+    expect(cursors).toEqual([null, "c1"]);
+  });
+});
