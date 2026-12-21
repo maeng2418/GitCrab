@@ -130,6 +130,11 @@ function GithubPanelBody({ gh, route, onRoute, branch, localBranches, onCheckout
                 <span className="dim small">
                   {gh.owner}/{gh.name}
                 </span>
+                {me.data && (
+                  <span className="dim small" title={t("github.list.tooltip.actingAs")}>
+                    @{me.data.login}
+                  </span>
+                )}
                 <span className="spacer" />
                 <button className="btn primary small" onClick={() => (kind === "actions" ? setDispatching(true) : onRoute({ kind, id: "new" }))}>
                   <PlusIcon size={13} />{" "}
