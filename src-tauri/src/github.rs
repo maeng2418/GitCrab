@@ -205,12 +205,16 @@ fn valid_request(method: &str, path: &str) -> bool {
 /// GitHub's own message from an error body, falling back to gh's stderr.
 fn api_error(stdout: &str, stderr: &str) -> String {
     let detail = serde_json::from_str::<serde_json::Value>(stdout).ok().and_then(|v| {
-        let message = v.get("message")?.as_str()?.to_string();
         let first = v.get("errors").and_then(|e| e.get(0)).and_then(|e| e.get("message").or(Some(e))).and_then(|m| m.as_str());
-        Some(match first {
-            Some(extra) => format!("{message}: {extra}"),
-            None => message,
-        })
+        match v.get("message").and_then(|m| m.as_str()) {
+            Some(message) => Some(match first {
+                Some(extra) => format!("{message}: {extra}"),
+                None => message.to_string(),
+            }),
+            // A GraphQL error body has no top-level message: GitHub's sentence is in errors[0],
+            // so the user reads that rather than gh's last stderr line.
+            None => first.map(String::from),
+        }
     });
     detail.unwrap_or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(crate::i18n::tr("github.request.error.failed")).trim().to_string())
 }
@@ -505,6 +509,14 @@ mod tests {
     fn prefers_githubs_error_message() {
         assert_eq!(api_error(r#"{"message":"Validation Failed","errors":[{"message":"No commits between main and x"}]}"#, "gh: Validation Failed (HTTP 422)"), "Validation Failed: No commits between main and x");
         assert_eq!(api_error("", "gh: Not Found (HTTP 404)\n"), "gh: Not Found (HTTP 404)");
+    }
+
+    #[test]
+    fn reads_the_graphql_message_without_a_top_level_message() {
+        let body = r#"{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a Repository with the name 'x/y'."}]}"#;
+        assert_eq!(api_error(body, "gh: Could not resolve to a Repository with the name 'x/y'."), "Could not resolve to a Repository with the name 'x/y'.");
+        // Neither message nor errors: still the stderr fallback.
+        assert_eq!(api_error(r#"{"data":null}"#, "gh: boom\n"), "gh: boom");
     }
 
     #[test]

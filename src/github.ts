@@ -131,6 +131,9 @@ export interface GhThread {
 export type MergeMethod = "merge" | "squash" | "rebase";
 export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 
+/** GraphQL answers with HTTP 200 even on errors: data may be null beside an errors array. */
+export type GraphQl<T> = { data: T | null; errors?: { message: string }[] };
+
 async function call<T>(
   gh: Gh,
   method: string,
@@ -149,6 +152,12 @@ async function call<T>(
   });
   if (raw || (accept && !accept.includes("json"))) return text as T;
   const data = (text.trim() ? JSON.parse(text) : null) as T;
+  // GitHub reports GraphQL errors with HTTP 200 and an errors array. gh exits non-zero on them
+  // today, but the frontend must not depend on that: surface GitHub's own message here.
+  if (path === "graphql" && data !== null && typeof data === "object") {
+    const errors = (data as unknown as GraphQl<unknown>).errors;
+    if (Array.isArray(errors) && errors.length > 0) throw new Error(errors[0].message);
+  }
   if (schema && data !== null) {
     const result = schema.safeParse(data);
     if (!result.success) console.warn(`[github] ${path} response drifted from its schema`, result.error?.issues);
@@ -171,7 +180,7 @@ export function github(gh: Gh) {
       type Node = { number: number; title: string; author: { login: string } | null; isDraft?: boolean };
       const none = { total_count: 0, workflow_runs: [] as GhRun[] };
       const [res, running, recent] = await Promise.all([
-        call<{ data: { repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } } }>(
+        call<GraphQl<{ repository: { issues: { totalCount: number; nodes: Node[] }; pullRequests: { totalCount: number; nodes: Node[] } } | null }>>(
           gh,
           "POST",
           "graphql",
@@ -183,7 +192,8 @@ export function github(gh: Gh) {
         get<{ total_count: number }>(`${r}/actions/runs?status=in_progress&per_page=1`, RunningCountSchema).catch(() => none),
         get<{ workflow_runs: GhRun[] }>(`${r}/actions/runs?per_page=20`, RunsEnvelopeSchema).catch(() => none),
       ]);
-      const repo = res.data.repository;
+      const repo = res.data?.repository;
+      if (!repo) throw new Error(t("github.graphql.error.emptyData"));
       return {
         pulls: repo.pullRequests.nodes,
         pullCount: repo.pullRequests.totalCount,
@@ -217,22 +227,22 @@ export function github(gh: Gh) {
     checks: (sha: string) => get<{ check_runs: GhCheck[] }>(`${r}/commits/${sha}/check-runs?per_page=100`),
     /** Whether the required reviews are in: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or null when none are required. */
     reviewDecision: async (n: number): Promise<string | null> => {
-      const res = await call<{ data: { repository: { pullRequest: { reviewDecision: string | null } } } }>(gh, "POST", "graphql", {
+      const res = await call<GraphQl<{ repository: { pullRequest: { reviewDecision: string | null } | null } | null }>>(gh, "POST", "graphql", {
         query: `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewDecision}}}`,
         variables: { o: gh.owner, r: gh.name, n },
       });
-      return res.data.repository.pullRequest.reviewDecision;
+      return res.data?.repository?.pullRequest?.reviewDecision ?? null;
     },
     /** Review threads with their resolved state (only GraphQL exposes it). */
     threads: async (n: number): Promise<GhThread[]> => {
       const query = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}`;
-      const res = await call<{
-        data: { repository: { pullRequest: { reviewThreads: { nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[] } } } };
-      }>(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name, n } });
-      return res.data.repository.pullRequest.reviewThreads.nodes.map((t) => ({ id: t.id, isResolved: t.isResolved, rootId: t.comments.nodes[0]?.databaseId ?? 0 }));
+      const res = await call<
+        GraphQl<{ repository: { pullRequest: { reviewThreads: { nodes: { id: string; isResolved: boolean; comments: { nodes: { databaseId: number }[] } }[] } } | null } | null }>
+      >(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name, n } });
+      return res.data?.repository?.pullRequest?.reviewThreads?.nodes.map((t) => ({ id: t.id, isResolved: t.isResolved, rootId: t.comments.nodes[0]?.databaseId ?? 0 })) ?? [];
     },
     setThreadResolved: (id: string, resolved: boolean) =>
-      call<unknown>(gh, "POST", "graphql", {
+      call<GraphQl<unknown>>(gh, "POST", "graphql", {
         query: `mutation($id:ID!){${resolved ? "resolveReviewThread" : "unresolveReviewThread"}(input:{threadId:$id}){thread{id}}}`,
         variables: { id },
       }),

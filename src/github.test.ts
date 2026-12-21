@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import { filterOptions } from "./components/github/shared";
-import { dispatchInputs, duration, hunkTail, mergeBlocker, parsePatch, runState, threadComments, type GhReviewComment } from "./github";
+import { dispatchInputs, duration, github, hunkTail, mergeBlocker, parsePatch, runState, threadComments, type GhReviewComment } from "./github";
+import { setLanguage } from "./i18n";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe("github helpers", () => {
   it("numbers the lines of a patch on both sides", () => {
@@ -76,5 +80,38 @@ jobs:
     expect(duration("2026-01-01T00:00:00Z", "2026-01-01T00:02:14Z")).toBe("2분 14초");
     expect(duration("2026-01-01T00:00:00Z", "2026-01-01T00:00:48Z")).toBe("48초");
     expect(duration(null, null)).toBe("");
+  });
+});
+
+describe("graphql error responses", () => {
+  const gh = { owner: "o", name: "r", account: null };
+  const answer = (body: unknown) => vi.mocked(invoke).mockResolvedValue(JSON.stringify(body));
+
+  it("rejects with GitHub's message when the body carries errors", async () => {
+    answer({ data: null, errors: [{ message: "Could not resolve to a Repository with the name 'o/r'." }] });
+    await expect(github(gh).reviewDecision(1)).rejects.toThrow("Could not resolve to a Repository with the name 'o/r'.");
+  });
+
+  it("rejects on partial errors too, even beside data", async () => {
+    answer({ data: { repository: { pullRequest: { reviewDecision: "APPROVED" } } }, errors: [{ message: "Something went wrong." }] });
+    await expect(github(gh).reviewDecision(1)).rejects.toThrow("Something went wrong.");
+  });
+
+  it("passes a normal response through unchanged", async () => {
+    answer({ data: { repository: { pullRequest: { reviewDecision: "APPROVED" } } } });
+    await expect(github(gh).reviewDecision(1)).resolves.toBe("APPROVED");
+  });
+
+  it("handles null data and a null pull request without crashing", async () => {
+    answer({ data: null });
+    await expect(github(gh).reviewDecision(1)).resolves.toBeNull();
+    answer({ data: { repository: { pullRequest: null } } });
+    await expect(github(gh).threads(1)).resolves.toEqual([]);
+  });
+
+  it("surfaces an empty summary response instead of crashing", async () => {
+    setLanguage("en");
+    answer({ data: null });
+    await expect(github(gh).summary()).rejects.toThrow("GitHub returned an empty GraphQL response");
   });
 });

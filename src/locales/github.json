@@ -1,4 +1,10 @@
 {
+  "github.graphql.error.emptyData": {
+    "ko": "GitHub가 빈 GraphQL 응답을 반환했습니다",
+    "en": "GitHub returned an empty GraphQL response",
+    "zh": "GitHub 返回了空的 GraphQL 响应",
+    "ja": "GitHub が空の GraphQL レスポンスを返しました"
+  },
   "github.nav.label.resizer": { "ko": "GitHub 영역 높이", "en": "GitHub area height", "zh": "GitHub 区域高度", "ja": "GitHub エリアの高さ" },
   "github.nav.tooltip.unfold": { "ko": "펼치기", "en": "Expand", "zh": "展开", "ja": "展開" },
   "github.nav.tooltip.fold": { "ko": "접기", "en": "Collapse", "zh": "折叠", "ja": "折りたたむ" },
