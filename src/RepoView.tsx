@@ -191,6 +191,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [refs, setRefs] = useState<Refs | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<CommitDetail | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  // Bumped by the panel's Retry button to re-run the detail effect.
+  const [detailEpoch, setDetailEpoch] = useState(0);
   const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
   const [diff, setDiff] = useState<FileDiff | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
@@ -618,6 +621,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
 
   // Commit details for the selected row.
   useEffect(() => {
+    setDetailError(null);
     if (!selected || selected === WIP) {
       setDetail(null);
       return;
@@ -637,13 +641,19 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           detailCache.current.set(selected, d);
           if (!stale) setDetail(d);
         })
-        .catch((e) => !stale && notify("error", errorText(e)));
+        .catch((e) => {
+          if (stale) return;
+          const message = errorText(e);
+          notify("error", message);
+          // Without this the panel would say "Loading" forever: show the error with a retry.
+          setDetailError(message);
+        });
     }, 60);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [repo, selected, notify]);
+  }, [repo, selected, detailEpoch, notify]);
 
   // Diff for the open file; working diffs refetch on diffEpoch so hunks match the index.
   useEffect(() => {
@@ -1209,6 +1219,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               ) : (
                 <GraphView
                   rows={rows}
+                  loading={graph === null}
                   columns={graph?.columns ?? 1}
                   head={graph?.head ?? null}
                   status={status}
@@ -1260,6 +1271,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                 <CommitPanel
                   repo={repo}
                   detail={detail}
+                  detailError={detailError}
+                  onRetryDetail={() => setDetailEpoch((n) => n + 1)}
                   activePath={commitActivePath}
                   onOpenFile={onOpenCommitFile}
                   onSelectCommit={onSelectSha}
