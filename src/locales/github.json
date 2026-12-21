@@ -11,6 +11,7 @@
     "zh": "显示 {shown} / {total}",
     "ja": "{total} 件中 {shown} 件を表示"
   },
+  "github.list.tooltip.actingAs": { "ko": "이 계정으로 동작 중", "en": "Acting as this account", "zh": "以此账号身份操作", "ja": "このアカウントとして操作中" },
   "github.nav.label.resizer": { "ko": "GitHub 영역 높이", "en": "GitHub area height", "zh": "GitHub 区域高度", "ja": "GitHub エリアの高さ" },
   "github.nav.tooltip.unfold": { "ko": "펼치기", "en": "Expand", "zh": "展开", "ja": "展開" },
   "github.nav.tooltip.fold": { "ko": "접기", "en": "Collapse", "zh": "折叠", "ja": "折りたたむ" },

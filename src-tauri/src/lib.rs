@@ -267,6 +267,8 @@ async fn commit(repo: String, message: String, options: Option<status::CommitOpt
 fn set_runtime_settings(app: tauri::AppHandle, settings: git::RuntimeSettings) {
     use tauri::Manager;
     git::set_settings(settings, app.path().app_config_dir().ok().as_deref());
+    // The profile may act as another GitHub account: re-read gh's active token next time.
+    github::forget_active_token();
 }
 
 /// Switches the language of backend messages and rebuilds the native menu in it.

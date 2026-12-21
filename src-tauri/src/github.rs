@@ -139,13 +139,26 @@ fn gh_path() -> GitResult<std::path::PathBuf> {
     shell_env::find("gh").ok_or_else(|| GitError(t!("github.cli.error.notInstalled")))
 }
 
-/// Tokens by account ("" = gh's active account), kept in memory only.
-static TOKENS: Mutex<Option<std::collections::HashMap<String, String>>> = Mutex::new(None);
+/// Tokens by account ("" = gh's active account), kept in memory only, with the time they were read.
+static TOKENS: Mutex<Option<std::collections::HashMap<String, (String, Instant)>>> = Mutex::new(None);
+
+/// How long the active-account entry may be reused. `gh auth switch` in a terminal changes it
+/// without telling the app, and `gh auth token` is a cheap local call, so it is re-read often.
+const ACTIVE_TOKEN_TTL: Duration = Duration::from_secs(45);
+
+/// Whether a cached token may still be used. A named account keeps its token until sign-in or a
+/// 401 clears it; the active-account entry ("") expires so a terminal switch takes effect soon.
+fn is_fresh(fetched_at: Instant, now: Instant, account: &str) -> bool {
+    !account.is_empty() || now.duration_since(fetched_at) < ACTIVE_TOKEN_TTL
+}
 
 fn token(account: Option<&str>) -> GitResult<String> {
     let key = account.unwrap_or("").to_string();
-    if let Some(t) = TOKENS.lock().unwrap().as_ref().and_then(|m| m.get(&key)) {
-        return Ok(t.clone());
+    let now = Instant::now();
+    if let Some((t, at)) = TOKENS.lock().unwrap().as_ref().and_then(|m| m.get(&key)) {
+        if is_fresh(*at, now, &key) {
+            return Ok(t.clone());
+        }
     }
     let mut cmd = shell_env::command(gh_path()?);
     cmd.args(["auth", "token", "-h", "github.com"]);
@@ -161,8 +174,16 @@ fn token(account: Option<&str>) -> GitResult<String> {
             None => needs_login(t!("github.login.error.required")),
         }));
     }
-    TOKENS.lock().unwrap().get_or_insert_with(Default::default).insert(key, t.clone());
+    TOKENS.lock().unwrap().get_or_insert_with(Default::default).insert(key, (t.clone(), Instant::now()));
     Ok(t)
+}
+
+/// Drops the active-account token so the next request reads gh's current account: the frontend
+/// calls this when the profile changes.
+pub fn forget_active_token() {
+    if let Some(m) = TOKENS.lock().unwrap().as_mut() {
+        m.remove("");
+    }
 }
 
 /// The account a terminal `gh` acts as because the shell sets a token variable.
@@ -509,6 +530,16 @@ mod tests {
     fn prefers_githubs_error_message() {
         assert_eq!(api_error(r#"{"message":"Validation Failed","errors":[{"message":"No commits between main and x"}]}"#, "gh: Validation Failed (HTTP 422)"), "Validation Failed: No commits between main and x");
         assert_eq!(api_error("", "gh: Not Found (HTTP 404)\n"), "gh: Not Found (HTTP 404)");
+    }
+
+    #[test]
+    fn active_account_tokens_expire_but_named_ones_do_not() {
+        let t0 = Instant::now();
+        assert!(is_fresh(t0, t0, ""));
+        assert!(is_fresh(t0, t0 + Duration::from_secs(44), ""));
+        assert!(!is_fresh(t0, t0 + Duration::from_secs(45), ""));
+        // A named account's token changes only on sign-in, which clears the cache itself.
+        assert!(is_fresh(t0, t0 + Duration::from_secs(3600), "named"));
     }
 
     #[test]
