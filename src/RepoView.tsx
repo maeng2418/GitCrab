@@ -52,7 +52,7 @@ import { appAuthor, effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./pro
 import { canonicalRepo, githubRepo, type Gh } from "./github";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
 import { failuresBeforeWarning, fetchRound, kickAction, kickStillOwed, nextFetchDelay, WAKE_SETTLE_MS } from "./autoFetch";
-import { FETCH_NOW, GH_REFRESH } from "./components/github/shared";
+import { FETCH_NOW, GH_REFRESH, GhActive } from "./components/github/shared";
 import { errorText } from "./errors";
 import { VisibilitySchema } from "./schemas";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
@@ -1049,272 +1049,274 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const soloLabels = visibility.solo.map((r) => r.replace(/^refs\/(heads|remotes|tags)\//, ""));
 
   return (
-    <div className={clsx("repo-view", busy && "busy")} aria-busy={!!busy}>
-      <Toolbar
-        repoName={repoName}
-        repoPath={repo}
-        branch={current}
-        detached={!current && !!graph?.head}
-        busy={busy}
-        showLabels={prefs.showToolbarLabels}
-        defaultPull={prefs.defaultPull}
-        stashCount={refs?.stashes.length ?? 0}
-        leftOpen={leftShown}
-        onToggleLeft={toggleLeft}
-        undoLabel={undoState.undo}
-        redoLabel={undoState.redo}
-        onUndo={() => void undoRedo(false)}
-        onRedo={() => void undoRedo(true)}
-        onPull={pull}
-        onPush={() => void run({ type: "push" })}
-        onBranch={() => void f.createBranch("HEAD", current ?? "HEAD")}
-        onStash={() => void f.stashSave()}
-        onPop={() => void run({ type: "stashPop", index: 0 })}
-        onTerminal={() => external("terminal")}
-        onEditor={() => external("editor")}
-        onFolder={() => external("folder")}
-        onRefresh={() => {
-          void refresh();
-          // The same button re-reads pull requests, issues and Actions.
-          window.dispatchEvent(new Event(GH_REFRESH));
-        }}
-        onSearch={openSearch}
-      />
-      {op && (
-        <div className="op-banner" role="status">
-          <strong>{t(OPERATION_STATUS[op])}</strong>
-          <span>
-            {status!.conflicted.length > 0
-              ? t("repo.operation.help.conflicts", { n: status!.conflicted.length })
-              : op === "merge"
-                ? t("repo.operation.help.resolvedMerge")
-                : t("repo.operation.help.resolved")}
-          </span>
-          <span className="spacer" />
-          {op !== "merge" && (
-            <button className="btn small primary" disabled={!!busy} onClick={() => void run({ type: "continueOperation" })}>
-              {t(OPERATION_CONTINUE[op])}
-            </button>
-          )}
-          <button
-            className="btn small"
-            disabled={!!busy}
-            onClick={async () => {
-              const ok = await dialogs.confirm({
-                title: t(OPERATION_ABORT_CONFIRM[op]),
-                message: t("repo.operation.help.abort"),
-                confirmLabel: t(OPERATION_ABORT[op]),
-                danger: true,
-              });
-              if (ok) await run({ type: "abortOperation" });
-            }}
-          >
-            {t(OPERATION_ABORT[op])}
-          </button>
-        </div>
-      )}
-      <main className="main" style={{ ["--left-w" as string]: `${prefs.layout.left}px`, ["--side-w" as string]: `${prefs.layout.side}px` }}>
-        {leftShown && (
-          <LeftPanel
-            ref={filterRef}
-            refs={refs}
-            shownCommits={shownCommits}
-            filter={filter}
-            onFilter={setFilter}
-            soloed={soloed}
-            hidden={hidden}
-            onToggleSolo={onToggleSolo}
-            onToggleHidden={onToggleHidden}
-            onSelectSha={onSelectSha}
-            onCheckoutLocal={onCheckoutLocal}
-            onCheckoutRemote={onCheckoutRemote}
-            onLocalMenu={onLocalMenu}
-            onRemoteMenu={onRemoteMenu}
-            onTagMenu={onTagMenu}
-            onStashMenu={onStashMenu}
-            onHoverSha={setHoverSha}
-            github={githubNav}
-          />
-        )}
-        {leftShown && (
-          <Resizer
-            className="panel-resizer"
-            label={t("repo.layout.aria.leftWidth")}
-            value={prefs.layout.left}
-            min={160}
-            max={520}
-            onChange={(left) => update({ layout: { ...prefs.layout, left } })}
-            onReset={() => update({ layout: { ...prefs.layout, left: DEFAULT_PREFS.layout.left } })}
-          />
-        )}
-        {ghRoute && gh ? (
-          <GithubPanel
-            gh={gh}
-            route={ghRoute}
-            onRoute={setGhRoute}
-            branch={current}
-            localBranches={refs?.locals.map((b) => b.name) ?? []}
-            onError={(m) => notify("error", m)}
-            onCheckout={(branch) => {
-              setGhRoute(null);
-              // The pull request's branch may not have been fetched yet.
-              void run({ type: "fetch", prune: prefs.autoPrune }).then(() => run({ type: "checkoutRemote", remote: "origin", branch }));
-            }}
-          />
-        ) : (
-          <>
-            <div className="center">
-              {visibility.solo.length > 0 && !diffTarget && (
-                <div className="solo-banner">
-                  <span>
-                    Solo: <strong>{soloLabels.join(", ")}</strong>
-                  </span>
-                  <button className="btn small" onClick={() => saveVisibility({ ...visibility, solo: [] })}>
-                    {t("repo.solo.action.clear")}
-                  </button>
-                </div>
-              )}
-              {search && !diffTarget && (
-                <CommitSearch
-                  query={search.query}
-                  onQuery={(query) => setSearch((s) => (s ? { ...s, query } : s))}
-                  matches={matches}
-                  selected={selected}
-                  onSelect={selectRow}
-                  onClose={() => setSearch(null)}
-                  searched={graph?.rows.filter((r) => !r.isWip).length ?? 0}
-                  truncated={graph?.truncated ?? false}
-                  focusKey={search.focusKey}
-                />
-              )}
-              {diffTarget?.kind === "working" && diffTarget.file.status === "U" ? (
-                <ConflictView
-                  key={diffTarget.file.path}
-                  repo={repo}
-                  file={diffTarget.file}
-                  epoch={diffEpoch}
-                  busy={!!busy}
-                  onClose={onCloseDiff}
-                  onResolved={onFile}
-                  onMergeTool={onConflictMergeTool}
-                  onConfirmRestore={onConfirmRestore}
-                  onError={onToastError}
-                />
-              ) : diffTarget ? (
-                <DiffView
-                  repo={repo}
-                  target={diffTarget}
-                  epoch={diffEpoch}
-                  diff={diff}
-                  loading={diffLoading}
-                  error={diffError}
-                  busy={!!busy}
-                  full={diffFull}
-                  onFull={onDiffFull}
-                  onClose={onCloseDiff}
-                  onExternal={onExternal}
-                  onHunk={diffTarget.kind === "working" ? onHunk : undefined}
-                  onFile={diffTarget.kind === "working" ? onFile : undefined}
-                />
-              ) : (
-                <GraphView
-                  rows={rows}
-                  loading={graph === null}
-                  columns={graph?.columns ?? 1}
-                  head={graph?.head ?? null}
-                  status={status}
-                  selected={selected}
-                  onSelect={selectRow}
-                  onRowContextMenu={rowMenu}
-                  onRefDoubleClick={onRefDoubleClick}
-                  truncated={graph?.truncated ?? false}
-                  loadingMore={loadingMore}
-                  onLoadMore={onLoadMore}
-                  me={me}
-                  linked={hoverSha}
-                  matches={matchSet}
-                  wipSummary={draft.summary}
-                  onWipSummary={onWipSummary}
-                />
-              )}
-            </div>
-            <Resizer
-              className="panel-resizer"
-              label={t("repo.layout.aria.rightWidth")}
-              value={prefs.layout.side}
-              min={260}
-              max={760}
-              invert
-              onChange={(side) => update({ layout: { ...prefs.layout, side } })}
-              onReset={() => update({ layout: { ...prefs.layout, side: DEFAULT_PREFS.layout.side } })}
-            />
-            <aside className="side">
-              {selected === WIP && status ? (
-                <StagingPanel
-                  status={status}
-                  branch={current}
-                  busy={!!busy}
-                  activePath={stagingActivePath}
-                  onOpenFile={onOpenWorkingFile}
-                  onStage={onStage}
-                  onUnstage={onUnstage}
-                  onStageAll={onStageAll}
-                  onUnstageAll={onUnstageAll}
-                  onCommit={onCommit}
-                  draft={draft}
-                  onDraft={setDraft}
-                  onDiscardAll={onDiscardAll}
-                  onMergeTool={onMergeTool}
-                  onFileMenu={onFileMenu}
-                />
-              ) : selected && selected !== WIP ? (
-                <CommitPanel
-                  repo={repo}
-                  detail={detail}
-                  detailError={detailError}
-                  onRetryDetail={() => setDetailEpoch((n) => n + 1)}
-                  activePath={commitActivePath}
-                  onOpenFile={onOpenCommitFile}
-                  onSelectCommit={onSelectSha}
-                  wipCount={wipCount}
-                  onViewChanges={onViewChanges}
-                  busy={!!busy}
-                  head={graph?.head ?? null}
-                  onReword={onReword}
-                />
-              ) : (
-                <div className="panel">
-                  <div className="empty">{graph ? t("repo.workingTree.empty") : t("common.ui.status.loading")}</div>
-                </div>
-              )}
-            </aside>
-          </>
-        )}
-      </main>
-      {fileDialog?.kind === "history" && <FileHistoryDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
-      {fileDialog?.kind === "blame" && <FileBlameDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
-      {fileDialog?.kind === "edit" && <FileEditDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSaved={onFileEdited} />}
-      {rebaseBase && (
-        <InteractiveRebase
-          repo={repo}
-          base={rebaseBase}
-          onCancel={() => setRebaseBase(null)}
-          onStart={(steps) => {
-            setRebaseBase(null);
-            void run({ type: "interactiveRebase", base: rebaseBase, steps });
+    <GhActive.Provider value={active}>
+      <div className={clsx("repo-view", busy && "busy")} aria-busy={!!busy}>
+        <Toolbar
+          repoName={repoName}
+          repoPath={repo}
+          branch={current}
+          detached={!current && !!graph?.head}
+          busy={busy}
+          showLabels={prefs.showToolbarLabels}
+          defaultPull={prefs.defaultPull}
+          stashCount={refs?.stashes.length ?? 0}
+          leftOpen={leftShown}
+          onToggleLeft={toggleLeft}
+          undoLabel={undoState.undo}
+          redoLabel={undoState.redo}
+          onUndo={() => void undoRedo(false)}
+          onRedo={() => void undoRedo(true)}
+          onPull={pull}
+          onPush={() => void run({ type: "push" })}
+          onBranch={() => void f.createBranch("HEAD", current ?? "HEAD")}
+          onStash={() => void f.stashSave()}
+          onPop={() => void run({ type: "stashPop", index: 0 })}
+          onTerminal={() => external("terminal")}
+          onEditor={() => external("editor")}
+          onFolder={() => external("folder")}
+          onRefresh={() => {
+            void refresh();
+            // The same button re-reads pull requests, issues and Actions.
+            window.dispatchEvent(new Event(GH_REFRESH));
           }}
+          onSearch={openSearch}
         />
-      )}
-      <div className="toasts" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={clsx("toast", t.kind)} role={t.kind === "error" ? "alert" : "status"}>
-            <pre>{t.message}</pre>
-            <button className="btn ghost small" onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
-              ✕
+        {op && (
+          <div className="op-banner" role="status">
+            <strong>{t(OPERATION_STATUS[op])}</strong>
+            <span>
+              {status!.conflicted.length > 0
+                ? t("repo.operation.help.conflicts", { n: status!.conflicted.length })
+                : op === "merge"
+                  ? t("repo.operation.help.resolvedMerge")
+                  : t("repo.operation.help.resolved")}
+            </span>
+            <span className="spacer" />
+            {op !== "merge" && (
+              <button className="btn small primary" disabled={!!busy} onClick={() => void run({ type: "continueOperation" })}>
+                {t(OPERATION_CONTINUE[op])}
+              </button>
+            )}
+            <button
+              className="btn small"
+              disabled={!!busy}
+              onClick={async () => {
+                const ok = await dialogs.confirm({
+                  title: t(OPERATION_ABORT_CONFIRM[op]),
+                  message: t("repo.operation.help.abort"),
+                  confirmLabel: t(OPERATION_ABORT[op]),
+                  danger: true,
+                });
+                if (ok) await run({ type: "abortOperation" });
+              }}
+            >
+              {t(OPERATION_ABORT[op])}
             </button>
           </div>
-        ))}
+        )}
+        <main className="main" style={{ ["--left-w" as string]: `${prefs.layout.left}px`, ["--side-w" as string]: `${prefs.layout.side}px` }}>
+          {leftShown && (
+            <LeftPanel
+              ref={filterRef}
+              refs={refs}
+              shownCommits={shownCommits}
+              filter={filter}
+              onFilter={setFilter}
+              soloed={soloed}
+              hidden={hidden}
+              onToggleSolo={onToggleSolo}
+              onToggleHidden={onToggleHidden}
+              onSelectSha={onSelectSha}
+              onCheckoutLocal={onCheckoutLocal}
+              onCheckoutRemote={onCheckoutRemote}
+              onLocalMenu={onLocalMenu}
+              onRemoteMenu={onRemoteMenu}
+              onTagMenu={onTagMenu}
+              onStashMenu={onStashMenu}
+              onHoverSha={setHoverSha}
+              github={githubNav}
+            />
+          )}
+          {leftShown && (
+            <Resizer
+              className="panel-resizer"
+              label={t("repo.layout.aria.leftWidth")}
+              value={prefs.layout.left}
+              min={160}
+              max={520}
+              onChange={(left) => update({ layout: { ...prefs.layout, left } })}
+              onReset={() => update({ layout: { ...prefs.layout, left: DEFAULT_PREFS.layout.left } })}
+            />
+          )}
+          {ghRoute && gh ? (
+            <GithubPanel
+              gh={gh}
+              route={ghRoute}
+              onRoute={setGhRoute}
+              branch={current}
+              localBranches={refs?.locals.map((b) => b.name) ?? []}
+              onError={(m) => notify("error", m)}
+              onCheckout={(branch) => {
+                setGhRoute(null);
+                // The pull request's branch may not have been fetched yet.
+                void run({ type: "fetch", prune: prefs.autoPrune }).then(() => run({ type: "checkoutRemote", remote: "origin", branch }));
+              }}
+            />
+          ) : (
+            <>
+              <div className="center">
+                {visibility.solo.length > 0 && !diffTarget && (
+                  <div className="solo-banner">
+                    <span>
+                      Solo: <strong>{soloLabels.join(", ")}</strong>
+                    </span>
+                    <button className="btn small" onClick={() => saveVisibility({ ...visibility, solo: [] })}>
+                      {t("repo.solo.action.clear")}
+                    </button>
+                  </div>
+                )}
+                {search && !diffTarget && (
+                  <CommitSearch
+                    query={search.query}
+                    onQuery={(query) => setSearch((s) => (s ? { ...s, query } : s))}
+                    matches={matches}
+                    selected={selected}
+                    onSelect={selectRow}
+                    onClose={() => setSearch(null)}
+                    searched={graph?.rows.filter((r) => !r.isWip).length ?? 0}
+                    truncated={graph?.truncated ?? false}
+                    focusKey={search.focusKey}
+                  />
+                )}
+                {diffTarget?.kind === "working" && diffTarget.file.status === "U" ? (
+                  <ConflictView
+                    key={diffTarget.file.path}
+                    repo={repo}
+                    file={diffTarget.file}
+                    epoch={diffEpoch}
+                    busy={!!busy}
+                    onClose={onCloseDiff}
+                    onResolved={onFile}
+                    onMergeTool={onConflictMergeTool}
+                    onConfirmRestore={onConfirmRestore}
+                    onError={onToastError}
+                  />
+                ) : diffTarget ? (
+                  <DiffView
+                    repo={repo}
+                    target={diffTarget}
+                    epoch={diffEpoch}
+                    diff={diff}
+                    loading={diffLoading}
+                    error={diffError}
+                    busy={!!busy}
+                    full={diffFull}
+                    onFull={onDiffFull}
+                    onClose={onCloseDiff}
+                    onExternal={onExternal}
+                    onHunk={diffTarget.kind === "working" ? onHunk : undefined}
+                    onFile={diffTarget.kind === "working" ? onFile : undefined}
+                  />
+                ) : (
+                  <GraphView
+                    rows={rows}
+                    loading={graph === null}
+                    columns={graph?.columns ?? 1}
+                    head={graph?.head ?? null}
+                    status={status}
+                    selected={selected}
+                    onSelect={selectRow}
+                    onRowContextMenu={rowMenu}
+                    onRefDoubleClick={onRefDoubleClick}
+                    truncated={graph?.truncated ?? false}
+                    loadingMore={loadingMore}
+                    onLoadMore={onLoadMore}
+                    me={me}
+                    linked={hoverSha}
+                    matches={matchSet}
+                    wipSummary={draft.summary}
+                    onWipSummary={onWipSummary}
+                  />
+                )}
+              </div>
+              <Resizer
+                className="panel-resizer"
+                label={t("repo.layout.aria.rightWidth")}
+                value={prefs.layout.side}
+                min={260}
+                max={760}
+                invert
+                onChange={(side) => update({ layout: { ...prefs.layout, side } })}
+                onReset={() => update({ layout: { ...prefs.layout, side: DEFAULT_PREFS.layout.side } })}
+              />
+              <aside className="side">
+                {selected === WIP && status ? (
+                  <StagingPanel
+                    status={status}
+                    branch={current}
+                    busy={!!busy}
+                    activePath={stagingActivePath}
+                    onOpenFile={onOpenWorkingFile}
+                    onStage={onStage}
+                    onUnstage={onUnstage}
+                    onStageAll={onStageAll}
+                    onUnstageAll={onUnstageAll}
+                    onCommit={onCommit}
+                    draft={draft}
+                    onDraft={setDraft}
+                    onDiscardAll={onDiscardAll}
+                    onMergeTool={onMergeTool}
+                    onFileMenu={onFileMenu}
+                  />
+                ) : selected && selected !== WIP ? (
+                  <CommitPanel
+                    repo={repo}
+                    detail={detail}
+                    detailError={detailError}
+                    onRetryDetail={() => setDetailEpoch((n) => n + 1)}
+                    activePath={commitActivePath}
+                    onOpenFile={onOpenCommitFile}
+                    onSelectCommit={onSelectSha}
+                    wipCount={wipCount}
+                    onViewChanges={onViewChanges}
+                    busy={!!busy}
+                    head={graph?.head ?? null}
+                    onReword={onReword}
+                  />
+                ) : (
+                  <div className="panel">
+                    <div className="empty">{graph ? t("repo.workingTree.empty") : t("common.ui.status.loading")}</div>
+                  </div>
+                )}
+              </aside>
+            </>
+          )}
+        </main>
+        {fileDialog?.kind === "history" && <FileHistoryDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
+        {fileDialog?.kind === "blame" && <FileBlameDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
+        {fileDialog?.kind === "edit" && <FileEditDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSaved={onFileEdited} />}
+        {rebaseBase && (
+          <InteractiveRebase
+            repo={repo}
+            base={rebaseBase}
+            onCancel={() => setRebaseBase(null)}
+            onStart={(steps) => {
+              setRebaseBase(null);
+              void run({ type: "interactiveRebase", base: rebaseBase, steps });
+            }}
+          />
+        )}
+        <div className="toasts" aria-live="polite">
+          {toasts.map((t) => (
+            <div key={t.id} className={clsx("toast", t.kind)} role={t.kind === "error" ? "alert" : "status"}>
+              <pre>{t.message}</pre>
+              <button className="btn ghost small" onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </GhActive.Provider>
   );
 }

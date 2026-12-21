@@ -84,6 +84,20 @@ fn needs_login(message: String) -> String {
     format!("{message}\u{2060}")
 }
 
+/// Marks a rate-limit refusal with an invisible function-application character at its end, the
+/// same trick as `needs_login`: the frontend pauses polling when it sees it, and resumes on the
+/// next manual refresh.
+fn rate_limited(message: String) -> String {
+    format!("{message}\u{2061}")
+}
+
+/// Whether gh's output is a rate-limit refusal: HTTP 403/429 together with "rate limit". A plain
+/// 403 (permissions) is not one, and must not pause the polling.
+fn is_rate_limit(stdout: &str, stderr: &str) -> bool {
+    let combined = format!("{stdout}\n{stderr}").to_lowercase();
+    (combined.contains("http 403") || combined.contains("http 429")) && combined.contains("rate limit")
+}
+
 /// Why GitHub refused the key, in the user's terms.
 fn explain_add_key_failure(output: &str) -> String {
     if output.contains("HTTP 404") || output.contains("HTTP 403") || output.contains("public_key") {
@@ -275,7 +289,11 @@ pub fn api(account: Option<&str>, method: &str, path: &str, body: Option<&str>, 
             m.remove(account.unwrap_or(""));
         }
     }
-    Err(GitError(api_error(&stdout, &stderr)))
+    let message = api_error(&stdout, &stderr);
+    if is_rate_limit(&stdout, &stderr) {
+        return Err(GitError(rate_limited(message)));
+    }
+    Err(GitError(message))
 }
 
 /// `owner/name` of a github.com remote URL (ssh or https).
@@ -530,6 +548,18 @@ mod tests {
     fn prefers_githubs_error_message() {
         assert_eq!(api_error(r#"{"message":"Validation Failed","errors":[{"message":"No commits between main and x"}]}"#, "gh: Validation Failed (HTTP 422)"), "Validation Failed: No commits between main and x");
         assert_eq!(api_error("", "gh: Not Found (HTTP 404)\n"), "gh: Not Found (HTTP 404)");
+    }
+
+    #[test]
+    fn detects_rate_limit_refusals_only() {
+        assert!(is_rate_limit("", "gh: API rate limit exceeded (HTTP 403)"));
+        assert!(is_rate_limit(r#"{"message":"API rate limit exceeded"}"#, "gh: rate limit (HTTP 429)"));
+        assert!(is_rate_limit("", "gh: You have exceeded a secondary rate limit (HTTP 403)"));
+        // A plain permission 403, a 404, and "rate limit" without a status are not refusals to pause for.
+        assert!(!is_rate_limit("", "gh: Forbidden (HTTP 403)"));
+        assert!(!is_rate_limit("", "gh: Not Found (HTTP 404)"));
+        assert!(!is_rate_limit("", "rate limit"));
+        assert!(rate_limited("paused".into()).ends_with('\u{2061}'));
     }
 
     #[test]
