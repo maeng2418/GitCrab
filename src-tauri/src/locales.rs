@@ -115,6 +115,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("config.scope.error.unknown", "알 수 없는 scope: {scope}", "Unknown scope: {scope}", "未知的 scope：{scope}", "不明な scope: {scope}"),
     ("config.repo.error.notOpen", "저장소가 열려 있지 않습니다", "No repository is open", "未打开仓库", "リポジトリが開かれていません"),
     // rebase (interactive rebase, rebase.rs)
+    ("rebase.start.error.inProgress", "이미 진행 중인 작업이 있어 리베이스를 시작할 수 없습니다", "Cannot start a rebase while another operation is in progress", "已有操作进行中，无法开始变基", "別の操作が進行中のため、リベースを開始できません"),
     ("rebase.commit.error.notAncestor", "선택한 커밋이 현재 브랜치의 조상이 아닙니다", "The selected commit is not an ancestor of the current branch", "所选提交不是当前分支的祖先", "選択したコミットは現在のブランチの祖先ではありません"),
     ("rebase.steps.error.firstSquash", "첫 번째 커밋은 squash/fixup할 수 없습니다 (합칠 이전 커밋이 없습니다)", "The first commit cannot be squashed or fixed up (there is no earlier commit to combine with)", "第一个提交无法 squash/fixup（没有可合并的前一个提交）", "最初のコミットは squash/fixup できません（まとめる先のコミットがありません）"),
     ("rebase.steps.error.allDropped", "모든 커밋을 drop할 수는 없습니다. 대신 리셋을 사용하세요", "Cannot drop every commit. Use reset instead", "不能 drop 所有提交。请改用重置", "すべてのコミットを drop することはできません。代わりにリセットを使用してください"),

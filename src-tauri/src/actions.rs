@@ -524,11 +524,20 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 "cherry-pick" => &["cherry-pick", "--continue"],
                 _ => &["revert", "--continue"],
             };
-            may_conflict(repo, args, &t!("actions.operation.message.continued", op = op))
+            let outcome = may_conflict(repo, args, &t!("actions.operation.message.continued", op = op))?;
+            // The rebase is over only when nothing is in progress any more: a later step may have
+            // stopped on the next conflict, and its amend lines still need the message files.
+            if op == "rebase" && !outcome.conflicts && status::operation(&git::git_dir(repo)?).is_none() {
+                rebase::cleanup(repo);
+            }
+            Ok(outcome)
         }
         AbortOperation => {
             let op = current_operation(repo)?;
             git::run(repo, &[op, "--abort"])?;
+            if op == "rebase" && status::operation(&git::git_dir(repo)?).is_none() {
+                rebase::cleanup(repo);
+            }
             ok(t!("actions.operation.message.aborted", op = op))
         }
         DiscardAll => {
