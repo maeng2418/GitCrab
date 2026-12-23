@@ -40,6 +40,7 @@ import { useAutoFetch } from "./repo/useAutoFetch";
 import { useChangePoll } from "./repo/useChangePoll";
 import { useDiff } from "./repo/useDiff";
 import { useGitActions } from "./repo/useGitActions";
+import { useRepoShortcuts } from "./repo/useRepoShortcuts";
 import { useRepoState } from "./repo/useRepoState";
 import { useToasts } from "./repo/useToasts";
 
@@ -371,49 +372,26 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const matches = useMemo(() => (search && graph ? searchRows(graph.rows, search.query) : []), [search?.query, graph]); // eslint-disable-line react-hooks/exhaustive-deps
   const matchSet = useMemo(() => (search?.query.trim() ? new Set(matches) : null), [matches, search?.query]);
 
-  // Shortcuts for the visible tab (mirroring the analysed git client keymap).
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (isOverlayOpen()) return;
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
-      const mod = e.metaKey || e.ctrlKey;
-      const key = e.key.toLowerCase();
-      if (mod && e.shiftKey && key === "s") {
-        e.preventDefault();
-        stageAll();
-      } else if (mod && e.shiftKey && key === "u") {
-        e.preventDefault();
-        unstageAll();
-      } else if (mod && !e.shiftKey && key === "b") {
-        e.preventDefault();
-        void f.createBranch("HEAD", current ?? "HEAD");
-      } else if (mod && !e.shiftKey && key === "l") {
-        e.preventDefault();
-        void run({ type: "fetch", prune: prefs.autoPrune });
-      } else if (mod && !e.shiftKey && key === "j") {
-        e.preventDefault();
-        toggleLeft();
-      } else if (mod && !e.altKey && !e.shiftKey && key === "f") {
-        e.preventDefault();
-        openSearch();
-      } else if (mod && e.altKey && e.code === "KeyF") {
-        e.preventDefault();
-        if (!leftShown) toggleLeft();
-        window.setTimeout(() => filterRef.current?.focus(), 0);
-      } else if (e.key === "Escape" && diffTarget && !typing) {
-        setDiffTarget(null);
-      } else if (!typing && !mod && graph && ["ArrowDown", "ArrowUp", "j", "k"].includes(e.key)) {
-        e.preventDefault();
-        const idx = graph.rows.findIndex((r) => r.sha === selected);
-        const step = e.key === "ArrowDown" || e.key === "j" ? 1 : -1;
-        const next = graph.rows[Math.min(graph.rows.length - 1, Math.max(0, idx + step))];
-        if (next) selectRow(next.sha);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active, graph, selected, diffTarget, stageAll, unstageAll, selectRow, f, current, run, prefs.autoPrune, toggleLeft, leftShown, openSearch]);
+  const createBranch = useEvent(() => void f.createBranch("HEAD", current ?? "HEAD"));
+  const fetch = useEvent(() => void run({ type: "fetch", prune: prefs.autoPrune }));
+  const focusFilter = useEvent(() => filterRef.current?.focus());
+  const onCloseDiff = useEvent(() => setDiffTarget(null));
+  useRepoShortcuts({
+    active,
+    graph,
+    selected,
+    diffOpen: !!diffTarget,
+    leftShown,
+    stageAll,
+    unstageAll,
+    createBranch,
+    fetch,
+    toggleLeft,
+    openSearch,
+    focusFilter,
+    closeDiff: onCloseDiff,
+    selectRow,
+  });
 
   // Stable callbacks for the memoized panels: identity never changes, the latest closure is always called.
   const rowMenu = useEvent((e: React.MouseEvent, row: GraphRow) => {
@@ -449,7 +427,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   });
   const onLoadMore = useEvent(() => loadMore());
   const onWipSummary = useEvent((summary: string) => setDraft((d) => ({ ...d, summary })));
-  const onCloseDiff = useEvent(() => setDiffTarget(null));
   const onExternal = useEvent(() => {
     if (!diffTarget) return;
     api
@@ -597,7 +574,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           onRedo={() => void undoRedo(true)}
           onPull={pull}
           onPush={() => void run({ type: "push" })}
-          onBranch={() => void f.createBranch("HEAD", current ?? "HEAD")}
+          onBranch={createBranch}
           onStash={() => void f.stashSave()}
           onPop={() => void run({ type: "stashPop", index: 0 })}
           onTerminal={() => external("terminal")}
