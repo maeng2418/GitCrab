@@ -1,0 +1,119 @@
+/* ---------- Change-type icons & counts (GitKraken style) ---------- */
+.fs-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.fs-icon.k-none {
+  color: var(--dim);
+}
+.k-modified {
+  color: var(--st-modified);
+}
+.k-added {
+  color: var(--st-added);
+}
+.k-deleted,
+.k-conflict {
+  color: var(--st-deleted);
+}
+.k-renamed {
+  color: var(--st-renamed);
+}
+.diff-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-weight: 400;
+}
+.ds-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ds-count {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- WIP row ---------- */
+.wip-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  min-width: 0;
+}
+.wip-input {
+  flex: 0 1 220px;
+  min-width: 90px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text);
+  font: inherit;
+}
+:root[data-theme="light"] .wip-input {
+  background: var(--bg);
+}
+.wip-input::placeholder {
+  color: var(--dim);
+  opacity: 0.8;
+}
+.wip-input:focus {
+  outline: none;
+  border-color: var(--focus);
+}
+.wip-stats {
+  flex: none;
+}
+
+/* Lane-coloured strip from the node to the graph column edge. */
+.lane-band {
+  opacity: 0;
+  transition: opacity 0.12s var(--ease-out);
+}
+.graph-row:hover .lane-band {
+  opacity: 0.22;
+}
+.graph-row.selected .lane-band {
+  opacity: 0.42;
+}
+
+/* ---------- Graph column picker ---------- */
+.graph-columns-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--dim);
+  cursor: pointer;
+  z-index: 3;
+}
+.graph-columns-btn:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.graph-columns-btn:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ctx-check {
+  width: 12px;
+  margin-right: -8px;
+  text-align: center;
+}

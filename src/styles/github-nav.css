@@ -1,0 +1,127 @@
+/* ============================================================
+   GitHub: pull requests, issues, Actions
+   ============================================================ */
+:root {
+  --gh-open: #2f7d3a;
+  --gh-merged: #6f4fc4;
+  --gh-closed: #b03a36;
+  --gh-ok: #6fcf6f;
+  --gh-bad: #f0827d;
+  --gh-wait: #f0b866;
+}
+[data-theme="light"] {
+  --gh-ok: #1f7a2e;
+  --gh-bad: #b3261e;
+  --gh-wait: #8a5a00;
+}
+
+/* Left panel block */
+.gh-nav {
+  flex: none;
+  max-height: 46%;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+.gh-nav-head {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.gh-nav-head:first-child {
+  border-top: none;
+}
+.gh-nav-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  cursor: pointer;
+}
+.gh-nav-open:hover,
+.gh-nav-head.on .gh-nav-open {
+  color: var(--text);
+  background: var(--hover);
+}
+.gh-nav-count {
+  letter-spacing: 0;
+}
+.gh-nav-add {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.gh-nav-add:hover {
+  background: var(--bg-3);
+}
+.gh-nav-pulls {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px;
+}
+.gh-nav-pull {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 12px 5px 14px;
+  border: none;
+  border-left: 2px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gh-nav-pull:hover {
+  background: var(--hover);
+}
+.gh-nav-pull.on {
+  background: var(--row-sel);
+  border-left-color: var(--accent-2);
+}
+.gh-nav-pull-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+}
+.gh-nav-pull-text .gh-row-title {
+  font-size: 12.5px;
+}
+.gh-nav-error {
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--gh-wait);
+}
+.gh-nav-open:focus-visible,
+.gh-nav-add:focus-visible,
+.gh-nav-pull:focus-visible,
+.gh-row:focus-visible,
+.gh-chip:focus-visible,
+.gh-tab:focus-visible,
+.gh-link:focus-visible,
+.gh-job:focus-visible,
+.gh-patch-gutter:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}

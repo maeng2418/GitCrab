@@ -1,0 +1,139 @@
+/* ---------- Preferences ---------- */
+.prefs {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  background: var(--bg);
+}
+.prefs-nav {
+  width: 230px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.prefs-exit {
+  text-align: left;
+  margin-bottom: 10px;
+}
+.prefs-nav-item {
+  text-align: left;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  font-size: 14px;
+}
+.prefs-nav-item:hover {
+  background: var(--bg-3);
+}
+.prefs-nav-item.active {
+  background: var(--row-sel);
+  color: var(--accent-2);
+  font-weight: 600;
+}
+.prefs-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 48px;
+  position: relative;
+}
+.prefs-body h2 {
+  margin: 0 0 20px;
+}
+.pref-sub {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.pref-field {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 560px);
+  gap: 16px;
+  padding: 10px 0;
+  align-items: start;
+}
+.pref-label {
+  text-align: right;
+  padding-top: 6px;
+  font-weight: 500;
+}
+.pref-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.pref-control .input {
+  max-width: 420px;
+}
+.pref-control textarea.input {
+  max-width: 560px;
+}
+.pref-help {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.5;
+}
+.input.num {
+  width: 100px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 5px;
+  cursor: pointer;
+}
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 4px 18px;
+}
+.row-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.row-inline.grow .input {
+  flex: 1;
+}
+.path-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-pill {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--add-bg);
+  color: var(--add-fg);
+  font-size: 12px;
+}
+
+/* ---------- Diff editor prefs ---------- */
+.diff-body .hunk-lines {
+  font-size: inherit;
+}
+.diff-body.nowrap .line .code {
+  white-space: pre;
+  word-break: normal;
+}
+.diff-body.nowrap .hunk {
+  overflow-x: auto;
+}
+.diff-body.no-ln .ln {
+  display: none;
+}
+.diff-body.no-ln .hunk-lines.split .ln-col {
+  width: 0;
+}

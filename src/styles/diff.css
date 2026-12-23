@@ -1,0 +1,160 @@
+/* Diff */
+.diff {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.diff-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.diff-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diff-scope {
+  font-size: 11px;
+  color: var(--dim);
+}
+.diff-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.diff-body {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding-bottom: 24px;
+}
+/* Binary image diff: the two versions side by side. */
+.image-diff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 16px 12px;
+}
+.image-diff figure {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.image-diff figcaption {
+  font-size: 11px;
+  color: var(--dim);
+}
+.image-diff img {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  /* Checkerboard so transparent images stay visible on either theme. */
+  background: repeating-conic-gradient(var(--hover) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px;
+}
+/* Overview strip: where the changes are in the whole diff, and the part on screen. */
+.diff-overview {
+  position: relative;
+  flex: none;
+  width: 14px;
+  border-left: 1px solid var(--line);
+  background: var(--bg-2);
+  cursor: pointer;
+  touch-action: none;
+}
+.diff-overview i {
+  position: absolute;
+  width: 50%;
+  min-height: 2px;
+}
+.diff-overview i.del {
+  left: 0;
+  background: var(--del-fg);
+}
+.diff-overview i.add {
+  right: 0;
+  background: var(--add-fg);
+}
+.diff-overview-view {
+  position: absolute;
+  left: 0;
+  right: 0;
+  min-height: 8px;
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line);
+  pointer-events: none;
+}
+.hunk {
+  margin: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  /* Skip layout and paint for off-screen hunks (ignored where unsupported). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 300px;
+}
+.hunk-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: var(--bg-3);
+  color: var(--dim);
+}
+/* A long diff is many tables; the ones off screen are not laid out. */
+.hunk-block {
+  content-visibility: auto;
+}
+/* As wide as the longest visible line, so every table's row colours reach the same edge. */
+.diff-body.nowrap .hunk-body {
+  width: max-content;
+  min-width: 100%;
+}
+.hunk-lines {
+  width: 100%;
+  border-collapse: collapse;
+}
+.line td {
+  padding: 0 6px;
+  vertical-align: top;
+  line-height: 19px;
+}
+.line .ln {
+  width: 1%;
+  min-width: max(40px, calc(var(--ln-digits, 1) * 1ch + 13px));
+  text-align: right;
+  color: var(--dim);
+  user-select: none;
+  opacity: 0.7;
+}
+.line .sign {
+  width: 14px;
+  user-select: none;
+}
+.line .code {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.line.add {
+  background: var(--add-bg);
+}
+.line.add .sign {
+  color: var(--add-fg);
+}
+.line.del {
+  background: var(--del-bg);
+}
+.line.del .sign {
+  color: var(--del-fg);
+}
+.line.meta {
+  color: var(--dim);
+  font-style: italic;
+}

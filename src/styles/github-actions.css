@@ -1,0 +1,153 @@
+/* Actions */
+.gh-run-dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--dim);
+  color: #1c1e23;
+  font-size: 11px;
+  font-weight: 700;
+}
+.gh-run-dot.success {
+  background: #5cb85c;
+}
+.gh-run-dot.failure {
+  background: #e0524e;
+}
+.gh-run-dot.running {
+  background: #de9b43;
+}
+.gh-run-text {
+  font-weight: 600;
+  color: var(--dim);
+}
+.gh-run-text.success {
+  color: var(--gh-ok);
+}
+.gh-run-text.failure {
+  color: var(--gh-bad);
+}
+.gh-run-text.running {
+  color: var(--gh-wait);
+}
+.gh-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+.gh-progress > div {
+  height: 100%;
+  background: #de9b43;
+  transition: width 300ms var(--ease-out);
+}
+.gh-jobs {
+  width: 240px;
+  flex: none;
+  overflow-y: auto;
+  padding: 14px 10px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gh-jobs .gh-side-title {
+  padding: 0 8px 6px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.gh-job {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gh-job:hover {
+  background: var(--hover);
+}
+.gh-job.on {
+  background: var(--row-sel);
+}
+.gh-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.gh-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+.gh-steps li.running {
+  background: var(--hover);
+}
+.gh-steps li.waiting,
+.gh-steps li.skipped {
+  color: var(--dim);
+}
+.gh-log {
+  flex: 1;
+  min-height: 160px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-toolbar);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh-progress > div {
+    transition: none;
+  }
+}
+
+/* Pull request: the reviewer's own box, apart from merging */
+.gh-review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--accent-2);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.gh-review-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+.gh-review textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.gh-review-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.gh-approve:not(:disabled) {
+  background: var(--gh-open);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.gh-request:not(:disabled) {
+  border-color: var(--gh-wait);
+  color: var(--gh-wait);
+}

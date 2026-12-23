@@ -1,0 +1,177 @@
+/* ---------- Left panel ---------- */
+.left-panel {
+  width: var(--left-w, 250px);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--bg-2);
+  user-select: none;
+}
+.lp-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.lp-status {
+  color: var(--accent-2);
+}
+.small-input {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.lp-scroll {
+  flex: 1;
+  overflow-y: auto;
+}
+.lp-tree {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lp-tree > .lp-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.lp-row.section {
+  justify-content: space-between;
+  gap: 0;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  cursor: pointer;
+  border-top: 1px solid var(--line);
+}
+.lp-row.section:hover {
+  background: none;
+}
+.lp-count {
+  font-size: 11px;
+  color: var(--dim);
+  margin-left: auto;
+}
+.lp-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  box-sizing: border-box;
+  padding-right: 6px;
+  cursor: default;
+  white-space: nowrap;
+}
+.lp-row:hover {
+  background: var(--hover-solid);
+}
+.lp-row.divided {
+  border-top: 1px solid var(--line);
+}
+.lp-row.active {
+  font-weight: 700;
+  color: var(--accent-2);
+}
+.lp-row.dim-row {
+  opacity: 0.45;
+}
+.lp-row.soloed .lp-label {
+  color: var(--accent-2);
+}
+.lp-icon {
+  width: 12px;
+  font-size: 11px;
+  color: var(--dim);
+  text-align: center;
+  flex: none;
+}
+.lp-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp-badges {
+  display: flex;
+  gap: 3px;
+}
+.ab {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--bg-3);
+}
+.ab.ahead {
+  color: var(--add-fg);
+}
+.ab.behind {
+  color: var(--accent);
+}
+.ab.gone {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+/* Overlaid on the row end so revealing them never reflows the label. */
+.lp-actions {
+  position: absolute;
+  right: 4px;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 14px;
+  background: linear-gradient(to right, transparent, var(--hover-solid) 12px);
+  opacity: 0;
+  pointer-events: none;
+}
+.lp-row:hover .lp-actions,
+.lp-row:focus-within .lp-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--dim);
+  cursor: pointer;
+}
+.icon-btn.on {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+  color: #0b1b28;
+}
+.icon-btn:hover:not(.on) {
+  color: var(--text);
+  border-color: var(--accent-2);
+}
+/* A soloed/hidden ref keeps its toggle visible. */
+.lp-row:has(.icon-btn.on) .lp-actions {
+  opacity: 1;
+  pointer-events: auto;
+  background: none;
+  position: static;
+  padding-left: 0;
+}
+.inline-ref {
+  font-size: 11px;
+  padding: 0 5px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--bg-3);
+  color: var(--accent-2);
+}

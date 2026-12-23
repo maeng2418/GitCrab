@@ -1,0 +1,41 @@
+/* Diff view mode toggle */
+/* Split (side-by-side) diff */
+.hunk-lines.split {
+  table-layout: fixed;
+}
+.hunk-lines.split .ln-col {
+  width: 48px;
+}
+.hunk-lines.split td.code {
+  width: auto;
+  /* Room for the +/- sign, which hangs in it so wrapped lines stay aligned with the code. */
+  padding-left: 20px;
+}
+.hunk-lines.split td.code + td.ln {
+  border-left: 1px solid var(--line);
+}
+.hunk-lines.split .code .sign {
+  display: inline-block;
+  width: 14px;
+  margin-left: -14px;
+  user-select: none;
+}
+.hunk-lines.split td.add {
+  background: var(--add-bg);
+}
+.hunk-lines.split td.del {
+  background: var(--del-bg);
+}
+.hunk-lines.split td.add .sign {
+  color: var(--add-fg);
+}
+.hunk-lines.split td.del .sign {
+  color: var(--del-fg);
+}
+.hunk-lines.split td.filler {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hover) 6px 12px);
+}
+.hunk-lines.split td.eof-marker {
+  color: var(--dim);
+  font-style: italic;
+}

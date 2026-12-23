@@ -1,0 +1,201 @@
+/* Shell */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-toolbar);
+}
+.brand {
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.02em;
+}
+.repo-select {
+  background: var(--bg-3);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  max-width: 320px;
+  font: inherit;
+}
+.branch-pill {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  color: var(--accent-2);
+}
+.branch-pill.warn {
+  color: var(--accent);
+}
+.main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.center {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.side {
+  width: var(--side-w, 380px);
+  flex: none;
+  border-left: 1px solid var(--line);
+  background: var(--bg-2);
+  overflow-y: auto;
+}
+
+/* Graph */
+.graph {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.graph-grid {
+  display: grid;
+  grid-template-columns: var(--graph-cols);
+  align-items: center;
+}
+.graph-header {
+  position: relative;
+  height: 28px;
+  padding-right: 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.graph-header > span {
+  padding: 0 8px;
+}
+.graph-scroll {
+  flex: 1;
+  overflow-y: auto;
+  position: relative;
+}
+.graph-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  padding-right: 8px;
+  cursor: default;
+  contain: layout paint style;
+}
+.graph-row:hover {
+  background: var(--hover);
+}
+.graph-row.linked {
+  background: var(--row-sel);
+  box-shadow: inset 0 0 0 1px var(--accent-2);
+}
+.graph-row.selected {
+  background: var(--row-sel);
+}
+.cell {
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  height: 28px;
+  line-height: 28px;
+}
+.cell.graph-cell {
+  padding: 0;
+}
+.graph-svg {
+  display: block;
+}
+.refs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  background: var(--bg-3);
+  font-size: 11px;
+}
+.ref-chip.remote {
+  color: var(--dim);
+}
+/* The checked-out branch is filled with its lane colour; the others are outlined. */
+.ref-chip.head {
+  font-weight: 700;
+  background: var(--chip, var(--accent-2));
+  color: #10131a;
+}
+.ref-more {
+  font-size: 11px;
+  color: var(--dim);
+}
+/* All refs of one commit, stacked over the rows below its chip (fixed: the refs cell clips). */
+.ref-list {
+  position: fixed;
+  /* Under Preferences (40) and the context menu (50). */
+  z-index: 39;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+}
+.ref-chip.full {
+  flex: none;
+  max-width: min(420px, calc(100vw - 24px));
+  user-select: none;
+}
+/* Below the scroll area (not inside it), so rows can never paint over it. */
+.truncated {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--dim);
+  background: var(--bg-2);
+  white-space: nowrap;
+}
+.truncated-count {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.truncated .link {
+  flex: none;
+  padding: 0;
+}

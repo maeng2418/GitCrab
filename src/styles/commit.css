@@ -1,0 +1,210 @@
+/* ---------- Commit detail (GitKraken layout) ---------- */
+.wip-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--wip-banner);
+  color: var(--text);
+  font-size: 12px;
+}
+.wip-banner .btn {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+.commit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.commit-head-sha {
+  font-size: 12px;
+}
+.commit-message-box {
+  margin: 12px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  overflow: auto;
+}
+.commit-message-box .commit-subject {
+  margin: 0 0 6px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.commit-message-box .commit-body {
+  margin: 0;
+  line-height: 1.5;
+}
+.resizer-y {
+  cursor: row-resize;
+}
+.message-resizer {
+  align-self: center;
+  width: 72px;
+  height: 4px;
+  margin: 5px 0;
+  border-radius: 2px;
+  background: var(--bg-3);
+}
+body.resizing-y {
+  cursor: row-resize;
+  user-select: none;
+}
+.commit-author {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 12px 10px;
+}
+.author-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+}
+.commit-author-text {
+  flex: 1;
+  min-width: 0;
+}
+.commit-author-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commit-date {
+  color: var(--text);
+}
+.commit-parents {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 45%;
+  font-size: 12px;
+}
+.commit-detail .file-section header {
+  padding-top: 6px;
+}
+.folder-stats {
+  flex: none;
+  gap: 8px;
+  font-size: 12px;
+}
+.tree-toggle-all {
+  display: block;
+  margin: 6px 12px 2px;
+  font-size: 12px;
+}
+
+/* ---------- Reword a commit from the detail panel ---------- */
+.commit-message-box {
+  position: relative;
+}
+.commit-message-box .reword-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+  background: var(--bg);
+}
+.commit-message-box.editable:hover .reword-btn,
+.reword-btn:focus-visible {
+  opacity: 1;
+}
+.commit-message-box.editable:hover {
+  border-color: color-mix(in srgb, var(--text) 25%, transparent);
+}
+.commit-message-box.rewording {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-height: 120px;
+  border-color: var(--focus);
+  overflow: hidden;
+}
+.reword-summary {
+  font-weight: 600;
+}
+.reword-description {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  line-height: 1.5;
+}
+.reword-actions {
+  padding: 0 12px 8px;
+}
+.reword-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.reword-actions .dialog-error {
+  margin: 0 0 8px;
+}
+.reword-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.reword-buttons .btn {
+  justify-content: center;
+}
+.btn.reword-ok {
+  border-color: var(--st-added);
+  background: color-mix(in srgb, var(--st-added) 20%, transparent);
+}
+.btn.reword-ok:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-added) 45%, transparent);
+  border-color: var(--st-added);
+}
+.btn.reword-cancel {
+  border-color: var(--st-deleted);
+  background: color-mix(in srgb, var(--st-deleted) 18%, transparent);
+}
+.btn.reword-cancel:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-deleted) 40%, transparent);
+  border-color: var(--st-deleted);
+}
+
+/* ---------- Staging header: discard all + count + branch ---------- */
+.staging .panel-title {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.staging-count {
+  flex: none;
+}
+.staging .branch-pill {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btn.discard-all {
+  flex: none;
+  color: var(--st-deleted);
+  border-color: color-mix(in srgb, var(--st-deleted) 70%, transparent);
+  background: color-mix(in srgb, var(--st-deleted) 14%, transparent);
+}
+.btn.discard-all:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--st-deleted) 40%, transparent);
+  border-color: var(--st-deleted);
+  color: var(--text);
+}

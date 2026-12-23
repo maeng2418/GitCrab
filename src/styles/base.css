@@ -1,0 +1,153 @@
+:root {
+  /* Palette from GitKraken Dark (app__bg0 / panel__bg0-1, white-alpha text, blue hover/selection). */
+  --bg: #1c1e23;
+  --bg-2: #272a31;
+  --bg-3: #33363f;
+  --bg-toolbar: #282c35;
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #e1e2e5;
+  --dim: #a9aaad;
+  --accent: #ff7a59;
+  --accent-2: #4d88ff;
+  --add-bg: rgba(92, 184, 92, 0.2);
+  --add-fg: #5cb85c;
+  --del-bg: rgba(217, 65, 61, 0.2);
+  --del-fg: #e0524e;
+  --row-sel: rgba(77, 136, 255, 0.2);
+  --hover: rgba(77, 136, 255, 0.1);
+  /* Opaque hover for rows whose controls overlay the label (blue 10% over --bg-2). */
+  --hover-solid: #2b3446;
+  --focus: #4d88ff;
+  /* GitKraken change-type colours (orange / green / red / blue). */
+  --st-modified: #de9b43;
+  --st-added: #5cb85c;
+  --st-deleted: #e0524e;
+  --st-renamed: #5b93ff;
+  --wip-banner: rgba(77, 136, 255, 0.35);
+  --tip-bg: #f1f3f8;
+  --tip-fg: #1c1e23;
+  --pop-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Syntax colours for diffs. */
+  --hl-keyword: #6cb0f5;
+  --hl-string: #d99a7c;
+  --hl-number: #b8d7a3;
+  --hl-comment: #7f8b99;
+  --hl-function: #e3d58c;
+  --hl-type: #56c8b4;
+  --hl-variable: #9cdcfe;
+  --hl-tag: #6cb0f5;
+  --hl-meta: #c792ea;
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.dim {
+  color: var(--dim);
+}
+.small {
+  font-size: 11px;
+}
+.spacer {
+  flex: 1;
+}
+.empty {
+  padding: 32px;
+  color: var(--dim);
+  text-align: center;
+}
+.hint {
+  margin: 4px 12px;
+  color: var(--dim);
+  font-size: 11px;
+  list-style: none;
+}
+
+/* Buttons & inputs */
+.btn {
+  border: 1px solid var(--line);
+  background: var(--bg-3);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--accent-2);
+  background: color-mix(in srgb, var(--bg-3) 80%, var(--accent-2));
+}
+.btn:active:not(:disabled) {
+  background: color-mix(in srgb, var(--bg-3) 65%, var(--accent-2));
+}
+.btn.ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--hover);
+}
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
+  border-color: color-mix(in srgb, var(--accent) 88%, #fff);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn.small {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1b0f0a;
+  font-weight: 600;
+}
+.link {
+  background: none;
+  border: none;
+  color: var(--accent-2);
+  cursor: pointer;
+  padding: 0 6px 0 0;
+}
+.input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 7px 9px;
+  font: inherit;
+  resize: vertical;
+}
+.input:focus {
+  outline: none;
+  border-color: var(--accent-2);
+}
