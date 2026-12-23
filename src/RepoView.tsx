@@ -29,8 +29,7 @@ import { appAuthor, effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./pro
 import { canonicalRepo, githubRepo, type Gh } from "./github";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
-import { failuresBeforeWarning, fetchRound, kickAction, kickStillOwed, nextFetchDelay, WAKE_SETTLE_MS } from "./autoFetch";
-import { FETCH_NOW, GH_REFRESH, GhActive } from "./components/github/shared";
+import { GH_REFRESH, GhActive } from "./components/github/shared";
 import { errorText } from "./errors";
 import { VisibilitySchema } from "./schemas";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
@@ -38,6 +37,7 @@ import { fileMenu, type FileMenuContext } from "./fileMenus";
 import { FileHistoryDialog } from "./components/FileHistoryDialog";
 import { FileBlameDialog } from "./components/FileBlameDialog";
 import { FileEditDialog } from "./components/FileEditDialog";
+import { useAutoFetch } from "./repo/useAutoFetch";
 import { useChangePoll } from "./repo/useChangePoll";
 import { useRepoState } from "./repo/useRepoState";
 import { useToasts } from "./repo/useToasts";
@@ -45,15 +45,6 @@ import { useToasts } from "./repo/useToasts";
 const WIP = "WIP";
 // Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
 const EMPTY_ROWS: GraphRow[] = [];
-
-/** The line of git's output that says what went wrong. */
-export function fetchFailureReason(output: string): string {
-  const lines = output
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines[lines.length - 1] ?? t("repo.autoFetch.error.unknown");
-}
 
 // One whole sentence per operation: word order and particles differ by language.
 const OPERATION_STATUS: Record<Operation, Key> = {
@@ -199,7 +190,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
   // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
   // commit) starts the moment the previous finally releases the gate. The background loops read it too.
-  const gateRef = useRef(createBusyGate());
+  const [gate] = useState(createBusyGate);
   // Bumped to refetch the working-tree diff; commit diffs only refetch when the target changes.
   const [diffEpoch, setDiffEpoch] = useState(0);
   diffTargetRef.current = diffTarget;
@@ -236,7 +227,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener(IDENTITY_EVENT, read);
   }, [repo, active, authorName, authorEmail]);
 
-  useChangePoll({ active, gate: gateRef.current, fingerprint, syncIfChanged });
+  useChangePoll({ active, gate: gate, fingerprint, syncIfChanged });
 
   // The working diff can change on disk without the status changing; refetch it when the window regains focus.
   useEffect(() => {
@@ -248,98 +239,22 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener("focus", onFocus);
   }, [active]);
 
-  const autoFetchFailures = useRef(0);
-  // A kick (a merge) stays owed across effect re-runs — refs finishing loading flips hasRemotes, prefs
-  // change — so it is honored once the loop can fetch instead of being lost with the old closure.
-  const pendingKick = useRef(false);
-  useEffect(() => {
-    autoFetchFailures.current = 0;
-    pendingKick.current = false;
-  }, [repo]);
-  // Auto-fetch (Preferences > General). Silent unless it keeps failing. One timer chain, so a slow
-  // fetch is never joined by a second one (see autoFetch.ts for the decisions). FETCH_NOW (a pull
-  // request merged) kicks the chain right away, even with the interval turned off, and retries if
-  // skipped or failed.
-  const hasRemotes = !!refs?.remoteNames.length;
-  useEffect(() => {
-    if (!active) return;
-    const every = prefs.autoFetchMinutes * 60_000;
-    let stopped = false;
-    let inFlight = false;
-    let timer: number | undefined;
-    let due = 0;
-    const schedule = (delay: number) => {
-      if (stopped) return;
-      due = Date.now() + delay;
-      timer = window.setTimeout(tick, delay);
-    };
-    let settled = false;
-    async function tick() {
-      timer = undefined;
-      if (stopped || inFlight) return;
-      const round = fetchRound({ lateMs: Date.now() - due, settled, online: navigator.onLine, busy: gateRef.current.held(), hasRemotes });
-      if (round === "settle") {
-        settled = true;
-        schedule(WAKE_SETTLE_MS);
-        return;
-      }
-      settled = false;
-      let fetchedOk = false;
-      if (round === "fetch") {
-        const kicked = pendingKick.current;
-        pendingKick.current = false;
-        inFlight = true;
-        try {
-          await api.action(repo, { type: "fetch", prune: prefs.autoPrune, background: true });
-          fetchedOk = true;
-          autoFetchFailures.current = 0;
-          // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
-          // Awaited so a kick arriving during the reload waits for it rather than starting a second fetch.
-          if (!stopped) await syncIfChanged().catch(() => {});
-        } catch (e) {
-          // One miss is usually another git client fetching at the same moment or a network blip;
-          // the next round retries. Speak up only when it keeps failing, and say why.
-          const output = errorText(e);
-          const failures = ++autoFetchFailures.current;
-          const warnAt = failuresBeforeWarning(output);
-          // A failed kick is still owed: back off and retry until the warning fires, so a transient
-          // miss does not lose the merge fetch with the interval off.
-          if (!stopped && kickStillOwed({ kicked, failures, warnAt })) pendingKick.current = true;
-          if (!stopped && failures === warnAt) notify("warn", t("repo.autoFetch.error.repeated", { reason: fetchFailureReason(output) }));
-        } finally {
-          inFlight = false;
-        }
-      }
-      const delay = nextFetchDelay({ pendingKick: pendingKick.current, every, fetched: fetchedOk, hasRemotes });
-      if (delay != null) schedule(delay);
-    }
-    const kick = () => {
-      const action = kickAction({ stopped, inFlight });
-      if (action === "ignore") return;
-      pendingKick.current = true;
-      if (action === "defer") return;
-      window.clearTimeout(timer);
-      due = Date.now();
-      void tick();
-    };
-    window.addEventListener(FETCH_NOW, kick);
-    // Honor a kick owed from a previous run of this effect (refs just loaded, prefs changed, tab returned).
-    if (pendingKick.current && hasRemotes) {
-      due = Date.now();
-      void tick();
-    } else if (every > 0) schedule(every);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      window.removeEventListener(FETCH_NOW, kick);
-    };
-  }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, hasRemotes, syncIfChanged, notify]);
+  useAutoFetch({
+    repo,
+    active,
+    minutes: prefs.autoFetchMinutes,
+    prune: prefs.autoPrune,
+    hasRemotes: !!refs?.remoteNames.length,
+    gate,
+    syncIfChanged,
+    notify,
+  });
 
   const run = useCallback(
     (action: Action, opts?: { silent?: boolean }): Promise<RunResult> =>
       // The gate guards the outer run only: the force-push flow below calls exec twice on purpose.
       runGuarded(
-        gateRef.current,
+        gate,
         async () => {
           const exec = async (a: Action): Promise<RunResult> => {
             setBusy(t(BUSY_LABEL[a.type] ?? "repo.busy.status.working"));
@@ -404,7 +319,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const runOp = useCallback(
     (op: () => Promise<unknown>, label = t("repo.busy.status.working"), scope: "status" | "full" = "full"): Promise<boolean> =>
       runGuarded(
-        gateRef.current,
+        gate,
         async () => {
           setBusy(label);
           try {
@@ -598,7 +513,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         return;
       }
       await runGuarded(
-        gateRef.current,
+        gate,
         async () => {
           setBusy(redo ? t("repo.busy.status.redo") : t("repo.busy.status.undo"));
           try {
@@ -859,7 +774,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [repo, run, dialogs, notify, runOp, onStage, onUnstage, onIgnore, onDeleteFile, onSavePatch, prefs.diffTool, prefs.editorCommand],
   );
   const onFileMenu = useEvent((e: React.MouseEvent, file: FileChange, staged: boolean) => {
-    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!status?.operation, gateRef.current.held()));
+    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!status?.operation, gate.held()));
   });
   const onFileEdited = useEvent(() => {
     notify("info", t("file.edit.message.saved", { path: fileDialog?.path ?? "" }));
