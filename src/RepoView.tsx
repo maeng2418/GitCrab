@@ -4,32 +4,10 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
-import { planRefresh, wipFlipped } from "./refreshPlan";
 import { isOverlayOpen } from "./overlayGuard";
 import { createBusyGate, runGuarded } from "./busyGate";
 import { nextDiffState, sameDiffTarget } from "./diffState";
-import { latestOnly } from "./latestOnly";
-import type {
-  Action,
-  UndoState,
-  CommitDetail,
-  DiffTarget,
-  FileChange,
-  FileDiff,
-  Graph,
-  GraphRow,
-  LocalBranch,
-  Operation,
-  RebaseStep,
-  RefLabel,
-  Refs,
-  RemoteBranch,
-  Stash,
-  Status,
-  Tag,
-  Visibility,
-  Fingerprint,
-} from "./types";
+import type { Action, CommitDetail, DiffTarget, FileChange, FileDiff, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, RemoteBranch, Stash, Tag, Visibility } from "./types";
 import { useEvent } from "./useEvent";
 import { LruCache } from "./lruCache";
 import { GraphView } from "./components/GraphView";
@@ -61,6 +39,8 @@ import { fileMenu, type FileMenuContext } from "./fileMenus";
 import { FileHistoryDialog } from "./components/FileHistoryDialog";
 import { FileBlameDialog } from "./components/FileBlameDialog";
 import { FileEditDialog } from "./components/FileEditDialog";
+import { useRepoState } from "./repo/useRepoState";
+import { useToasts } from "./repo/useToasts";
 
 const WIP = "WIP";
 // Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
@@ -119,12 +99,6 @@ const BUSY_LABEL: Partial<Record<Action["type"], Key>> = {
 
 /** Actions that talk to a remote: a dead connection can hold them, so they offer a Cancel button. */
 const CANCELLABLE: ReadonlySet<Action["type"]> = new Set(["fetch", "pull", "push", "deleteRemoteBranch"]);
-
-interface Toast {
-  id: number;
-  kind: "info" | "warn" | "error";
-  message: string;
-}
 
 function loadVisibility(repo: string): Visibility {
   try {
@@ -190,9 +164,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [ghRoute, active]);
-  const [graph, setGraph] = useState<Graph | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
-  const [refs, setRefs] = useState<Refs | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<CommitDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -208,7 +179,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Null while nothing can be cancelled; "requested" once the user asked and git is shutting down.
   const [cancel, setCancel] = useState<"offered" | "requested" | null>(null);
   const cancelRequested = useRef(false);
-  const [toasts, setToasts] = useState<Toast[]>([]);
   const [visibility, setVisibility] = useState<Visibility>(() => loadVisibility(repo));
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
   const [filter, setFilter] = useState("");
@@ -220,11 +190,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
   // File History / File Blame / Edit file, opened from a changed file's context menu.
   const [fileDialog, setFileDialog] = useState<{ kind: "history" | "blame" | "edit"; path: string } | null>(null);
-  const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null });
   const filterRef = useRef<HTMLInputElement>(null);
-  // Fingerprint of the last loaded state; the poll compares against it.
-  const fp = useRef<Fingerprint | null>(null);
-  const statusRef = useRef<Status | null>(null);
   const diffTargetRef = useRef<DiffTarget | null>(null);
   // The target whose diff is on screen; a different target clears the panel before its request.
   const shownDiffTarget = useRef<DiffTarget | null>(null);
@@ -232,101 +198,30 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const detailCache = useRef(new LruCache<string, CommitDetail>(200));
   const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
   const polling = useRef(false);
-  // Overlapping refreshes apply only the newest response; a late older one is dropped whole.
-  const refreshSeq = useRef(latestOnly());
   // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
   // commit) starts the moment the previous finally releases the gate. The background loops read it too.
   const gateRef = useRef(createBusyGate());
   // Bumped to refetch the working-tree diff; commit diffs only refetch when the target changes.
   const [diffEpoch, setDiffEpoch] = useState(0);
   diffTargetRef.current = diffTarget;
-  const loaded = useRef(false);
 
-  const notify = useCallback((kind: Toast["kind"], message: string) => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-3), { id, kind, message }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "info" ? 2500 : 8000);
-  }, []);
+  const { toasts, notify, dismiss } = useToasts();
 
-  // Like GitKraken: start with the configured number of commits, then grow the window
-  // by the same amount each time the graph is scrolled to its end.
-  const [commitLimit, setCommitLimit] = useState(prefs.graphCommitLimit);
-  const [loadingMore, setLoadingMore] = useState(false);
-  useEffect(() => setCommitLimit(prefs.graphCommitLimit), [prefs.graphCommitLimit, repo]);
-  const loadMore = useCallback(() => {
-    setLoadingMore(true);
-    setCommitLimit((n) => n + Math.max(prefs.graphCommitLimit, 500));
-  }, [prefs.graphCommitLimit]);
-
-  const applyStatus = useCallback((st: Status) => {
-    statusRef.current = st;
-    setStatus(st);
-    if (diffTargetRef.current?.kind === "working") {
+  const { graph, status, refs, undoState, fingerprint, loadingMore, loadMore, refresh, refreshStatus, syncIfChanged } = useRepoState({
+    repo,
+    pageSize: prefs.graphCommitLimit,
+    visibility,
+    notify,
+    onUnavailable,
+    onGraph: ({ rows }) => setSelected((cur) => (cur && rows.some((row) => row.sha === cur) ? cur : (rows[0]?.sha ?? null))),
+    onStatus: () => {
+      if (diffTargetRef.current?.kind !== "working") return;
       setDiffEpoch((n) => n + 1);
       // Same batch as the epoch bump: the refetch effect runs after paint, and until then the old
       // hunks must not be clickable (their indexes no longer match the index file).
       setDiffLoading(true);
-    }
-  }, []);
-
-  // Identity-stable: Shell passes an inline closure, which must not retrigger refresh, the poll or auto-fetch.
-  const reportUnavailable = useEvent(onUnavailable);
-
-  // `passive` (background poll / auto-fetch follow-up) avoids git calls that rewrite the index.
-  const refresh = useCallback(
-    async (passive = false) => {
-      const ticket = refreshSeq.current.take();
-      try {
-        const state = await api.repoState(repo, commitLimit, visibility, passive);
-        // A newer refresh started while this one ran: drop the old response whole, so the
-        // graph, status, refs and fingerprint always come from one response.
-        if (!refreshSeq.current.isLatest(ticket)) return;
-        setUndoState(state.undo);
-        fp.current = state.fingerprint;
-        loaded.current = true;
-        setGraph(state.graph);
-        applyStatus(state.status);
-        setRefs(state.refs);
-        setSelected((cur) => (cur && state.graph.rows.some((row) => row.sha === cur) ? cur : (state.graph.rows[0]?.sha ?? null)));
-      } catch (e) {
-        if (!refreshSeq.current.isLatest(ticket)) return;
-        if (!loaded.current) reportUnavailable(errorText(e));
-        else notify("error", errorText(e));
-      } finally {
-        if (refreshSeq.current.isLatest(ticket)) setLoadingMore(false);
-      }
     },
-    [repo, commitLimit, visibility, notify, reportUnavailable, applyStatus],
-  );
-
-  // Status only: skips the graph and refs. Promotes to a full refresh when the WIP row appears or disappears.
-  // `silent` is for the background poll: a failure is reported by the next explicit refresh, not on every tick.
-  // `passive` is kept separate from `silent` (they coincide today); a promoted full refresh inherits it.
-  const refreshStatus = useCallback(
-    async (silent = false, passive = false) => {
-      // Shares the counter with refresh: a status-only response that started before a full
-      // refresh must not overwrite the newer status.
-      const ticket = refreshSeq.current.take();
-      try {
-        const next = await api.statusState(repo, passive);
-        if (!refreshSeq.current.isLatest(ticket)) return;
-        if (wipFlipped(statusRef.current, next.status)) {
-          await refresh(passive);
-          return;
-        }
-        applyStatus(next.status);
-        if (fp.current) fp.current = { ...fp.current, status: next.fingerprint };
-      } catch (e) {
-        if (!refreshSeq.current.isLatest(ticket)) return;
-        if (!silent) notify("error", errorText(e));
-      }
-    },
-    [repo, refresh, applyStatus, notify],
-  );
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  });
 
   // Effective author identity (local config overrides global); re-read when the tab gains focus.
   useEffect(() => {
@@ -341,18 +236,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     window.addEventListener(IDENTITY_EVENT, read);
     return () => window.removeEventListener(IDENTITY_EVENT, read);
   }, [repo, active, authorName, authorEmail]);
-
-  // Compare the cheap fingerprint with the last loaded state and reload only what changed.
-  // Returns the wall-clock cost of the fingerprint call (one poll's git cost). Throws if the fingerprint fails.
-  const syncIfChanged = useCallback(async () => {
-    const t0 = performance.now();
-    const next = await api.fingerprint(repo);
-    const cost = performance.now() - t0;
-    const plan = planRefresh(fp.current, next);
-    if (plan === "status") await refreshStatus(true, true);
-    else if (plan === "full") await refresh(true);
-    return cost;
-  }, [repo, refresh, refreshStatus]);
 
   // Pick up changes made outside the app while this tab is visible. One setTimeout chain: 4s when focused,
   // slower in the background or on slow repositories, stopped while hidden (see pollDelay).
@@ -371,7 +254,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       timer = undefined;
       if (stopped || inFlight) return;
       // Wait for the initial load (it fills fp) so the first poll cannot trigger a second full load.
-      if (!document.hidden && fp.current && !polling.current && !gateRef.current.held()) {
+      if (!document.hidden && fingerprint.current && !polling.current && !gateRef.current.held()) {
         inFlight = true;
         polling.current = true;
         try {
@@ -407,7 +290,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       window.removeEventListener("focus", restart);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [active, syncIfChanged]);
+  }, [active, fingerprint, syncIfChanged]);
 
   // The working diff can change on disk without the status changing; refetch it when the window regains focus.
   useEffect(() => {
@@ -1030,7 +913,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [repo, run, dialogs, notify, runOp, onStage, onUnstage, onIgnore, onDeleteFile, onSavePatch, prefs.diffTool, prefs.editorCommand],
   );
   const onFileMenu = useEvent((e: React.MouseEvent, file: FileChange, staged: boolean) => {
-    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!statusRef.current?.operation, gateRef.current.held()));
+    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!status?.operation, gateRef.current.held()));
   });
   const onFileEdited = useEvent(() => {
     notify("info", t("file.edit.message.saved", { path: fileDialog?.path ?? "" }));
@@ -1331,7 +1214,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           {toasts.map((t) => (
             <div key={t.id} className={clsx("toast", t.kind)} role={t.kind === "error" ? "alert" : "status"}>
               <pre>{t.message}</pre>
-              <button className="btn ghost small" onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
+              <button className="btn ghost small" onClick={() => dismiss(t.id)}>
                 ✕
               </button>
             </div>
