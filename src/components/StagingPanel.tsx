@@ -107,71 +107,20 @@ export function templateDraft(prefs: { useCommitTemplate: boolean; commitTemplat
   return { summary: summary ?? "", description: rest.join("\n").trim() };
 }
 
-export const StagingPanel = memo(function StagingPanel(props: Props) {
-  countRender("StagingPanel");
-  const { status, branch, busy, activePath } = props;
-  const { prefs } = usePrefs();
-  const { summary: tplSummary, description: tplDescription } = templateDraft(prefs);
-  const { summary, description } = props.draft;
-  const setSummary = (v: string | ((s: string) => string)) => props.onDraft((d) => ({ ...d, summary: typeof v === "function" ? v(d.summary) : v }));
-  const setDescription = (v: string | ((s: string) => string)) => props.onDraft((d) => ({ ...d, description: typeof v === "function" ? v(d.description) : v }));
+type FileSectionsProps = Pick<Props, "status" | "busy" | "activePath" | "onOpenFile" | "onStage" | "onUnstage" | "onStageAll" | "onUnstageAll" | "onMergeTool" | "onFileMenu">;
 
-  // During a merge/cherry-pick, prefill the message git prepared (MERGE_MSG).
-  const pending = status.operationMessage;
-  useEffect(() => {
-    if (!pending) return;
-    const [first, ...rest] = pending.split("\n");
-    setSummary((s) => (s.trim() && s !== tplSummary ? s : first));
-    setDescription((d) => (d.trim() && d !== tplDescription ? d : rest.join("\n").trim()));
-  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const message = description.trim() ? `${summary.trim()}\n\n${description.trim()}` : summary.trim();
-  const canCommit = !busy && summary.trim().length > 0 && (status.staged.length > 0 || status.operation === "merge");
-  const canCommitAll = !busy && summary.trim().length > 0 && (status.staged.length > 0 || status.unstaged.length > 0);
-
-  const submit = async (stageAllFirst: boolean) => {
-    if (stageAllFirst ? !canCommitAll : !canCommit) return;
-    if (await props.onCommit(message, stageAllFirst)) {
-      setSummary(tplSummary ?? "");
-      setDescription(tplDescription);
-    }
-  };
-
-  // Cmd/Ctrl+Enter commits staged files; with Shift it stages everything first.
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      void submit(e.shiftKey);
-    }
-  };
-
-  const changeCount = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
+/** The conflicted, unstaged and staged lists. Apart from the commit box, so that typing a message
+ * does not render every file row again; the callbacks must be stable for that. */
+const FileSections = memo(function FileSections(props: FileSectionsProps) {
+  countRender("FileSections");
+  const { status, busy, activePath } = props;
   const isActive = (f: FileChange, staged: boolean) => activePath?.path === f.path && activePath.staged === staged;
   // Row button texts: translated once per render, not per file row.
   const markResolved = t("commit.staging.action.markResolved");
   const mergeTool = t("commit.staging.action.mergeTool");
 
   return (
-    <div className="panel staging">
-      <div className="panel-title">
-        <button
-          className="btn small icon-only discard-all"
-          aria-label={t("commit.staging.aria.discardAll")}
-          title={t("commit.staging.tooltip.discardAll")}
-          disabled={busy || changeCount === 0 || !!status.operation}
-          onClick={props.onDiscardAll}
-        >
-          <TrashIcon size={14} />
-        </button>
-        <span className="staging-count">{t("commit.staging.status.changed", { n: changeCount })}</span>
-        {branch && (
-          <span className="branch-pill" title={branch}>
-            ⎇ {branch}
-          </span>
-        )}
-      </div>
-      <FileListToolbar />
-
+    <>
       {status.conflicted.length > 0 && (
         <section className="file-section conflicted">
           <header>
@@ -252,6 +201,83 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
           )}
         />
       </section>
+    </>
+  );
+});
+
+export const StagingPanel = memo(function StagingPanel(props: Props) {
+  countRender("StagingPanel");
+  const { status, branch, busy, activePath } = props;
+  const { prefs } = usePrefs();
+  const { summary: tplSummary, description: tplDescription } = templateDraft(prefs);
+  const { summary, description } = props.draft;
+  const setSummary = (v: string | ((s: string) => string)) => props.onDraft((d) => ({ ...d, summary: typeof v === "function" ? v(d.summary) : v }));
+  const setDescription = (v: string | ((s: string) => string)) => props.onDraft((d) => ({ ...d, description: typeof v === "function" ? v(d.description) : v }));
+
+  // During a merge/cherry-pick, prefill the message git prepared (MERGE_MSG).
+  const pending = status.operationMessage;
+  useEffect(() => {
+    if (!pending) return;
+    const [first, ...rest] = pending.split("\n");
+    setSummary((s) => (s.trim() && s !== tplSummary ? s : first));
+    setDescription((d) => (d.trim() && d !== tplDescription ? d : rest.join("\n").trim()));
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const message = description.trim() ? `${summary.trim()}\n\n${description.trim()}` : summary.trim();
+  const canCommit = !busy && summary.trim().length > 0 && (status.staged.length > 0 || status.operation === "merge");
+  const canCommitAll = !busy && summary.trim().length > 0 && (status.staged.length > 0 || status.unstaged.length > 0);
+
+  const submit = async (stageAllFirst: boolean) => {
+    if (stageAllFirst ? !canCommitAll : !canCommit) return;
+    if (await props.onCommit(message, stageAllFirst)) {
+      setSummary(tplSummary ?? "");
+      setDescription(tplDescription);
+    }
+  };
+
+  // Cmd/Ctrl+Enter commits staged files; with Shift it stages everything first.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      void submit(e.shiftKey);
+    }
+  };
+
+  const changeCount = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
+
+  return (
+    <div className="panel staging">
+      <div className="panel-title">
+        <button
+          className="btn small icon-only discard-all"
+          aria-label={t("commit.staging.aria.discardAll")}
+          title={t("commit.staging.tooltip.discardAll")}
+          disabled={busy || changeCount === 0 || !!status.operation}
+          onClick={props.onDiscardAll}
+        >
+          <TrashIcon size={14} />
+        </button>
+        <span className="staging-count">{t("commit.staging.status.changed", { n: changeCount })}</span>
+        {branch && (
+          <span className="branch-pill" title={branch}>
+            ⎇ {branch}
+          </span>
+        )}
+      </div>
+      <FileListToolbar />
+
+      <FileSections
+        status={status}
+        busy={busy}
+        activePath={activePath}
+        onOpenFile={props.onOpenFile}
+        onStage={props.onStage}
+        onUnstage={props.onUnstage}
+        onStageAll={props.onStageAll}
+        onUnstageAll={props.onUnstageAll}
+        onMergeTool={props.onMergeTool}
+        onFileMenu={props.onFileMenu}
+      />
 
       <section className="commit-box">
         <div className="summary-row">
