@@ -75,6 +75,11 @@
     "ja": "{label}（ドラッグで調整、ダブルクリックでリセット）"
   },
 
+  "graph.branchList.title.local": { "ko": "로컬", "en": "LOCAL", "zh": "本地", "ja": "ローカル" },
+  "graph.branchList.title.remote": { "ko": "원격", "en": "REMOTE", "zh": "远程", "ja": "リモート" },
+  "graph.branchList.title.stashes": { "ko": "STASH", "en": "STASHES", "zh": "STASH", "ja": "STASH" },
+  "graph.branchList.title.tags": { "ko": "태그", "en": "TAGS", "zh": "标签", "ja": "タグ" },
+  "graph.branchList.status.gone": { "ko": "원격에서 삭제됨", "en": "gone", "zh": "远程已删除", "ja": "リモートで削除済み" },
   "graph.branchList.aria.panel": { "ko": "브랜치", "en": "Branches", "zh": "分支", "ja": "ブランチ" },
   "graph.branchList.status.shown": { "ko": "커밋 {n}개 표시", "en": "Showing {n} commits", "zh": "显示 {n} 个提交", "ja": "{n} 件のコミットを表示" },
   "graph.branchList.status.hidden": { "ko": "숨김 {n}", "en": "Hidden {n}", "zh": "隐藏 {n}", "ja": "非表示 {n}" },

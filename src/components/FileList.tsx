@@ -158,14 +158,14 @@ export function FileListToolbar({ viewAll, onViewAll }: { viewAll?: boolean; onV
         {(["path", "tree"] as const).map((m) => (
           <button key={m} className={clsx("btn small", prefs.fileListMode === m && "on")} aria-pressed={prefs.fileListMode === m} onClick={() => update({ fileListMode: m })}>
             {m === "path" ? <ListIcon /> : <TreeIcon />}
-            {m === "path" ? "Path" : "Tree"}
+            {m === "path" ? t("commit.files.option.path") : t("commit.files.option.tree")}
           </button>
         ))}
       </div>
       {onViewAll && (
         <label className="check small" title={t("commit.files.tooltip.viewAll")}>
           <input type="checkbox" checked={!!viewAll} onChange={(e) => onViewAll(e.target.checked)} />
-          View all files
+          {t("commit.files.option.viewAll")}
         </label>
       )}
     </div>

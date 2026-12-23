@@ -57,6 +57,12 @@ common.ui.action.cancel        취소
   elsewhere: the same Korean can need different words in another language.
 - Placeholders are `{name}` and must be the same in all four languages.
 - Translate whole sentences. Never join translated pieces: word order differs by language.
+- These stay in English on purpose, in every language. Do not report or translate them:
+  - git command names and terms used as such: Fetch, Pull, Push, Stash, Pop, Clone, fast-forward,
+    Solo, and the rebase verbs (Pick, Reword, Squash, Fixup, Drop).
+  - GitHub's own names: Pull Requests, Issues, Actions, Jobs, Open, Closed, Merged, Draft, and the
+    merge methods.
+  - Product and key names (GitHub, SSH, Visual Studio Code, Esc…).
 - `src/i18n.test.ts` checks the pattern, the namespace, that all four languages are present with
   the same placeholders, and that every key is used.
 

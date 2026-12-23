@@ -2,6 +2,8 @@
   "diff.header.status.staged": { "ko": "스테이징됨", "en": "Staged", "zh": "已暂存", "ja": "ステージ済み" },
   "diff.header.status.workingTree": { "ko": "작업 디렉터리", "en": "Working directory", "zh": "工作目录", "ja": "作業ディレクトリ" },
   "diff.header.status.unchanged": { "ko": "변경 없음 · 파일 내용", "en": "Unchanged · file contents", "zh": "未更改 · 文件内容", "ja": "変更なし · ファイルの内容" },
+  "diff.header.option.hunk": { "ko": "헝크", "en": "Hunk", "zh": "区块", "ja": "ハンク" },
+  "diff.header.option.split": { "ko": "나란히", "en": "Split", "zh": "并排", "ja": "左右分割" },
   "diff.header.aria.viewMode": { "ko": "diff 보기 방식", "en": "Diff view", "zh": "diff 视图", "ja": "diff の表示方法" },
   "diff.header.aria.range": { "ko": "표시 범위", "en": "Shown range", "zh": "显示范围", "ja": "表示範囲" },
   "diff.header.action.changes": { "ko": "변경 부분", "en": "Changes", "zh": "更改部分", "ja": "変更箇所" },

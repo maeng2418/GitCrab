@@ -8,7 +8,6 @@ import type { LocalBranch, Refs, RemoteBranch, Stash, Tag } from "../types";
 import { language, t, tn } from "../i18n";
 
 const OVERSCAN_PX = 240;
-const SECTION_TITLES: Record<SectionKey, string> = { local: "LOCAL", remote: "REMOTE", stashes: "STASHES", tags: "TAGS" };
 const EMPTY_REFS: Refs = { locals: [], remotes: [], tags: [], stashes: [], remoteNames: [] };
 
 /** Full ref name used by solo / hide, or null for rows that cannot be toggled. */
@@ -35,6 +34,8 @@ interface Actions {
 
 /** Texts that are the same on every row: translated once by LeftPanel, not per row. */
 interface RowText {
+  sections: Record<SectionKey, string>;
+  gone: string;
   head: string;
   local: string;
   solo: string;
@@ -60,7 +61,7 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRo
     return (
       <li className="lp-row section" role="treeitem" aria-expanded={row.open} style={{ top }} onClick={() => acts.toggle(row.key)}>
         <span>
-          {row.open ? <ChevronDown size={10} /> : <ChevronRight size={10} />} {icon} {SECTION_TITLES[row.key]}
+          {row.open ? <ChevronDown size={10} /> : <ChevronRight size={10} />} {icon} {text.sections[row.key]}
         </span>
         <span className="lp-count">{row.count}</span>
       </li>
@@ -111,7 +112,7 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRo
               ↓{b.behind}
             </span>
           )}
-          {b.gone && <span className="ab gone">gone</span>}
+          {b.gone && <span className="ab gone">{text.gone}</span>}
         </span>
       );
       hoverSha = b.sha;
@@ -268,6 +269,13 @@ export const LeftPanel = memo(
     const lang = language();
     const rowText = useMemo<RowText>(
       () => ({
+        sections: {
+          local: t("graph.branchList.title.local"),
+          remote: t("graph.branchList.title.remote"),
+          stashes: t("graph.branchList.title.stashes"),
+          tags: t("graph.branchList.title.tags"),
+        },
+        gone: t("graph.branchList.status.gone"),
         head: t("graph.branchList.tooltip.head"),
         local: t("graph.branchList.tooltip.localBranch"),
         solo: t("graph.branchList.tooltip.solo"),

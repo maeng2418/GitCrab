@@ -242,10 +242,10 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
         {!diff?.binary && (
           <div className="seg" role="group" aria-label={t("diff.header.aria.viewMode")}>
             <button className={clsx("btn small", mode === "hunk" && "on")} aria-pressed={mode === "hunk"} onClick={() => changeMode("hunk")}>
-              Hunk
+              {t("diff.header.option.hunk")}
             </button>
             <button className={clsx("btn small", mode === "split" && "on")} aria-pressed={mode === "split"} onClick={() => changeMode("split")}>
-              Split
+              {t("diff.header.option.split")}
             </button>
           </div>
         )}

@@ -170,7 +170,7 @@ export const CommitPanel = memo(function CommitPanel({
       )}
       <div className="commit-head">
         <span className="commit-head-sha">
-          <span className="dim">commit:</span> <span className="mono">{detail.sha.slice(0, 7)}</span>
+          <span className="dim">{t("commit.detail.label.commit")}</span> <span className="mono">{detail.sha.slice(0, 7)}</span>
         </span>
         <button className="btn ghost small" onClick={() => void navigator.clipboard.writeText(detail.sha)} title={detail.sha}>
           {t("commit.detail.action.copySha")}

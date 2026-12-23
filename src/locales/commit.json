@@ -7,6 +7,7 @@
   },
   "commit.wipBanner.action.view": { "ko": "변경 보기", "en": "View changes", "zh": "查看更改", "ja": "変更を表示" },
 
+  "commit.detail.label.commit": { "ko": "커밋:", "en": "commit:", "zh": "提交：", "ja": "コミット:" },
   "commit.detail.action.copySha": { "ko": "SHA 복사", "en": "Copy SHA", "zh": "复制 SHA", "ja": "SHA をコピー" },
   "commit.detail.label.messageHeight": { "ko": "커밋 메시지 높이", "en": "Commit message height", "zh": "提交消息高度", "ja": "コミットメッセージの高さ" },
   "commit.detail.label.authored": { "ko": "작성 {date}", "en": "Authored {date}", "zh": "创作于 {date}", "ja": "作成 {date}" },
@@ -57,11 +58,18 @@
   },
   "commit.staging.action.markResolved": { "ko": "해결됨으로 표시", "en": "Mark as resolved", "zh": "标记为已解决", "ja": "解決済みにする" },
   "commit.staging.action.mergeTool": { "ko": "머지 도구", "en": "Merge tool", "zh": "合并工具", "ja": "マージツール" },
+  "commit.staging.title.unstaged": { "ko": "스테이징 안 됨 ({n})", "en": "Unstaged ({n})", "zh": "未暂存 ({n})", "ja": "未ステージ ({n})" },
+  "commit.staging.title.staged": { "ko": "스테이징됨 ({n})", "en": "Staged ({n})", "zh": "已暂存 ({n})", "ja": "ステージ済み ({n})" },
+  "commit.staging.action.stage": { "ko": "스테이징", "en": "Stage", "zh": "暂存", "ja": "ステージ" },
+  "commit.staging.action.unstage": { "ko": "언스테이징", "en": "Unstage", "zh": "取消暂存", "ja": "ステージ解除" },
   "commit.staging.action.stageAll": { "ko": "모두 스테이징", "en": "Stage all", "zh": "全部暂存", "ja": "すべてステージ" },
   "commit.staging.empty.unstaged": { "ko": "변경 없음", "en": "No changes", "zh": "没有更改", "ja": "変更なし" },
   "commit.staging.action.unstageAll": { "ko": "모두 언스테이징", "en": "Unstage all", "zh": "全部取消暂存", "ja": "すべてステージ解除" },
   "commit.staging.empty.staged": { "ko": "스테이징된 파일 없음", "en": "No staged files", "zh": "没有已暂存的文件", "ja": "ステージ済みのファイルなし" },
 
+  "commit.files.option.path": { "ko": "경로", "en": "Path", "zh": "路径", "ja": "パス" },
+  "commit.files.option.tree": { "ko": "트리", "en": "Tree", "zh": "树形", "ja": "ツリー" },
+  "commit.files.option.viewAll": { "ko": "모든 파일 보기", "en": "View all files", "zh": "查看所有文件", "ja": "すべてのファイルを表示" },
   "commit.files.aria.sort": { "ko": "정렬 순서 바꾸기", "en": "Change sort order", "zh": "更改排序顺序", "ja": "並び順を切り替え" },
   "commit.files.tooltip.sortAsc": {
     "ko": "이름 오름차순 (클릭: 내림차순)",
