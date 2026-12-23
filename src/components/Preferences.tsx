@@ -16,6 +16,7 @@ import { useDialogs } from "./Dialogs";
 import { GithubLogin } from "./GithubLogin";
 import { errorText } from "../errors";
 import { isDialogOpen } from "../overlayGuard";
+import { PREF_RANGES } from "../prefRanges";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { UPDATE_FOUND_EVENT } from "./UpdateNotice";
@@ -127,18 +128,32 @@ function CommitInput({ value, placeholder, onCommit, mono }: { value: string; pl
   );
 }
 
-function NumberInput({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
+/** Number input that commits on blur/Enter, like CommitInput above: clamping per keystroke
+ * made most values untypable (typing "5" toward 5000 jumped to the minimum at once). */
+export function NumberInput({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const n = Number(draft);
+    // Empty or non-numeric: back to the stored value, nothing committed.
+    if (draft.trim() === "" || !Number.isFinite(n)) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = Math.min(max, Math.max(min, Math.round(n)));
+    setDraft(String(clamped));
+    if (clamped !== value) onChange(clamped);
+  };
   return (
     <input
       type="number"
       className="input num"
-      value={value}
+      value={draft}
       min={min}
       max={max}
-      onChange={(e) => {
-        const n = Number(e.target.value);
-        if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, Math.round(n))));
-      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
     />
   );
 }
@@ -592,7 +607,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     general: (
       <>
         <Field label={t("prefs.autoFetch.label")} help={t("prefs.autoFetch.help")}>
-          <NumberInput value={prefs.autoFetchMinutes} min={0} max={60} onChange={set("autoFetchMinutes")} />
+          <NumberInput value={prefs.autoFetchMinutes} {...PREF_RANGES.autoFetchMinutes} onChange={set("autoFetchMinutes")} />
         </Field>
         <Field label={t("prefs.autoPrune.label")} help={t("prefs.autoPrune.help")}>
           <Check checked={prefs.autoPrune} onChange={set("autoPrune")}>
@@ -600,7 +615,7 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
           </Check>
         </Field>
         <Field label={t("prefs.graphCommitLimit.label")} help={t("prefs.graphCommitLimit.help")}>
-          <NumberInput value={prefs.graphCommitLimit} min={100} max={50000} onChange={set("graphCommitLimit")} />
+          <NumberInput value={prefs.graphCommitLimit} {...PREF_RANGES.graphCommitLimit} onChange={set("graphCommitLimit")} />
           <Check checked={prefs.graphLazyLoad} onChange={set("graphLazyLoad")}>
             {t("prefs.graphLazyLoad.option.on")}
           </Check>
@@ -922,10 +937,10 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
     editor: (
       <>
         <Field label={t("prefs.fontSize.label")}>
-          <NumberInput value={prefs.diffFontSize} min={9} max={24} onChange={set("diffFontSize")} />
+          <NumberInput value={prefs.diffFontSize} {...PREF_RANGES.diffFontSize} onChange={set("diffFontSize")} />
         </Field>
         <Field label={t("prefs.tabSize.label")}>
-          <NumberInput value={prefs.tabSize} min={1} max={8} onChange={set("tabSize")} />
+          <NumberInput value={prefs.tabSize} {...PREF_RANGES.tabSize} onChange={set("tabSize")} />
         </Field>
         <Field label={t("prefs.wordWrap.label")}>
           <Check checked={prefs.wordWrap} onChange={set("wordWrap")}>
