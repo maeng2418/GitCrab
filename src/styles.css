@@ -577,6 +577,15 @@ button {
   background: var(--bg-3);
   color: var(--dim);
 }
+/* A long diff is many tables; the ones off screen are not laid out. */
+.hunk-block {
+  content-visibility: auto;
+}
+/* As wide as the longest visible line, so every table's row colours reach the same edge. */
+.diff-body.nowrap .hunk-body {
+  width: max-content;
+  min-width: 100%;
+}
 .hunk-lines {
   width: 100%;
   border-collapse: collapse;
@@ -588,7 +597,7 @@ button {
 }
 .line .ln {
   width: 1%;
-  min-width: 40px;
+  min-width: max(40px, calc(var(--ln-digits, 1) * 1ch + 13px));
   text-align: right;
   color: var(--dim);
   user-select: none;
