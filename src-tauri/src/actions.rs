@@ -1,6 +1,7 @@
 //! Repository-changing operations triggered from menus and the toolbar.
 
 use crate::git::{self, GitError, GitResult};
+use crate::network::Job;
 use crate::rebase;
 use crate::status;
 use crate::t;
@@ -178,7 +179,7 @@ fn push_source(repo: &Path, remote: &str) -> String {
 
 /// The force push to offer after a rejected push, with how many commits it would publish.
 /// None when the remote branch cannot be read: a lease pinned to nothing must not be offered.
-fn force_push_offer(repo: &Path, branch: &str, remote: &str, target: &str) -> Option<(ForcePush, u64)> {
+fn force_push_offer(job: &Job, repo: &Path, branch: &str, remote: &str, target: &str) -> Option<(ForcePush, u64)> {
     let full = format!("refs/heads/{target}");
     // Bring the remote commits in (a "fetch first" rejection means we lack them) so the
     // ahead count below can be computed. The sha itself comes from the remote, not from a
@@ -188,8 +189,8 @@ fn force_push_offer(repo: &Path, branch: &str, remote: &str, target: &str) -> Op
     if source.starts_with('-') {
         return None;
     }
-    let _ = git::run(repo, &["fetch", &source, &full]);
-    let listed = git::run(repo, &["ls-remote", &source, &full]).ok()?;
+    let _ = job.run(repo, &["fetch", &source, &full]);
+    let listed = job.run(repo, &["ls-remote", &source, &full]).ok()?;
     let expected = listed.lines().find_map(|l| {
         let (sha, name) = l.split_once('\t')?;
         (name == full).then(|| sha.to_string())
@@ -242,20 +243,6 @@ pub fn rename_flag(repo: &Path, old: &str, new: &str) -> &'static str {
 
 fn local_exists(repo: &Path, name: &str) -> bool {
     git::run(repo, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{name}")]).is_ok()
-}
-
-/// A stalled HTTP transfer (under 1 kB/s for 20 s) fails the background fetch instead of holding it
-/// until the system's TCP timeout; the next round retries.
-fn fetch_args(prune: bool, background: bool) -> Vec<&'static str> {
-    let mut args = Vec::new();
-    if background {
-        args.extend(["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20"]);
-    }
-    args.extend(["fetch", "--all"]);
-    if prune {
-        args.push("--prune");
-    }
-    args
 }
 
 /// Runs a command that may stop on conflicts. If git leaves an operation in
@@ -357,7 +344,7 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             ok(t!("actions.branch.message.deleted", name = name))
         }
         DeleteRemoteBranch { remote, branch } => {
-            git::run(repo, &["push", &remote, "--delete", &branch])?;
+            Job::start(repo.to_string_lossy()).run(repo, &["push", &remote, "--delete", &branch])?;
             ok(t!("actions.remoteBranch.message.deleted", remote = remote, branch = branch))
         }
         Merge { target } => may_conflict(repo, &["merge", "--no-edit", &target], &t!("actions.merge.message.done", target = target)),
@@ -388,7 +375,9 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             ok(t!("actions.tag.message.deleted", name = name))
         }
         Fetch { prune, background } => {
-            git::run(repo, &fetch_args(prune, background))?;
+            let job = if background { Job::background() } else { Job::start(repo.to_string_lossy()) };
+            let args: &[&str] = if prune { &["fetch", "--all", "--prune"] } else { &["fetch", "--all"] };
+            job.run(repo, args)?;
             ok(t!("actions.fetch.message.done"))
         }
         Pull { mode } => {
@@ -397,7 +386,14 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 PullMode::FfOnly => "--ff-only",
                 PullMode::Rebase => "--rebase",
             };
-            may_conflict(repo, &["pull", flag], &t!("actions.pull.message.done"))
+            let job = Job::start(repo.to_string_lossy());
+            let pulled = job.run(repo, &["pull", flag]).map(|_| ());
+            // Cancelled in the middle of the merge or rebase: that is no conflict to report. The
+            // web view sees the operation in progress and offers to abort it.
+            match pulled {
+                Err(e) if job.cancelled() => Err(e),
+                pulled => conflict_aware(repo, pulled, &t!("actions.pull.message.done")),
+            }
         }
         Push { force } => {
             // The full ref, not `--short`: that prints "heads/x" when a tag is also named x.
@@ -423,8 +419,9 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 }
                 None => resolved.ok_or_else(|| GitError(t!("actions.push.error.noRemote")))?,
             };
+            let job = Job::start(repo.to_string_lossy());
             if force.is_none() && git_resolves_push(repo, &remote) {
-                git::run(repo, &["push", &remote])?;
+                job.run(repo, &["push", &remote])?;
                 return ok(t!("actions.push.message.done", branch = branch));
             }
             // Push only the current branch, by full ref name: a bare push with
@@ -440,7 +437,7 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 args.push(l);
             }
             args.extend([remote.as_str(), refspec.as_str()]);
-            match git::run(repo, &args) {
+            match job.run(repo, &args) {
                 Ok(_) => ok(if force.is_some() {
                     t!("actions.push.message.forceDone", branch = branch)
                 } else {
@@ -451,7 +448,7 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 // non-fast-forward too, and forcing that would just delete the remote commits.
                 // Nor when the branch never published there (`tracked`), as on a first publish:
                 // the commits it collides with are somebody else's work.
-                Err(e) if force.is_none() && tracked && push_rejected(&e.0) => match force_push_offer(repo, &branch, &remote, &target) {
+                Err(e) if force.is_none() && tracked && push_rejected(&e.0) => match force_push_offer(&job, repo, &branch, &remote, &target) {
                     Some((_, 0)) => Err(GitError(t!("actions.push.error.behind", branch = branch, remote = remote, target = target))),
                     Some((offer, _)) => Ok(Outcome { conflicts: false, message: e.0, force_push: Some(offer) }),
                     None => Err(e),
@@ -590,13 +587,6 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn background_fetch_gives_up_on_a_stalled_connection() {
-        assert_eq!(fetch_args(false, false), ["fetch", "--all"]);
-        assert_eq!(fetch_args(true, false), ["fetch", "--all", "--prune"]);
-        assert_eq!(fetch_args(true, true), ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "fetch", "--all", "--prune"]);
-    }
 
     #[test]
     fn push_rejection_markers_survive_localized_hints() {

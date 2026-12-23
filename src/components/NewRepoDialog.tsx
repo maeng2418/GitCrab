@@ -156,9 +156,12 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
     const dir = await open({ directory: true, defaultPath: parent || undefined, title: clone ? t("newRepo.location.title.clone") : t("newRepo.location.title.create") });
     if (typeof dir === "string") setValue("parent", dir, { shouldValidate: true });
   };
+  // The folder a running clone goes into: what a cancel names it by. The form cannot change meanwhile.
+  const [cloning, setCloning] = useState<string | null>(null);
   const submit = handleSubmit((v) => {
     if (!ready) return;
     void run(async () => {
+      if (clone) setCloning(v.parent);
       const path = clone ? await api.cloneRepo(cloneUrl.trim(), v.parent, v.name.trim() || null, v.shallow) : await api.initRepo(v.parent, folder, v.branch, v.readme);
       localStorage.setItem(PARENT_KEY, v.parent);
       return path;
@@ -356,7 +359,16 @@ export function NewRepoDialog({ mode, defaultParent, onCancel, onDone }: Props) 
         )}
         {error && <p className="dialog-error">{error}</p>}
         <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onCancel} disabled={busy}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (!busy) return onCancel();
+              // The clone then fails as cancelled, and the dialog can be used again.
+              if (cloning) void api.cancelClone(cloning).catch(() => {});
+            }}
+            disabled={busy && !clone}
+          >
             {t("common.ui.action.cancel")}
           </button>
           <button type="submit" className="btn primary" disabled={!ready}>

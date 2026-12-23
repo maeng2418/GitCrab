@@ -7,6 +7,7 @@ mod github;
 mod graph;
 mod i18n;
 mod locales;
+mod network;
 mod newrepo;
 mod rebase;
 mod refs;
@@ -87,6 +88,19 @@ async fn get_status_state(repo: String, passive: Option<bool>) -> Result<snapsho
 #[tauri::command]
 async fn run_action(repo: String, action: actions::Action) -> Result<actions::Outcome, String> {
     blocking(move || run_recorded(&PathBuf::from(repo), action)).await
+}
+
+/// Stops the fetch, pull or push running in `repo`; the action itself then returns an error.
+/// Only sets a flag, so it stays synchronous. False when nothing was running.
+#[tauri::command]
+fn cancel_action(repo: String) -> bool {
+    network::cancel(&repo)
+}
+
+/// Stops the clone running into the folder `parent`.
+#[tauri::command]
+fn cancel_clone(parent: String) -> bool {
+    network::cancel(&network::clone_key(&parent))
 }
 
 /// Runs an action and records how to undo it.
@@ -478,6 +492,8 @@ pub fn run() {
             get_fingerprint,
             get_status_state,
             run_action,
+            cancel_action,
+            cancel_clone,
             get_rebase_plan,
             generate_ssh_key,
             list_ssh_keys,

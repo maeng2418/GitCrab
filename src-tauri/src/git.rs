@@ -92,6 +92,11 @@ pub fn ssh_command(s: &RuntimeSettings) -> Option<String> {
     Some(format!("ssh -i {} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new", shell_quote(key)))
 }
 
+/// [`ssh_command`] for the settings in effect.
+pub(crate) fn pinned_ssh_command() -> Option<String> {
+    SETTINGS.read().unwrap().as_ref().and_then(ssh_command)
+}
+
 #[derive(Debug)]
 pub struct GitError(pub String);
 
@@ -131,7 +136,7 @@ fn plain_command(repo: &Path) -> Command {
         .env("GIT_EDITOR", "true")
         .env("GIT_SEQUENCE_EDITOR", "true")
         .env("LC_ALL", "C");
-    if let Some(ssh) = SETTINGS.read().unwrap().as_ref().and_then(ssh_command) {
+    if let Some(ssh) = pinned_ssh_command() {
         cmd.env("GIT_SSH_COMMAND", ssh);
     }
     cmd
@@ -177,6 +182,11 @@ fn run_command(mut cmd: Command, args: &[&str], stdin: Option<&[u8]>) -> GitResu
     let out = child
         .wait_with_output()
         .map_err(|e| GitError(t!("git.command.error.wait", error = e)))?;
+    check_output(args, out)
+}
+
+/// stdout of a finished git command; a non-zero exit becomes an error carrying what it printed.
+pub(crate) fn check_output(args: &[&str], out: std::process::Output) -> GitResult<Vec<u8>> {
     if !out.status.success() {
         // Some commands (merge, cherry-pick) report conflicts on stdout.
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();

@@ -36,6 +36,9 @@ interface Props {
   branch: string | null;
   detached: boolean;
   busy: string | null;
+  /** Whether the running action can be cancelled, and whether that was already asked for. */
+  cancel: "offered" | "requested" | null;
+  onCancel: () => void;
   showLabels: boolean;
   defaultPull: PullChoice;
   stashCount: number;
@@ -162,6 +165,11 @@ export function Toolbar(p: Props) {
         <span className="busy-label" role="status">
           <span className="spinner" aria-hidden />
           {p.busy}…
+          {p.cancel && (
+            <button className="btn small" disabled={p.cancel === "requested"} onClick={p.onCancel}>
+              {t("common.ui.action.cancel")}
+            </button>
+          )}
         </span>
       ) : (
         <ToolButton icon={<RefreshIcon size={16} />} label={t("common.ui.action.refresh")} showLabel={p.showLabels} onClick={p.onRefresh} />

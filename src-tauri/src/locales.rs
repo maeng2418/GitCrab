@@ -115,6 +115,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("git.command.error.stdin", "git stdin 쓰기 실패: {error}", "Failed to write to git stdin: {error}", "写入 git stdin 失败：{error}", "git の stdin への書き込みに失敗しました: {error}"),
     ("git.command.error.wait", "git 대기 실패: {error}", "Failed to wait for git: {error}", "等待 git 失败：{error}", "git の終了待ちに失敗しました: {error}"),
     ("git.ref.error.invalid", "사용할 수 없는 브랜치, 태그 또는 커밋 이름입니다: {name}", "Invalid branch, tag or commit name: {name}", "无效的分支、标签或提交名称：{name}", "使用できないブランチ、タグ、コミットの名前です: {name}"),
+    ("git.command.error.cancelled", "취소했습니다", "Cancelled", "已取消", "キャンセルしました"),
     ("git.command.error.failed", "git {args} 실패 (exit {code})", "git {args} failed (exit {code})", "git {args} 失败（exit {code}）", "git {args} が失敗しました（exit {code}）"),
     ("git.worker.error.panic", "git 작업 스레드가 패닉했습니다: {message}", "git worker thread panicked: {message}", "git 工作线程发生 panic：{message}", "git ワーカースレッドがパニックしました: {message}"),
     ("git.repo.error.notRepo", "git 저장소가 아닙니다: {path}", "Not a git repository: {path}", "不是 git 仓库：{path}", "git リポジトリではありません: {path}"),
