@@ -637,6 +637,38 @@ button {
   padding: 0;
   margin: 8px 0 0;
 }
+.error-fallback {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+}
+.error-fallback.full {
+  height: 100vh;
+}
+.error-fallback h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.error-fallback pre {
+  max-width: 640px;
+  max-height: 40vh;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.error-fallback-actions {
+  display: flex;
+  gap: 8px;
+}
 .toast {
   max-width: 480px;
   display: flex;

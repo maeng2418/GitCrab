@@ -138,7 +138,7 @@ fn file_commands_do_not_follow_symlinks_out_of_the_repo() {
     symlink(&outside_dir, p.join("dir")).unwrap();
     assert!(status::write_text(p, "dir/x.txt", "overwritten\n").is_err());
     assert!(status::delete_file(p, "dir/x.txt").is_err());
-    assert!(open_file_external(p.to_string_lossy().into_owned(), "dir/x.txt".into(), "default".into(), None).is_err());
+    assert!(tauri::async_runtime::block_on(open_file_external(p.to_string_lossy().into_owned(), "dir/x.txt".into(), "default".into(), None)).is_err());
     assert_eq!(fs::read_to_string(outside_dir.join("x.txt")).unwrap(), "keep\n");
     // A normal file in a normal subfolder still reads and writes.
     fs::create_dir(p.join("sub")).unwrap();
@@ -497,6 +497,36 @@ fn staged_rename_keeps_its_old_path_in_stash_history_and_patch() {
     // The stash holds the whole rename: popping it brings back the new path without the old one.
     actions::execute(p, Action::StashPop { index: 0 }).unwrap();
     assert!(!p.join("a.txt").exists() && p.join("b.txt").exists());
+}
+
+#[test]
+fn stash_files_takes_several_renames_in_one_call() {
+    use actions::Action;
+    let dir = init();
+    let p = dir.path();
+    for i in 0..3 {
+        fs::write(p.join(format!("old{i}.txt")), format!("content {i}\nmore {i}\n")).unwrap();
+    }
+    write_commit(p, "other.txt", "one\n", "first");
+    for i in 0..3 {
+        sh(p, &["mv", &format!("old{i}.txt"), &format!("new{i}.txt")]);
+    }
+    fs::write(p.join("other.txt"), "two\n").unwrap();
+    assert_eq!(status::rename_sources(p).len(), 3);
+
+    // The last rename is selected by both of its paths.
+    let paths = ["new0.txt", "new1.txt", "new2.txt", "old2.txt"].map(String::from).to_vec();
+    actions::execute(p, Action::StashFiles { paths, message: None }).unwrap();
+    let st = status::load(p).unwrap();
+    assert!(st.staged.is_empty());
+    assert_eq!(st.unstaged.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["other.txt"]);
+    for i in 0..3 {
+        assert!(p.join(format!("old{i}.txt")).exists() && !p.join(format!("new{i}.txt")).exists());
+    }
+    actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+    for i in 0..3 {
+        assert!(!p.join(format!("old{i}.txt")).exists() && p.join(format!("new{i}.txt")).exists());
+    }
 }
 
 #[test]
@@ -1114,6 +1144,80 @@ fn interactive_rebase_rewords_squashes_drops_and_reorders() {
     // A stale list (commit not in range) is rejected.
     let err = rebase::run(p, &base, &[step(StepKind::Pick, 0, None)]).unwrap_err();
     assert!(err.0.contains("맞지 않습니다"));
+}
+
+#[test]
+fn rebase_temp_folder_is_removed_after_a_clean_reword() {
+    use rebase::{Step, StepKind};
+    let dir = init();
+    let p = dir.path();
+    for (name, msg) in [("base", "base"), ("a", "add a"), ("b", "add b")] {
+        fs::write(p.join(format!("{name}.txt")), name).unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, msg).unwrap();
+    }
+    let base = git::run(p, &["rev-parse", "HEAD~2"]).unwrap().trim().to_string();
+    let plan = rebase::plan(p, &base).unwrap();
+    let sha: Vec<String> = plan.commits.iter().map(|c| c.sha.clone()).collect();
+    let step = |kind, i: usize, message: Option<&str>| Step { kind, sha: sha[i].clone(), message: message.map(String::from) };
+    // A leftover folder from an earlier run must not keep its old msg files next to the new ones.
+    let folder = git::git_dir(p).unwrap().join("gitcrab-rebase");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("msg-9"), "stale").unwrap();
+    rebase::run(p, &base, &[step(StepKind::Pick, 0, None), step(StepKind::Reword, 1, Some("new b"))]).unwrap();
+    assert!(!folder.exists());
+    let log = git::run(p, &["log", "--format=%s", &format!("{base}..HEAD")]).unwrap();
+    assert_eq!(log.lines().collect::<Vec<_>>(), ["new b", "add a"]);
+}
+
+#[test]
+fn rebase_temp_folder_survives_a_conflict_and_goes_on_abort_or_continue() {
+    use actions::Action;
+    use rebase::{Step, StepKind};
+    let dir = init();
+    let p = dir.path();
+    fs::write(p.join("f.txt"), "base\n").unwrap();
+    status::stage_all(p).unwrap();
+    status::commit(p, "base").unwrap();
+    for (content, msg) in [("a\n", "a"), ("b\n", "b")] {
+        fs::write(p.join("f.txt"), content).unwrap();
+        status::stage_all(p).unwrap();
+        status::commit(p, msg).unwrap();
+    }
+    let base = git::run(p, &["rev-parse", "HEAD~2"]).unwrap().trim().to_string();
+    let plan = rebase::plan(p, &base).unwrap();
+    let sha: Vec<String> = plan.commits.iter().map(|c| c.sha.clone()).collect();
+    // Reordering b before a conflicts when a replays on top of b.
+    let steps = vec![
+        Step { kind: StepKind::Pick, sha: sha[1].clone(), message: None },
+        Step { kind: StepKind::Pick, sha: sha[0].clone(), message: None },
+    ];
+    let folder = git::git_dir(p).unwrap().join("gitcrab-rebase");
+    assert!(rebase::run(p, &base, &steps).is_err());
+    assert_eq!(status::operation(&git::git_dir(p).unwrap()), Some("rebase"));
+    // Stopped on a conflict: the remaining todo lines still need the folder, and a new run is refused.
+    assert!(folder.exists());
+    assert!(rebase::run(p, &base, &steps).is_err());
+    assert!(folder.exists());
+    // Abort ends the rebase and removes the folder.
+    actions::execute(p, Action::AbortOperation).unwrap();
+    assert!(!folder.exists());
+    // The same conflict again, this time resolved and continued to the end. Both picks conflict
+    // (each replays onto a different base), so the first continue stops on the next one: the
+    // folder must stay while the rebase is still in progress.
+    assert!(rebase::run(p, &base, &steps).is_err());
+    assert!(folder.exists());
+    fs::write(p.join("f.txt"), "resolved\n").unwrap();
+    status::stage_all(p).unwrap();
+    let mid = actions::execute(p, Action::ContinueOperation).unwrap();
+    assert!(mid.conflicts);
+    assert!(folder.exists());
+    fs::write(p.join("f.txt"), "resolved again\n").unwrap();
+    status::stage_all(p).unwrap();
+    let out = actions::execute(p, Action::ContinueOperation).unwrap();
+    assert!(!out.conflicts, "{}", out.message);
+    assert_eq!(status::operation(&git::git_dir(p).unwrap()), None);
+    assert!(!folder.exists());
 }
 
 #[test]

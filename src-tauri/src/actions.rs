@@ -462,7 +462,8 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
             args.push("--");
             args.extend(paths.iter().map(String::as_str));
             // A staged rename is stashed whole: without its old path the deletion would stay behind.
-            let sources: Vec<String> = paths.iter().filter_map(|p| status::rename_source(repo, p)).filter(|s| !paths.contains(s)).collect();
+            let renames = status::rename_sources(repo);
+            let sources: Vec<String> = paths.iter().filter_map(|p| renames.get(p)).filter(|s| !paths.contains(s)).cloned().collect();
             // An untracked file created at the old path would be stashed too and then block the pop.
             for s in &sources {
                 let taken = git::run(repo, &["--literal-pathspecs", "ls-files", "--others", "-z", "--", s])?;
@@ -502,7 +503,7 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                     return Err(e);
                 }
                 for p in &paths {
-                    status::discard(repo, p, None)?;
+                    status::discard_known(repo, p, renames.get(p).map(String::as_str))?;
                 }
             } else if stash_tip() == before {
                 // git exits 0 with "No local changes to save": a submodule row, or one that went stale.
@@ -524,11 +525,20 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 "cherry-pick" => &["cherry-pick", "--continue"],
                 _ => &["revert", "--continue"],
             };
-            may_conflict(repo, args, &t!("actions.operation.message.continued", op = op))
+            let outcome = may_conflict(repo, args, &t!("actions.operation.message.continued", op = op))?;
+            // The rebase is over only when nothing is in progress any more: a later step may have
+            // stopped on the next conflict, and its amend lines still need the message files.
+            if op == "rebase" && !outcome.conflicts && status::operation(&git::git_dir(repo)?).is_none() {
+                rebase::cleanup(repo);
+            }
+            Ok(outcome)
         }
         AbortOperation => {
             let op = current_operation(repo)?;
             git::run(repo, &[op, "--abort"])?;
+            if op == "rebase" && status::operation(&git::git_dir(repo)?).is_none() {
+                rebase::cleanup(repo);
+            }
             ok(t!("actions.operation.message.aborted", op = op))
         }
         DiscardAll => {

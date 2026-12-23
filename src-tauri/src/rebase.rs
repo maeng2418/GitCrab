@@ -5,6 +5,7 @@
 //! commit --amend` line after the commit (or squash group) they belong to.
 
 use crate::git::{self, GitError, GitResult};
+use crate::status;
 use crate::t;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -109,6 +110,13 @@ fn amend_line(file: &str) -> String {
     format!("exec git commit --amend --only --allow-empty --cleanup=strip -q -F {}", git::shell_quote(file))
 }
 
+/// Removes the todo and message files once no rebase needs them any more. A missing folder is fine.
+pub fn cleanup(repo: &Path) {
+    if let Ok(dir) = git::git_dir(repo) {
+        let _ = fs::remove_dir_all(dir.join("gitcrab-rebase"));
+    }
+}
+
 /// Starts the rebase. Conflicts surface as an error with a rebase in progress.
 pub fn run(repo: &Path, base: &str, steps: &[Step]) -> GitResult<()> {
     let expected: HashSet<String> = plan(repo, base)?.commits.into_iter().map(|c| c.sha).collect();
@@ -116,7 +124,15 @@ pub fn run(repo: &Path, base: &str, steps: &[Step]) -> GitResult<()> {
     if expected != given || given.len() != steps.len() {
         return Err(GitError(t!("rebase.steps.error.mismatch")));
     }
-    let dir = git::git_dir(repo)?.join("gitcrab-rebase");
+    let git_dir = git::git_dir(repo)?;
+    // No operation can be in progress here (plan just succeeded on a clean state); assert it, so
+    // a running rebase's message files are never removed out from under its remaining amend lines.
+    if status::operation(&git_dir).is_some() {
+        return Err(GitError(t!("rebase.start.error.inProgress")));
+    }
+    // Old msg files from a previous run must not sit next to the new ones.
+    cleanup(repo);
+    let dir = git_dir.join("gitcrab-rebase");
     fs::create_dir_all(&dir).map_err(|e| GitError(t!("rebase.tempFile.error.create", error = e)))?;
     let msg_path = |i: usize| dir.join(format!("msg-{i}")).to_string_lossy().into_owned();
     for (i, step) in steps.iter().enumerate() {
@@ -128,6 +144,9 @@ pub fn run(repo: &Path, base: &str, steps: &[Step]) -> GitResult<()> {
     fs::write(&todo_path, todo(steps, msg_path)?).map_err(|e| GitError(e.to_string()))?;
     let editor = format!("cp {}", git::shell_quote(&todo_path.to_string_lossy()));
     git::run_env(repo, &["rebase", "-i", "--autostash", base], &[("GIT_SEQUENCE_EDITOR", &editor)])?;
+    // Finished without stopping: nothing needs the files any more. On a conflict the error leaves
+    // them for the remaining `exec git commit --amend -F` lines.
+    cleanup(repo);
     Ok(())
 }
 
