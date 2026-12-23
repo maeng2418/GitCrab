@@ -21,7 +21,6 @@ import { LeftPanel } from "./components/LeftPanel";
 import { Resizer } from "./components/Resizer";
 import { InteractiveRebase } from "./components/InteractiveRebase";
 import { DEFAULT_PREFS } from "./prefs";
-import { pollDelay } from "./pollDelay";
 import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
@@ -39,6 +38,7 @@ import { fileMenu, type FileMenuContext } from "./fileMenus";
 import { FileHistoryDialog } from "./components/FileHistoryDialog";
 import { FileBlameDialog } from "./components/FileBlameDialog";
 import { FileEditDialog } from "./components/FileEditDialog";
+import { useChangePoll } from "./repo/useChangePoll";
 import { useRepoState } from "./repo/useRepoState";
 import { useToasts } from "./repo/useToasts";
 
@@ -197,7 +197,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Per-repo caches (one RepoView per repo); a sha's details and per-file diff are immutable.
   const detailCache = useRef(new LruCache<string, CommitDetail>(200));
   const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
-  const polling = useRef(false);
   // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
   // commit) starts the moment the previous finally releases the gate. The background loops read it too.
   const gateRef = useRef(createBusyGate());
@@ -237,60 +236,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener(IDENTITY_EVENT, read);
   }, [repo, active, authorName, authorEmail]);
 
-  // Pick up changes made outside the app while this tab is visible. One setTimeout chain: 4s when focused,
-  // slower in the background or on slow repositories, stopped while hidden (see pollDelay).
-  useEffect(() => {
-    if (!active) return;
-    let stopped = false;
-    let inFlight = false;
-    let lastMs = 0;
-    let timer: number | undefined;
-    const schedule = () => {
-      if (stopped) return;
-      const delay = pollDelay({ focused: document.hasFocus(), hidden: document.hidden, lastMs });
-      if (delay != null) timer = window.setTimeout(tick, delay);
-    };
-    async function tick() {
-      timer = undefined;
-      if (stopped || inFlight) return;
-      // Wait for the initial load (it fills fp) so the first poll cannot trigger a second full load.
-      if (!document.hidden && fingerprint.current && !polling.current && !gateRef.current.held()) {
-        inFlight = true;
-        polling.current = true;
-        try {
-          lastMs = await syncIfChanged();
-        } catch {
-          /* reported by the next explicit refresh */
-        } finally {
-          polling.current = false;
-          inFlight = false;
-        }
-      }
-      schedule();
-    }
-    // Poll now and continue the chain from there; an in-flight poll reschedules itself.
-    const restart = () => {
-      if (stopped || inFlight) return;
-      window.clearTimeout(timer);
-      timer = undefined;
-      void tick();
-    };
-    const onVisibility = () => {
-      if (document.hidden) {
-        window.clearTimeout(timer);
-        timer = undefined;
-      } else restart();
-    };
-    void tick();
-    window.addEventListener("focus", restart);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      window.removeEventListener("focus", restart);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [active, fingerprint, syncIfChanged]);
+  useChangePoll({ active, gate: gateRef.current, fingerprint, syncIfChanged });
 
   // The working diff can change on disk without the status changing; refetch it when the window regains focus.
   useEffect(() => {
