@@ -90,6 +90,8 @@ export function ProfileSwitcher({ repo, onManage, onError }: Props) {
         {initials(active?.label || active?.name || "?")}
       </span>
       <span className="tab-profile-label">{overridden ? t("profile.switcher.status.overridden", { name: label }) : label}</span>
+      {/* The effective author, visible at a glance: a name/email mismatch must not hide in a tooltip. */}
+      {identity?.email && <span className="tab-profile-author dim small">{identity.email}</span>}
       <ChevronDown size={10} />
     </button>
   );

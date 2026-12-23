@@ -104,10 +104,16 @@
     "ja": "プロファイルを切り替えると、その作成者（user.name / user.email）と SSH 秘密鍵（core.sshCommand）が ~/.gitconfig に書き込まれます。ターミナルを含め、どこでコミットやプッシュをしてもこの作成者と鍵が使われます。自分で書いた core.sshCommand は変更しません。"
   },
   "prefs.profiles.help.syncOff": {
-    "ko": "~/.gitconfig는 그대로 두고, GitCrab 안에서만 프로필 작성자와 SSH 키를 씁니다. 터미널 등 다른 곳의 커밋과 푸시는 ~/.gitconfig와 ssh 설정을 따릅니다.",
-    "en": "~/.gitconfig is left as it is, and only GitCrab uses the profile's author and SSH key. Commits and pushes made elsewhere, such as the terminal, follow ~/.gitconfig and your ssh settings.",
-    "zh": "不修改 ~/.gitconfig，仅在 GitCrab 内使用配置文件的作者和 SSH 密钥。终端等其他位置的提交和推送使用 ~/.gitconfig 和 ssh 设置。",
-    "ja": "~/.gitconfig はそのままにし、GitCrab 内でだけプロファイルの作成者と SSH 鍵を使います。ターミナルなど他の場所でのコミットやプッシュは ~/.gitconfig と ssh の設定に従います。"
+    "ko": "~/.gitconfig는 그대로 두고, GitCrab 안에서만 프로필 작성자와 SSH 키를 씁니다. 터미널 등 다른 곳의 커밋과 푸시는 ~/.gitconfig와 ssh 설정을 따릅니다. 비워 둔 작성자 필드는 내 git config의 값을 그대로 씁니다.",
+    "en": "~/.gitconfig is left as it is, and only GitCrab uses the profile's author and SSH key. Commits and pushes made elsewhere, such as the terminal, follow ~/.gitconfig and your ssh settings. An author field left empty falls back to your own git config.",
+    "zh": "不修改 ~/.gitconfig，仅在 GitCrab 内使用配置文件的作者和 SSH 密钥。终端等其他位置的提交和推送使用 ~/.gitconfig 和 ssh 设置。留空的作者字段会使用你自己的 git config 中的值。",
+    "ja": "~/.gitconfig はそのままにし、GitCrab 内でだけプロファイルの作成者と SSH 鍵を使います。ターミナルなど他の場所でのコミットやプッシュは ~/.gitconfig と ssh の設定に従います。空の作成者フィールドは自分の git config の値をそのまま使います。"
+  },
+  "prefs.profiles.message.incomplete": {
+    "ko": "이름과 이메일을 모두 채워야 이 프로필로 전환할 수 있습니다 (~/.gitconfig 동기화 켜짐)",
+    "en": "Fill in both name and email to switch to this profile (~/.gitconfig sync is on)",
+    "zh": "填写姓名和电子邮件后才能切换到此配置文件（~/.gitconfig 同步已开启）",
+    "ja": "名前とメールの両方を入力するとこのプロファイルに切り替えられます（~/.gitconfig 同期オン）"
   },
   "prefs.profiles.label.name": { "ko": "프로필 이름", "en": "Profile name", "zh": "配置文件名称", "ja": "プロファイル名" },
   "prefs.profiles.placeholder.name": { "ko": "회사 / 개인", "en": "Work / Personal", "zh": "工作 / 个人", "ja": "仕事 / 個人" },

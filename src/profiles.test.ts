@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activeFirst, appAuthor, effectiveIdentity, identityChanges, initProfiles, type Profile, sshPinChange } from "./profiles";
+import { activeFirst, appAuthor, effectiveIdentity, identityChanges, identitySwitchError, initProfiles, missingIdentityFields, type Profile, sshPinChange } from "./profiles";
+import { setLanguage } from "./i18n";
 
 const fakeStore = (data: Record<string, string> = {}) => ({
   data,
@@ -103,5 +104,39 @@ describe("profiles", () => {
     expect(appAuthor(home, false)).toEqual({ authorName: "Kim", authorEmail: "kim@home.example" });
     expect(appAuthor({ ...home, name: " " }, false)).toEqual({ authorName: null, authorEmail: "kim@home.example" });
     expect(appAuthor(null, false)).toEqual({ authorName: null, authorEmail: null });
+  });
+});
+
+describe("profile identity completeness", () => {
+  const complete: Profile = { id: "w", label: "회사", name: "W", email: "w@corp.example" };
+  const noEmail: Profile = { ...complete, email: "  " };
+
+  it("names the missing fields when sync is on, and nothing when it is off", () => {
+    expect(missingIdentityFields(noEmail, true)).toEqual(["email"]);
+    expect(missingIdentityFields({ ...complete, name: "", email: "" }, true)).toEqual(["name", "email"]);
+    expect(missingIdentityFields(complete, true)).toEqual([]);
+    // Sync off: an empty field falls back to the user's own config, the intended behavior.
+    expect(missingIdentityFields(noEmail, false)).toEqual([]);
+  });
+
+  it("refuses the switch of an incomplete profile under sync, naming the field", () => {
+    setLanguage("en");
+    const err = identitySwitchError(noEmail, true);
+    expect(err).toBeInstanceOf(Error);
+    expect(err!.message).toMatch(/email/i);
+    expect(identitySwitchError(complete, true)).toBeNull();
+    expect(identitySwitchError(noEmail, false)).toBeNull();
+  });
+
+  it("a complete profile produces both global writes", () => {
+    expect(identityChanges(complete, {})).toEqual([
+      ["user.name", "W"],
+      ["user.email", "w@corp.example"],
+    ]);
+  });
+
+  it("the non-sync path hands the app the profile's author, unchanged", () => {
+    expect(appAuthor(noEmail, false)).toEqual({ authorName: "W", authorEmail: null });
+    expect(appAuthor(complete, true)).toEqual({ authorName: null, authorEmail: null });
   });
 });
