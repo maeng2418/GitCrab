@@ -50,6 +50,7 @@ import { useDialogs } from "./components/Dialogs";
 import type { Identity } from "./authors";
 import { appAuthor, effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
 import { canonicalRepo, githubRepo, type Gh } from "./github";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
 import { failuresBeforeWarning, fetchRound, kickAction, kickStillOwed, nextFetchDelay, WAKE_SETTLE_MS } from "./autoFetch";
 import { FETCH_NOW, GH_REFRESH, GhActive } from "./components/github/shared";
@@ -1149,19 +1150,21 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             />
           )}
           {ghRoute && gh ? (
-            <GithubPanel
-              gh={gh}
-              route={ghRoute}
-              onRoute={setGhRoute}
-              branch={current}
-              localBranches={refs?.locals.map((b) => b.name) ?? []}
-              onError={(m) => notify("error", m)}
-              onCheckout={(branch) => {
-                setGhRoute(null);
-                // The pull request's branch may not have been fetched yet.
-                void run({ type: "fetch", prune: prefs.autoPrune }).then(() => run({ type: "checkoutRemote", remote: "origin", branch }));
-              }}
-            />
+            <ErrorBoundary title="common.crash.title.github" action="common.ui.action.retry" resetKey={`${ghRoute.kind}/${ghRoute.id ?? ""}`}>
+              <GithubPanel
+                gh={gh}
+                route={ghRoute}
+                onRoute={setGhRoute}
+                branch={current}
+                localBranches={refs?.locals.map((b) => b.name) ?? []}
+                onError={(m) => notify("error", m)}
+                onCheckout={(branch) => {
+                  setGhRoute(null);
+                  // The pull request's branch may not have been fetched yet.
+                  void run({ type: "fetch", prune: prefs.autoPrune }).then(() => run({ type: "checkoutRemote", remote: "origin", branch }));
+                }}
+              />
+            </ErrorBoundary>
           ) : (
             <>
               <div className="center">

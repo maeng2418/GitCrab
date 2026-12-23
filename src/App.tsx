@@ -6,6 +6,7 @@ import { PrefsProvider, stepZoom, usePrefs } from "./prefs";
 import { profileKey } from "./profiles";
 import { t } from "./i18n";
 import { ContextMenuProvider } from "./components/ContextMenu";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { DialogProvider } from "./components/Dialogs";
 import { TabBar, type TabInfo } from "./components/TabBar";
 import { ProfileSwitcher } from "./components/ProfileSwitcher";
@@ -269,14 +270,16 @@ function Shell() {
             {tab.repo ? (
               // Mount lazily: a repo tab loads on first show, then stays mounted.
               tab.id === active.id || visited.has(tab.id) ? (
-                <RepoView
-                  repo={tab.repo}
-                  active={tab.id === active.id && !prefsOpen}
-                  onUnavailable={(err) => {
-                    setError(t("repo.tab.error.unavailable", { repo: tab.repo ?? "", reason: err }));
-                    setState((s) => ({ ...s, tabs: s.tabs.map((x) => (x.id === tab.id ? { ...x, repo: null } : x)) }));
-                  }}
-                />
+                <ErrorBoundary title="common.crash.title.tab" action="common.crash.action.reloadTab">
+                  <RepoView
+                    repo={tab.repo}
+                    active={tab.id === active.id && !prefsOpen}
+                    onUnavailable={(err) => {
+                      setError(t("repo.tab.error.unavailable", { repo: tab.repo ?? "", reason: err }));
+                      setState((s) => ({ ...s, tabs: s.tabs.map((x) => (x.id === tab.id ? { ...x, repo: null } : x)) }));
+                    }}
+                  />
+                </ErrorBoundary>
               ) : null
             ) : (
               <NewTab recent={recent} openRepos={openRepos} onPick={() => void pickRepo()} onOpen={(r) => void openRepo(r, tab.id)} onRemove={forgetRecent} />
@@ -302,13 +305,16 @@ function Shell() {
 
 export default function App() {
   return (
-    <PrefsProvider>
-      <DialogProvider>
-        <ContextMenuProvider>
-          <Shell />
-          <TooltipLayer />
-        </ContextMenuProvider>
-      </DialogProvider>
-    </PrefsProvider>
+    // Outside the providers, so an error in one of them is caught too.
+    <ErrorBoundary title="common.crash.title.window" action="common.crash.action.reloadWindow" onAction={() => window.location.reload()} fullWindow>
+      <PrefsProvider>
+        <DialogProvider>
+          <ContextMenuProvider>
+            <Shell />
+            <TooltipLayer />
+          </ContextMenuProvider>
+        </DialogProvider>
+      </PrefsProvider>
+    </ErrorBoundary>
   );
 }

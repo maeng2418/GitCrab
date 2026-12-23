@@ -8,5 +8,26 @@
   "common.ui.action.refresh": { "ko": "새로고침", "en": "Refresh", "zh": "刷新", "ja": "更新" },
   "common.ui.action.retry": { "ko": "다시 시도", "en": "Retry", "zh": "重试", "ja": "再試行" },
   "common.ui.status.loading": { "ko": "불러오는 중…", "en": "Loading…", "zh": "正在加载…", "ja": "読み込み中…" },
+  "common.crash.title.tab": {
+    "ko": "이 탭을 표시하는 중 오류가 발생했습니다",
+    "en": "This tab could not be displayed",
+    "zh": "无法显示此标签页",
+    "ja": "このタブを表示できませんでした"
+  },
+  "common.crash.title.github": {
+    "ko": "GitHub 화면을 표시하는 중 오류가 발생했습니다",
+    "en": "The GitHub view could not be displayed",
+    "zh": "无法显示 GitHub 视图",
+    "ja": "GitHub 画面を表示できませんでした"
+  },
+  "common.crash.title.window": {
+    "ko": "GitCrab을 표시하는 중 오류가 발생했습니다",
+    "en": "GitCrab could not be displayed",
+    "zh": "无法显示 GitCrab",
+    "ja": "GitCrab を表示できませんでした"
+  },
+  "common.crash.action.reloadTab": { "ko": "탭 다시 불러오기", "en": "Reload tab", "zh": "重新加载标签页", "ja": "タブを再読み込み" },
+  "common.crash.action.reloadWindow": { "ko": "창 다시 불러오기", "en": "Reload window", "zh": "重新加载窗口", "ja": "ウィンドウを再読み込み" },
+  "common.crash.action.copyDetails": { "ko": "자세한 내용 복사", "en": "Copy details", "zh": "复制详细信息", "ja": "詳細をコピー" },
   "common.ui.option.system": { "ko": "시스템 설정 따르기", "en": "Follow system setting", "zh": "跟随系统设置", "ja": "システム設定に従う" }
 }
