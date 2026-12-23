@@ -25,7 +25,7 @@ interface PromptOptions {
   validate?: (value: string) => string | null;
 }
 
-interface Dialogs {
+export interface Dialogs {
   confirm: (o: ConfirmOptions) => Promise<boolean>;
   prompt: (o: PromptOptions) => Promise<string | null>;
 }
