@@ -5,9 +5,9 @@ import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
 import { isOverlayOpen } from "./overlayGuard";
-import { createBusyGate, runGuarded } from "./busyGate";
+import { createBusyGate } from "./busyGate";
 import { nextDiffState, sameDiffTarget } from "./diffState";
-import type { Action, CommitDetail, DiffTarget, FileChange, FileDiff, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, RemoteBranch, Stash, Tag, Visibility } from "./types";
+import type { CommitDetail, DiffTarget, FileChange, FileDiff, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, RemoteBranch, Stash, Tag, Visibility } from "./types";
 import { useEvent } from "./useEvent";
 import { LruCache } from "./lruCache";
 import { GraphView } from "./components/GraphView";
@@ -32,13 +32,14 @@ import { GithubNav, GithubPanel, type GhRoute } from "./components/github/Github
 import { GH_REFRESH, GhActive } from "./components/github/shared";
 import { errorText } from "./errors";
 import { VisibilitySchema } from "./schemas";
-import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
+import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext } from "./repoMenus";
 import { fileMenu, type FileMenuContext } from "./fileMenus";
 import { FileHistoryDialog } from "./components/FileHistoryDialog";
 import { FileBlameDialog } from "./components/FileBlameDialog";
 import { FileEditDialog } from "./components/FileEditDialog";
 import { useAutoFetch } from "./repo/useAutoFetch";
 import { useChangePoll } from "./repo/useChangePoll";
+import { useGitActions } from "./repo/useGitActions";
 import { useRepoState } from "./repo/useRepoState";
 import { useToasts } from "./repo/useToasts";
 
@@ -74,22 +75,6 @@ const OPERATION_ABORT_CONFIRM: Record<Operation, Key> = {
   "cherry-pick": "repo.operation.confirm.abortCherryPick",
   revert: "repo.operation.confirm.abortRevert",
 };
-
-const BUSY_LABEL: Partial<Record<Action["type"], Key>> = {
-  fetch: "repo.busy.status.fetch",
-  pull: "repo.busy.status.pull",
-  push: "repo.busy.status.push",
-  merge: "repo.busy.status.merge",
-  rebase: "repo.busy.status.rebase",
-  interactiveRebase: "repo.busy.status.rebase",
-  discardAll: "repo.busy.status.discardAll",
-  checkout: "repo.busy.status.checkout",
-  checkoutRemote: "repo.busy.status.checkout",
-  deleteRemoteBranch: "repo.busy.status.deleteRemoteBranch",
-};
-
-/** Actions that talk to a remote: a dead connection can hold them, so they offer a Cancel button. */
-const CANCELLABLE: ReadonlySet<Action["type"]> = new Set(["fetch", "pull", "push", "deleteRemoteBranch"]);
 
 function loadVisibility(repo: string): Visibility {
   try {
@@ -166,10 +151,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [diffError, setDiffError] = useState<string | null>(null);
   // Whole file around the changes (the default), or only a few lines of context. Kept across diffs and restarts.
   const [diffFull, setDiffFull] = useState(() => localStorage.getItem("gitcrab.diffRange") !== "changes");
-  const [busy, setBusy] = useState<string | null>(null);
-  // Null while nothing can be cancelled; "requested" once the user asked and git is shutting down.
-  const [cancel, setCancel] = useState<"offered" | "requested" | null>(null);
-  const cancelRequested = useRef(false);
   const [visibility, setVisibility] = useState<Visibility>(() => loadVisibility(repo));
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
   const [filter, setFilter] = useState("");
@@ -250,96 +231,17 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     notify,
   });
 
-  const run = useCallback(
-    (action: Action, opts?: { silent?: boolean }): Promise<RunResult> =>
-      // The gate guards the outer run only: the force-push flow below calls exec twice on purpose.
-      runGuarded(
-        gate,
-        async () => {
-          const exec = async (a: Action): Promise<RunResult> => {
-            setBusy(t(BUSY_LABEL[a.type] ?? "repo.busy.status.working"));
-            cancelRequested.current = false;
-            if (CANCELLABLE.has(a.type)) setCancel("offered");
-            try {
-              return { ok: true, outcome: await api.action(repo, a) };
-            } catch (e) {
-              const error = errorText(e);
-              // Ending because the user said so is not a failure.
-              if (!opts?.silent) notify(cancelRequested.current ? "info" : "error", error);
-              return { ok: false, error };
-            } finally {
-              setCancel(null);
-              await refresh();
-              setBusy(null);
-            }
-          };
-          const first = await exec(action);
-          // A push rejected by a diverged remote is a question ("force push?"), not a dead end.
-          if (first.ok && first.outcome.forcePush && action.type === "push") {
-            // Name the repository, branch and remote: the dialog is app-wide and can open over
-            // another tab, long after the click that started the push.
-            const offer = first.outcome.forcePush;
-            const ok = await dialogs.confirm({
-              title: t("repo.forcePush.confirm", { repo: repo.split("/").pop() ?? repo, branch: offer.branch, remote: offer.remote, target: offer.target }),
-              message: t("repo.forcePush.help"),
-              confirmLabel: t("repo.forcePush.action"),
-              danger: true,
-              defaultCancel: true,
-            });
-            if (!ok) {
-              // Declining the overwrite must not hide the way out: the remote has commits to pull.
-              notify("warn", t("repo.forcePush.message.skipped", { remote: offer.remote, target: offer.target }));
-              return { ok: false, error: first.outcome.message };
-            }
-            const forced = await exec({ type: "push", force: offer });
-            if (forced.ok) notify("info", forced.outcome.message);
-            return forced;
-          }
-          if (first.ok) {
-            notify(first.outcome.conflicts ? "warn" : "info", first.outcome.message);
-            if (first.outcome.conflicts) setSelected(WIP);
-          }
-          return first;
-        },
-        () => {
-          const error = t("repo.busy.message.anotherRunning");
-          notify("info", error);
-          return { ok: false, error };
-        },
-      ),
-    [repo, notify, refresh, dialogs],
-  );
-
-  const cancelAction = useCallback(() => {
-    cancelRequested.current = true;
-    setCancel("requested");
-    void api.cancelAction(repo).catch((e) => notify("error", errorText(e)));
-  }, [repo, notify]);
-
-  const runOp = useCallback(
-    (op: () => Promise<unknown>, label = t("repo.busy.status.working"), scope: "status" | "full" = "full"): Promise<boolean> =>
-      runGuarded(
-        gate,
-        async () => {
-          setBusy(label);
-          try {
-            await op();
-            return true;
-          } catch (e) {
-            notify("error", errorText(e));
-            return false;
-          } finally {
-            await (scope === "status" ? refreshStatus() : refresh());
-            setBusy(null);
-          }
-        },
-        () => {
-          notify("info", t("repo.busy.message.anotherRunning"));
-          return false;
-        },
-      ),
-    [notify, refresh, refreshStatus],
-  );
+  const { busy, cancel, cancelAction, run, runOp, undoRedo } = useGitActions({
+    repo,
+    active,
+    gate,
+    undoState,
+    refresh,
+    refreshStatus,
+    notify,
+    dialogs,
+    onConflicts: () => setSelected(WIP),
+  });
 
   const saveVisibility = useCallback(
     (next: Visibility) => {
@@ -505,44 +407,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     },
     [graph, selectRow, notify],
   );
-
-  const undoRedo = useCallback(
-    async (redo: boolean) => {
-      if (!(redo ? undoState.redo : undoState.undo)) {
-        notify("info", redo ? t("repo.undo.message.nothingToRedo") : t("repo.undo.message.nothingToUndo"));
-        return;
-      }
-      await runGuarded(
-        gate,
-        async () => {
-          setBusy(redo ? t("repo.busy.status.redo") : t("repo.busy.status.undo"));
-          try {
-            notify("info", await (redo ? api.redo(repo) : api.undo(repo)));
-          } catch (e) {
-            notify("error", errorText(e));
-          } finally {
-            await refresh();
-            setBusy(null);
-          }
-        },
-        () => notify("info", t("repo.busy.message.anotherRunning")),
-      );
-    },
-    [repo, undoState, notify, refresh],
-  );
-
-  // Cmd+Z / Cmd+Shift+Z arrive from the app menu (see App) as window events.
-  useEffect(() => {
-    if (!active) return;
-    const onUndo = () => void undoRedo(false);
-    const onRedo = () => void undoRedo(true);
-    window.addEventListener("gitcrab:undo", onUndo);
-    window.addEventListener("gitcrab:redo", onRedo);
-    return () => {
-      window.removeEventListener("gitcrab:undo", onUndo);
-      window.removeEventListener("gitcrab:redo", onRedo);
-    };
-  }, [active, undoRedo]);
 
   const stageAll = useCallback(() => void runOp(() => api.stageAll(repo), undefined, "status"), [repo, runOp]);
   const unstageAll = useCallback(() => void runOp(() => api.unstageAll(repo), undefined, "status"), [repo, runOp]);
