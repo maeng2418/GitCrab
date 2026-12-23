@@ -1,5 +1,10 @@
 import { z } from "zod";
 import type { Prefs } from "./prefs";
+import { PREF_RANGES } from "./prefRanges";
+
+/** A number within its usable range, falling back to the default: a stored zoom of 0 would
+ * hide the whole window. z.number() already rejects NaN and non-finite values. */
+const inRange = (r: { min: number; max: number }, fallback: number) => z.number().min(r.min).max(r.max).catch(fallback);
 
 /**
  * Boundary schemas for data the app does not produce itself: GitHub's JSON and localStorage.
@@ -124,9 +129,9 @@ export const VisibilitySchema = z.looseObject({ solo: z.array(z.string()), hidde
  */
 export function prefsSchema(d: Prefs): z.ZodType<Prefs> {
   return z.looseObject({
-    autoFetchMinutes: z.number().catch(d.autoFetchMinutes),
+    autoFetchMinutes: inRange(PREF_RANGES.autoFetchMinutes, d.autoFetchMinutes),
     autoPrune: z.boolean().catch(d.autoPrune),
-    graphCommitLimit: z.number().catch(d.graphCommitLimit),
+    graphCommitLimit: inRange(PREF_RANGES.graphCommitLimit, d.graphCommitLimit),
     graphLazyLoad: z.boolean().catch(d.graphLazyLoad),
     rememberTabs: z.boolean().catch(d.rememberTabs),
     autoUpdateCheck: z.boolean().catch(d.autoUpdateCheck),
@@ -137,7 +142,7 @@ export function prefsSchema(d: Prefs): z.ZodType<Prefs> {
     sshKeys: z.array(z.string()).catch(d.sshKeys),
     language: z.enum(["ko", "en", "zh", "ja", "system"]).catch(d.language),
     theme: z.enum(["dark", "light", "system"]).catch(d.theme),
-    zoom: z.number().catch(d.zoom),
+    zoom: inRange(PREF_RANGES.zoom, d.zoom),
     showToolbarLabels: z.boolean().catch(d.showToolbarLabels),
     relativeDates: z.boolean().catch(d.relativeDates),
     graphAvatars: z.boolean().catch(d.graphAvatars),
@@ -157,17 +162,17 @@ export function prefsSchema(d: Prefs): z.ZodType<Prefs> {
     viewAllFiles: z.boolean().catch(d.viewAllFiles),
     layout: z
       .looseObject({
-        left: z.number().catch(d.layout.left),
-        side: z.number().catch(d.layout.side),
-        refs: z.number().catch(d.layout.refs),
-        graph: z.number().catch(d.layout.graph),
-        author: z.number().catch(d.layout.author),
-        date: z.number().catch(d.layout.date),
-        sha: z.number().catch(d.layout.sha),
-        messageBox: z.number().catch(d.layout.messageBox),
-        ghList: z.number().catch(d.layout.ghList),
-        ghSide: z.number().catch(d.layout.ghSide),
-        ghNav: z.number().catch(d.layout.ghNav),
+        left: inRange(PREF_RANGES.layout, d.layout.left),
+        side: inRange(PREF_RANGES.layout, d.layout.side),
+        refs: inRange(PREF_RANGES.layout, d.layout.refs),
+        graph: inRange(PREF_RANGES.layout, d.layout.graph),
+        author: inRange(PREF_RANGES.layout, d.layout.author),
+        date: inRange(PREF_RANGES.layout, d.layout.date),
+        sha: inRange(PREF_RANGES.layout, d.layout.sha),
+        messageBox: inRange(PREF_RANGES.layout, d.layout.messageBox),
+        ghList: inRange(PREF_RANGES.layout, d.layout.ghList),
+        ghSide: inRange(PREF_RANGES.layout, d.layout.ghSide),
+        ghNav: inRange(PREF_RANGES.layout, d.layout.ghNav),
       })
       .catch(d.layout),
     ghPanels: z.looseObject({ list: z.boolean().catch(d.ghPanels.list), side: z.boolean().catch(d.ghPanels.side) }).catch(d.ghPanels),
@@ -184,8 +189,8 @@ export function prefsSchema(d: Prefs): z.ZodType<Prefs> {
     pushAfterCommit: z.boolean().catch(d.pushAfterCommit),
     skipHooks: z.boolean().catch(d.skipHooks),
     stripComments: z.boolean().catch(d.stripComments),
-    diffFontSize: z.number().catch(d.diffFontSize),
-    tabSize: z.number().catch(d.tabSize),
+    diffFontSize: inRange(PREF_RANGES.diffFontSize, d.diffFontSize),
+    tabSize: inRange(PREF_RANGES.tabSize, d.tabSize),
     wordWrap: z.boolean().catch(d.wordWrap),
     showLineNumbers: z.boolean().catch(d.showLineNumbers),
     editorCommand: z.string().catch(d.editorCommand),

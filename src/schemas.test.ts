@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PREFS } from "./prefs";
+import { DEFAULT_PREFS, ZOOM_LEVELS } from "./prefs";
+import { PREF_RANGES } from "./prefRanges";
 import {
   GhCommentSchema,
   GhIssueSchema,
@@ -146,5 +147,48 @@ describe("prefsSchema", () => {
   });
   it("falls back to the whole default when a nested group is not an object", () => {
     expect(schema.parse({ layout: 5 }).layout).toEqual(DEFAULT_PREFS.layout);
+  });
+});
+
+describe("prefsSchema numeric ranges", () => {
+  const schema = prefsSchema(DEFAULT_PREFS);
+
+  it("falls back to the default for out-of-range numbers, keeping valid siblings", () => {
+    const parsed = schema.parse({ zoom: 0, graphCommitLimit: -1, tabSize: 0, autoFetchMinutes: 61, diffFontSize: 100, theme: "light" });
+    expect(parsed.zoom).toBe(DEFAULT_PREFS.zoom);
+    expect(parsed.graphCommitLimit).toBe(DEFAULT_PREFS.graphCommitLimit);
+    expect(parsed.tabSize).toBe(DEFAULT_PREFS.tabSize);
+    expect(parsed.autoFetchMinutes).toBe(DEFAULT_PREFS.autoFetchMinutes);
+    expect(parsed.diffFontSize).toBe(DEFAULT_PREFS.diffFontSize);
+    expect(parsed.theme).toBe("light");
+  });
+
+  it("rejects zoom above the largest step and non-finite numbers", () => {
+    expect(schema.parse({ zoom: 99 }).zoom).toBe(DEFAULT_PREFS.zoom);
+    expect(schema.parse({ zoom: NaN }).zoom).toBe(DEFAULT_PREFS.zoom);
+    expect(schema.parse({ zoom: Infinity }).zoom).toBe(DEFAULT_PREFS.zoom);
+    expect(schema.parse({ zoom: -Infinity }).zoom).toBe(DEFAULT_PREFS.zoom);
+  });
+
+  it("accepts the boundary values", () => {
+    const parsed = schema.parse({ zoom: 0.67, graphCommitLimit: 50000, tabSize: 8, autoFetchMinutes: 60, diffFontSize: 24 });
+    expect(parsed.zoom).toBe(0.67);
+    expect(parsed.graphCommitLimit).toBe(50000);
+    expect(parsed.tabSize).toBe(8);
+    expect(parsed.autoFetchMinutes).toBe(60);
+    expect(parsed.diffFontSize).toBe(24);
+  });
+
+  it("gives unusable panel widths their defaults, keeping usable siblings", () => {
+    const parsed = schema.parse({ layout: { left: 0, side: -5, ghList: 99999, messageBox: 120 } });
+    expect(parsed.layout.left).toBe(DEFAULT_PREFS.layout.left);
+    expect(parsed.layout.side).toBe(DEFAULT_PREFS.layout.side);
+    expect(parsed.layout.ghList).toBe(DEFAULT_PREFS.layout.ghList);
+    expect(parsed.layout.messageBox).toBe(120);
+  });
+
+  it("zoom bounds are the smallest and largest zoom step", () => {
+    expect(PREF_RANGES.zoom.min).toBe(ZOOM_LEVELS[0]);
+    expect(PREF_RANGES.zoom.max).toBe(ZOOM_LEVELS[ZOOM_LEVELS.length - 1]);
   });
 });
