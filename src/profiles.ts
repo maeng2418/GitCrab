@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { api } from "./api";
 import type { GitConfig } from "./types";
-import { lookup, resolveLanguage } from "./i18n";
+import { lookup, resolveLanguage, t } from "./i18n";
 import { ProfileSchema } from "./schemas";
 
 /**
@@ -132,10 +132,16 @@ export function useProfiles(): { profiles: Profile[]; active: Profile | null; sy
  * tool commits as it. Off: ~/.gitconfig is left alone and only git run by the app uses it.
  */
 export async function setSyncGitConfig(on: boolean): Promise<void> {
+  const active = list.find((p) => p.id === ACTIVE_PROFILE_ID);
+  // Turning sync on with an incomplete active profile would write a partial identity: refuse
+  // before changing anything, naming the missing fields.
+  if (on && active) {
+    const err = identitySwitchError(active, true);
+    if (err) throw err;
+  }
   syncGitConfig = on;
   storage?.setItem(SYNC_KEY, String(on));
   listeners.forEach((l) => l());
-  const active = list.find((p) => p.id === ACTIVE_PROFILE_ID);
   if (on && active) await writeGlobalIdentity(active);
 }
 
@@ -175,6 +181,26 @@ export async function writeGlobalSshKey(key: string | null): Promise<void> {
   if (change !== undefined) await api.setGitConfig(null, "global", "core.sshCommand", change);
 }
 
+/** With ~/.gitconfig sync on, both author fields are required before a profile can become active:
+ * an empty field would silently keep the previous profile's value, committing with one profile's
+ * name and another's email. With sync off an empty field falls back to the user's own config —
+ * the intended behavior — so nothing is missing. */
+export function missingIdentityFields(profile: Profile, sync: boolean): ("name" | "email")[] {
+  if (!sync) return [];
+  const missing: ("name" | "email")[] = [];
+  if (!profile.name.trim()) missing.push("name");
+  if (!profile.email.trim()) missing.push("email");
+  return missing;
+}
+
+/** The refusal for an incomplete profile under sync, naming the missing fields; null when fine. */
+export function identitySwitchError(profile: Profile, sync: boolean): Error | null {
+  const missing = missingIdentityFields(profile, sync);
+  if (missing.length === 0) return null;
+  const fields = missing.map((k) => t(k === "name" ? "prefs.profiles.label.authorName" : "prefs.profiles.label.email")).join(", ");
+  return new Error(t("profile.switch.error.incomplete", { fields }));
+}
+
 /** Global git config writes that make `profile` the author: [key, value | null (unset)]. Empty fields are left as they are. */
 export function identityChanges(profile: Profile, global: Record<string, string>): [string, string | null][] {
   const changes: [string, string | null][] = [];
@@ -197,6 +223,8 @@ export const identityApplied = (profile: Profile, config: GitConfig) => identity
 export async function switchProfile(id: string): Promise<void> {
   const target = list.find((p) => p.id === id);
   if (!target || id === ACTIVE_PROFILE_ID) return;
+  const err = identitySwitchError(target, syncGitConfig);
+  if (err) throw err;
   window.dispatchEvent(new Event(FLUSH_EVENT));
   if (syncGitConfig) await writeGlobalIdentity(target);
   storage?.setItem(ACTIVE_KEY, id);

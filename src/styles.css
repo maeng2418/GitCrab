@@ -2551,6 +2551,12 @@ body.resizing-y {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tab-profile-author {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .profile-list {
   display: flex;
   flex-direction: column;

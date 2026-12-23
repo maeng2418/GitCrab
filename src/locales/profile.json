@@ -33,6 +33,12 @@
     "zh": "~/.gitconfig 中的作者与此配置文件不同",
     "ja": "~/.gitconfig の作成者がこのプロファイルと異なります"
   },
+  "profile.switch.error.incomplete": {
+    "ko": "이 프로필은 {fields}이(가) 비어 있어 ~/.gitconfig 동기화가 켜진 상태에서는 전환할 수 없습니다. 이전 프로필의 값이 그대로 남기 때문입니다 — 환경설정 > 프로필에서 채워 주세요",
+    "en": "This profile's {fields} is empty, so it cannot become active while ~/.gitconfig sync is on — the previous profile's value would stay. Fill it in under Preferences > Profile",
+    "zh": "此配置文件的{fields}为空，在 ~/.gitconfig 同步开启时无法切换——否则会保留上一个配置文件的值。请在 设置 > 配置文件 中填写",
+    "ja": "このプロファイルは{fields}が空のため、~/.gitconfig 同期がオンでは切り替えられません——前のプロファイルの値が残ってしまいます。設定 > プロファイルで入力してください"
+  },
   "profile.switcher.title": { "ko": "프로필 전환", "en": "Switch profile", "zh": "切换配置文件", "ja": "プロファイルの切り替え" },
   "profile.switcher.label.unnamed": { "ko": "이름 없는 프로필", "en": "Unnamed profile", "zh": "未命名配置文件", "ja": "名前のないプロファイル" },
   "profile.switcher.action.reapply": {

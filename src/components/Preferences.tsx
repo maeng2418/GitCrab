@@ -4,6 +4,7 @@ import {
   addProfile,
   clearLocalIdentity,
   IDENTITY_EVENT,
+  missingIdentityFields,
   removeProfile,
   setSyncGitConfig,
   switchProfile,
@@ -686,6 +687,11 @@ export function Preferences({ activeRepo, initialSection, onClose, onError }: Pr
                   </label>
                   <GithubLogin account="" label={p.github ? t("prefs.profiles.action.loginOther") : t("prefs.profiles.action.login")} onLogin={(github) => edit({ github })} />
                 </div>
+                {syncGitConfig && missingIdentityFields(p, true).length > 0 && (
+                  <p className="profile-note" role="status">
+                    {t("prefs.profiles.message.incomplete")}
+                  </p>
+                )}
                 {isActive && p.github && shellToken && shellToken.login.toLowerCase() !== p.github.toLowerCase() && (
                   <p className="profile-note" role="status">
                     {tn("prefs.profiles.message.shellToken", {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseInline, parseMarkdown, toggleTask } from "./markdown";
+import { setLanguage } from "./i18n";
 
 describe("markdown", () => {
   it("parses inline marks without touching snake_case or code", () => {
@@ -82,5 +83,37 @@ describe("markdown", () => {
   });
   it("keeps line breaks inside a paragraph", () => {
     expect(parseMarkdown("a\nb")).toEqual([{ t: "p", children: ["a", { t: "br" }, "b"] }]);
+  });
+});
+
+describe("markdown code fidelity", () => {
+  it("keeps a fenced block verbatim: <br>, comments and <img> inside", () => {
+    const src = '```html\n<br>\n<!-- note -->\n<img src="https://x/y.png">\n```';
+    expect(parseMarkdown(src)).toEqual([{ t: "code", lang: "html", text: '<br>\n<!-- note -->\n<img src="https://x/y.png">' }]);
+  });
+
+  it("keeps inline code verbatim", () => {
+    expect(parseMarkdown('use `<br>` and `<img src="x">` here')).toEqual([
+      { t: "p", children: ["use ", { t: "code", text: "<br>" }, " and ", { t: "code", text: '<img src="x">' }, " here"] },
+    ]);
+  });
+
+  it("still cleans the same three outside code", () => {
+    setLanguage("en");
+    const blocks = parseMarkdown('<!-- hint -->\na<br>b\n\n<img src="https://x/y.png">');
+    expect(blocks[0]).toEqual({ t: "p", children: ["a", { t: "br" }, "b"] });
+    expect(blocks[1]).toEqual({ t: "p", children: [{ t: "link", href: "https://x/y.png", children: ["Image: Image"] }] });
+  });
+
+  it("a multi-line comment with backticks outside code disappears whole", () => {
+    expect(parseMarkdown("before\n<!-- a ` b\nc -->\nafter")).toEqual([
+      { t: "p", children: ["before"] },
+      { t: "p", children: ["after"] },
+    ]);
+  });
+
+  it("toggleTask still flips the rendered task, not one inside a fence", () => {
+    const src = "```\n- [ ] inside\n```\n- [ ] outside";
+    expect(toggleTask(src, 0)).toBe("```\n- [ ] inside\n```\n- [x] outside");
   });
 });

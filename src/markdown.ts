@@ -97,29 +97,35 @@ const cells = (line: string) =>
 const startsBlock = (line: string) => FENCE.test(line) || HEADING.test(line) || HR.test(line) || ITEM.test(line) || /^\s{0,3}>/.test(line);
 
 export function parseMarkdown(source: string): Block[] {
-  const text = source
-    .replace(/\r\n?/g, "\n")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi, (_, src: string) => `![${t("github.markdown.label.imageAlt")}](${src})`);
-  return parseBlocks(stripTags(text).split("\n"));
+  return parseBlocks(cleanHtml(source.replace(/\r\n?/g, "\n")).split("\n"));
 }
 
 /**
- * Drops HTML tags before parsing, so a tag whose attributes hold URLs (`<source srcset="https://…">`)
- * cannot leak through as text and links. Code fences and inline code keep their angle brackets.
+ * Cleans the HTML GitHub allows in descriptions, so a tag whose attributes hold URLs
+ * (`<source srcset="https://…">`) cannot leak through as text and links. Code fences and inline
+ * code keep every character as written: the comment, <br> and <img> rewrites run only outside
+ * them, in that order, before the tag stripping.
  */
-function stripTags(text: string): string {
+function cleanHtml(text: string): string {
   return text
     .split(/(^\s{0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^\s{0,3}(?:`{3,}|~{3,})\s*$)/m)
-    .map((block, i) =>
-      i % 2
-        ? block
-        : block
-            .split(/(`+[^`\n]*`+)/)
-            .map((part, j) => (j % 2 ? part : part.replace(/<\/?[a-zA-Z][^>]*>/g, "")))
-            .join(""),
-    )
+    .map((block, i) => {
+      if (i % 2) return block;
+      // Comments first, on the whole non-fence segment: they can span lines and hold backticks,
+      // which would fragment them across the inline-code split below.
+      const noComments = block.replace(/<!--[\s\S]*?-->/g, "");
+      return noComments
+        .split(/(`+[^`\n]*`+)/)
+        .map((part, j) =>
+          j % 2
+            ? part
+            : part
+                .replace(/<br\s*\/?>/gi, "\n")
+                .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi, (_, src: string) => `![${t("github.markdown.label.imageAlt")}](${src})`)
+                .replace(/<\/?[a-zA-Z][^>]*>/g, ""),
+        )
+        .join("");
+    })
     .join("");
 }
 
