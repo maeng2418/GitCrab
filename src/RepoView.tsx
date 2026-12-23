@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
-import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
-import { t, type Key } from "./i18n";
-import { isOverlayOpen } from "./overlayGuard";
+import { t } from "./i18n";
 import { createBusyGate } from "./busyGate";
-import type { CommitDetail, FileChange, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, RemoteBranch, Stash, Tag, Visibility } from "./types";
+import type { FileChange, GraphRow, RebaseStep } from "./types";
 import { useEvent } from "./useEvent";
-import { LruCache } from "./lruCache";
 import { GraphView } from "./components/GraphView";
 import { CommitSearch } from "./components/CommitSearch";
 import { searchRows } from "./commitSearch";
@@ -21,70 +18,35 @@ import { Resizer } from "./components/Resizer";
 import { InteractiveRebase } from "./components/InteractiveRebase";
 import { DEFAULT_PREFS } from "./prefs";
 import { Toolbar, type PullChoice } from "./components/Toolbar";
-import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
-import type { Identity } from "./authors";
-import { appAuthor, effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./profiles";
-import { canonicalRepo, githubRepo, type Gh } from "./github";
+import { appAuthor, useProfiles } from "./profiles";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
+import { GithubPanel } from "./components/github/GithubPanel";
 import { GH_REFRESH, GhActive } from "./components/github/shared";
 import { errorText } from "./errors";
-import { VisibilitySchema } from "./schemas";
-import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext } from "./repoMenus";
-import { fileMenu, type FileMenuContext } from "./fileMenus";
 import { FileHistoryDialog } from "./components/FileHistoryDialog";
 import { FileBlameDialog } from "./components/FileBlameDialog";
 import { FileEditDialog } from "./components/FileEditDialog";
+import { OperationBanner } from "./repo/OperationBanner";
+import { Toasts } from "./repo/Toasts";
 import { useAutoFetch } from "./repo/useAutoFetch";
 import { useChangePoll } from "./repo/useChangePoll";
+import { useCommitDetail } from "./repo/useCommitDetail";
 import { useDiff } from "./repo/useDiff";
 import { useGitActions } from "./repo/useGitActions";
+import { useIdentity } from "./repo/useIdentity";
+import { useLeftPanel } from "./repo/useLeftPanel";
+import { useRefMenus } from "./repo/useRefMenus";
+import { useRepoGithub } from "./repo/useRepoGithub";
 import { useRepoShortcuts } from "./repo/useRepoShortcuts";
 import { useRepoState } from "./repo/useRepoState";
 import { useToasts } from "./repo/useToasts";
+import { useVisibility } from "./repo/useVisibility";
+import { useWorkingFiles } from "./repo/useWorkingFiles";
+import { WIP } from "./repo/wip";
 
-const WIP = "WIP";
 // Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
 const EMPTY_ROWS: GraphRow[] = [];
-
-// One whole sentence per operation: word order and particles differ by language.
-const OPERATION_STATUS: Record<Operation, Key> = {
-  merge: "repo.operation.status.merge",
-  rebase: "repo.operation.status.rebase",
-  "cherry-pick": "repo.operation.status.cherryPick",
-  revert: "repo.operation.status.revert",
-};
-
-/** A merge has no "continue": committing completes it. */
-const OPERATION_CONTINUE: Record<Exclude<Operation, "merge">, Key> = {
-  rebase: "repo.operation.action.continueRebase",
-  "cherry-pick": "repo.operation.action.continueCherryPick",
-  revert: "repo.operation.action.continueRevert",
-};
-
-const OPERATION_ABORT: Record<Operation, Key> = {
-  merge: "repo.operation.action.abortMerge",
-  rebase: "repo.operation.action.abortRebase",
-  "cherry-pick": "repo.operation.action.abortCherryPick",
-  revert: "repo.operation.action.abortRevert",
-};
-
-const OPERATION_ABORT_CONFIRM: Record<Operation, Key> = {
-  merge: "repo.operation.confirm.abortMerge",
-  rebase: "repo.operation.confirm.abortRebase",
-  "cherry-pick": "repo.operation.confirm.abortCherryPick",
-  revert: "repo.operation.confirm.abortRevert",
-};
-
-function loadVisibility(repo: string): Visibility {
-  try {
-    const v = VisibilitySchema.safeParse(JSON.parse(localStorage.getItem(`gitcrab.vis:${repo}`) ?? "{}"));
-    return v.success ? v.data : { solo: [], hidden: [] };
-  } catch {
-    return { solo: [], hidden: [] };
-  }
-}
 
 interface Props {
   repo: string;
@@ -95,71 +57,19 @@ interface Props {
 
 export function RepoView({ repo, active, onUnavailable }: Props) {
   const { prefs, update } = usePrefs();
-  const openMenu = useContextMenu();
   const dialogs = useDialogs();
-  // GitHub screens (pull requests, issues, Actions) replace the graph while a route is set.
   const { active: profile, syncGitConfig } = useProfiles();
   const { authorName, authorEmail } = appAuthor(profile, syncGitConfig);
-  const [slug, setSlug] = useState<[string, string] | null>(null);
-  const [ghRoute, setGhRoute] = useState<GhRoute | null>(null);
-  useEffect(() => {
-    let stale = false;
-    githubRepo(repo)
-      .then((s) => !stale && setSlug(s))
-      .catch(() => {});
-    return () => {
-      stale = true;
-    };
-  }, [repo]);
-  const githubAccount = profile?.github?.trim() || null;
-  // The remote URL may predate a rename; ask GitHub for the current name before using it.
-  const [canonical, setCanonical] = useState<{ from: string; slug: [string, string] } | null>(null);
-  const slugKey = slug ? `${slug[0]}/${slug[1]}@${githubAccount ?? ""}` : "";
-  useEffect(() => {
-    if (!slug) return;
-    let stale = false;
-    canonicalRepo({ owner: slug[0], name: slug[1], account: githubAccount })
-      .then((current) => !stale && setCanonical({ from: slugKey, slug: current }))
-      .catch(() => {});
-    return () => {
-      stale = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slugKey]);
-  const resolved = canonical?.from === slugKey ? canonical.slug : slug;
-  const [ghOwner, ghName] = resolved ?? ["", ""];
-  const gh = useMemo<Gh | null>(() => (ghOwner ? { owner: ghOwner, name: ghName, account: githubAccount } : null), [ghOwner, ghName, githubAccount]);
-  // Stable element: the left panel is memoised and must not re-render on every graph update.
-  const githubNav = useMemo(() => (gh ? <GithubNav gh={gh} route={ghRoute} onRoute={setGhRoute} /> : undefined), [gh, ghRoute]);
-  useEffect(() => {
-    if (!ghRoute || !active) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      // Escape inside a field belongs to that field; the top overlay (Preferences included) closes itself.
-      if (e.key === "Escape" && !isOverlayOpen() && !el?.closest("input, textarea, select")) setGhRoute(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [ghRoute, active]);
+  const { gh, route: ghRoute, setRoute: setGhRoute, nav: githubNav } = useRepoGithub({ repo, active, account: profile?.github?.trim() || null });
   const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState<CommitDetail | null>(null);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  // Bumped by the panel's Retry button to re-run the detail effect.
-  const [detailEpoch, setDetailEpoch] = useState(0);
-  const [visibility, setVisibility] = useState<Visibility>(() => loadVisibility(repo));
-  const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
+  const { visibility, soloed, hidden, toggleSolo, toggleHidden, clearSolo } = useVisibility(repo);
   const [filter, setFilter] = useState("");
-  const [me, setMe] = useState<Identity | null>(null);
   const [hoverSha, setHoverSha] = useState<string | null>(null);
   const [search, setSearch] = useState<{ query: string; focusKey: number } | null>(null);
   // Lives here so the WIP row and the staging panel edit the same message, and it survives switching commits.
   const [draft, setDraft] = useState<CommitDraft>(() => templateDraft(prefs));
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
-  // File History / File Blame / Edit file, opened from a changed file's context menu.
-  const [fileDialog, setFileDialog] = useState<{ kind: "history" | "blame" | "edit"; path: string } | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
-  // Per-repo caches (one RepoView per repo); a sha's details and per-file diff are immutable.
-  const detailCache = useRef(new LruCache<string, CommitDetail>(200));
   // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
   // commit) starts the moment the previous finally releases the gate. The background loops read it too.
   const [gate] = useState(createBusyGate);
@@ -176,21 +86,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     onStatus: () => statusApplied(),
   });
 
-  // Effective author identity (local config overrides global); re-read when the tab gains focus.
-  useEffect(() => {
-    if (!active) return;
-    const read = () =>
-      api
-        .gitConfig(repo)
-        .then((c) => setMe(effectiveIdentity(c, { authorName, authorEmail })))
-        .catch(() => setMe(null));
-    void read();
-    // A profile switch changes who "me" is.
-    window.addEventListener(IDENTITY_EVENT, read);
-    return () => window.removeEventListener(IDENTITY_EVENT, read);
-  }, [repo, active, authorName, authorEmail]);
+  const me = useIdentity({ repo, active, authorName, authorEmail });
 
-  useChangePoll({ active, gate: gate, fingerprint, syncIfChanged });
+  useChangePoll({ active, gate, fingerprint, syncIfChanged });
 
   useAutoFetch({
     repo,
@@ -215,80 +113,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     onConflicts: () => setSelected(WIP),
   });
 
-  const saveVisibility = useCallback(
-    (next: Visibility) => {
-      localStorage.setItem(`gitcrab.vis:${repo}`, JSON.stringify(next));
-      setVisibility(next);
-    },
-    [repo],
-  );
-  const soloed = useMemo(() => new Set(visibility.solo), [visibility]);
-  const hidden = useMemo(() => new Set(visibility.hidden), [visibility]);
-  const toggleSolo = useCallback(
-    (full: string) => saveVisibility({ ...visibility, solo: soloed.has(full) ? visibility.solo.filter((r) => r !== full) : [...visibility.solo, full] }),
-    [visibility, soloed, saveVisibility],
-  );
-  const toggleHidden = useCallback(
-    (full: string) => saveVisibility({ ...visibility, hidden: hidden.has(full) ? visibility.hidden.filter((r) => r !== full) : [...visibility.hidden, full] }),
-    [visibility, hidden, saveVisibility],
-  );
-
   const current = graph?.branch ?? null;
-  const menuCtx: MenuContext = useMemo(
-    () => ({
-      current,
-      head: graph?.head ?? null,
-      run,
-      dialogs,
-      copy: (text, message) => {
-        void navigator.clipboard.writeText(text);
-        notify("info", message);
-      },
-      isSoloed: (r) => soloed.has(r),
-      isHidden: (r) => hidden.has(r),
-      toggleSolo,
-      toggleHidden,
-      interactiveRebase: setRebaseBase,
-    }),
-    [current, graph?.head, run, dialogs, notify, soloed, hidden, toggleSolo, toggleHidden],
-  );
-  const f = useMemo(() => flows(menuCtx), [menuCtx]);
+  const refMenus = useRefMenus({ graph, refs, run, dialogs, notify, visibility: { soloed, hidden, toggleSolo, toggleHidden }, interactiveRebase: setRebaseBase });
+  const f = refMenus.flows;
 
-  // Commit details for the selected row.
-  useEffect(() => {
-    setDetailError(null);
-    if (!selected || selected === WIP) {
-      setDetail(null);
-      return;
-    }
-    const hit = detailCache.current.get(selected);
-    if (hit) {
-      setDetail(hit);
-      return;
-    }
-    let stale = false;
-    setDetail(null);
-    // Wait briefly so commits passed over during key-repeat are never requested.
-    const timer = setTimeout(() => {
-      api
-        .commitDetail(repo, selected)
-        .then((d) => {
-          detailCache.current.set(selected, d);
-          if (!stale) setDetail(d);
-        })
-        .catch((e) => {
-          if (stale) return;
-          const message = errorText(e);
-          notify("error", message);
-          // Without this the panel would say "Loading" forever: show the error with a retry.
-          setDetailError(message);
-        });
-    }, 60);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
-  }, [repo, selected, detailEpoch, notify]);
+  const { detail, error: detailError, retry: retryDetail } = useCommitDetail({ repo, selected, notify });
 
   const {
     target: diffTarget,
@@ -302,10 +131,13 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     statusApplied,
   } = useDiff({ repo, active, status, notify });
 
-  const selectRow = useCallback((sha: string) => {
-    setSelected(sha);
-    setDiffTarget((t) => (t && (sha === WIP ? t.kind === "working" : t.kind === "commit" && t.sha === sha) ? t : null));
-  }, []);
+  const selectRow = useCallback(
+    (sha: string) => {
+      setSelected(sha);
+      setDiffTarget((t) => (t && (sha === WIP ? t.kind === "working" : t.kind === "commit" && t.sha === sha) ? t : null));
+    },
+    [setDiffTarget],
+  );
 
   const jumpTo = useCallback(
     (sha: string) => {
@@ -315,8 +147,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [graph, selectRow, notify],
   );
 
-  const stageAll = useCallback(() => void runOp(() => api.stageAll(repo), undefined, "status"), [repo, runOp]);
-  const unstageAll = useCallback(() => void runOp(() => api.unstageAll(repo), undefined, "status"), [repo, runOp]);
+  const files = useWorkingFiles({ repo, gate, status, target: diffTarget, setTarget: setDiffTarget, run, runOp, refreshStatus, dialogs, notify });
+  const { fileDialog, setFileDialog, stageAll, unstageAll } = files;
 
   const pull = useCallback(
     (choice: PullChoice, makeDefault: boolean) => {
@@ -324,22 +156,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       void run(choice === "fetch" ? { type: "fetch", prune: prefs.autoPrune } : { type: "pull", mode: choice });
     },
     [run, update, prefs.autoPrune],
-  );
-
-  const commit = useCallback(
-    async (message: string, stageAllFirst: boolean) => {
-      const ok = await runOp(async () => {
-        if (stageAllFirst) await api.stageAll(repo);
-        await api.commit(repo, message, { noVerify: prefs.skipHooks, stripComments: prefs.stripComments });
-        setDiffTarget(null);
-      }, t("repo.busy.status.commit"));
-      if (ok) {
-        notify("info", t("repo.commit.message.done"));
-        if (prefs.pushAfterCommit) await run({ type: "push" });
-      }
-      return ok;
-    },
-    [repo, runOp, run, notify, prefs.skipHooks, prefs.stripComments, prefs.pushAfterCommit],
   );
 
   const external = useCallback(
@@ -350,25 +166,13 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [repo, prefs.editorCommand, prefs.terminalApp, notify],
   );
 
-  // An open diff takes the left panel's room; closing it brings the panel back unless the user had
-  // closed it themselves. Toggling while a diff shows only lasts for that diff.
-  const diffShowing = !!diffTarget && !(ghRoute && gh);
-  const [leftOverDiff, setLeftOverDiff] = useState(false);
-  if (!diffShowing && leftOverDiff) setLeftOverDiff(false);
-  const leftShown = diffShowing ? leftOverDiff : leftOpen;
-  const toggleLeft = useEvent(() => {
-    if (diffShowing) return setLeftOverDiff((o) => !o);
-    setLeftOpen((o) => {
-      localStorage.setItem("gitcrab.leftPanel", o ? "closed" : "open");
-      return !o;
-    });
-  });
+  const { leftShown, toggleLeft } = useLeftPanel(!!diffTarget && !(ghRoute && gh));
 
   // Find-in-graph (Cmd/Ctrl+F): the graph must be showing, so an open diff is closed.
   const openSearch = useCallback(() => {
     setDiffTarget(null);
     setSearch((s) => ({ query: s?.query ?? "", focusKey: (s?.focusKey ?? 0) + 1 }));
-  }, []);
+  }, [setDiffTarget]);
   const matches = useMemo(() => (search && graph ? searchRows(graph.rows, search.query) : []), [search?.query, graph]); // eslint-disable-line react-hooks/exhaustive-deps
   const matchSet = useMemo(() => (search?.query.trim() ? new Set(matches) : null), [matches, search?.query]);
 
@@ -396,9 +200,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Stable callbacks for the memoized panels: identity never changes, the latest closure is always called.
   const rowMenu = useEvent((e: React.MouseEvent, row: GraphRow) => {
     selectRow(row.sha);
-    // A stash row is not a commit to branch from or cherry-pick: it gets the stash actions.
-    if (row.stash != null) openMenu(e, stashMenu(menuCtx, { index: row.stash, sha: row.sha, message: row.subject }));
-    else openMenu(e, commitMenu(menuCtx, row, stageAll, unstageAll));
+    refMenus.onRowMenu(e, row, stageAll, unstageAll);
   });
   // Picking a branch, tag or stash in the left panel means "show me the graph", also from a GitHub screen.
   const onSelectSha = useEvent((sha: string) => {
@@ -410,130 +212,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     if (graph?.rows.some((r) => r.sha === sha)) setFileDialog(null);
     onSelectSha(sha);
   });
-  const onCheckoutLocal = useEvent((b: LocalBranch) => void run({ type: "checkout", target: b.name }));
-  const onCheckoutRemote = useEvent((r: RemoteBranch) => void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch }));
-  const onLocalMenu = useEvent((e: React.MouseEvent, b: LocalBranch) => openMenu(e, localBranchMenu(menuCtx, b)));
-  const onRemoteMenu = useEvent((e: React.MouseEvent, r: RemoteBranch) => openMenu(e, remoteBranchMenu(menuCtx, r)));
-  const onTagMenu = useEvent((e: React.MouseEvent, t: Tag) => openMenu(e, tagMenu(menuCtx, t)));
-  const onStashMenu = useEvent((e: React.MouseEvent, s: Stash) => openMenu(e, stashMenu(menuCtx, s)));
-  const onToggleSolo = useEvent((full: string) => toggleSolo(full));
-  const onToggleHidden = useEvent((full: string) => toggleHidden(full));
-  const onRefDoubleClick = useEvent((ref: RefLabel) => {
-    if (ref.kind === "local" && !ref.isHead) void run({ type: "checkout", target: ref.name });
-    else if (ref.kind === "remote") {
-      const r = refs?.remotes.find((x) => x.name === ref.name);
-      if (r) void run({ type: "checkoutRemote", remote: r.remote, branch: r.branch });
-    }
-  });
   const onLoadMore = useEvent(() => loadMore());
   const onWipSummary = useEvent((summary: string) => setDraft((d) => ({ ...d, summary })));
-  const onExternal = useEvent(() => {
-    if (!diffTarget) return;
-    api
-      .openDiffTool(
-        repo,
-        prefs.diffTool,
-        diffTarget.kind === "working"
-          ? { kind: "working", path: diffTarget.file.path, staged: diffTarget.staged }
-          : { kind: "commit", sha: diffTarget.sha, path: diffTarget.file.path },
-      )
-      .catch((e) => notify("error", errorText(e)));
-  });
-  const onHunk = useEvent((i: number) => {
-    if (diffTarget?.kind !== "working") return;
-    void runOp(() => api.applyHunk(repo, diffTarget.file.path, i, diffTarget.staged), undefined, "status");
-  });
-  const onFile = useEvent(() => {
-    if (diffTarget?.kind !== "working") return;
-    void runOp(() => (diffTarget.staged ? api.unstage(repo, [diffTarget.file.path]) : api.stage(repo, [diffTarget.file.path])), undefined, "status");
-  });
-  const onOpenWorkingFile = useEvent((file: FileChange, staged: boolean) => setDiffTarget({ kind: "working", file, staged }));
-  const onStage = useEvent((paths: string[]) => void runOp(() => api.stage(repo, paths), undefined, "status"));
-  const onUnstage = useEvent((paths: string[]) => void runOp(() => api.unstage(repo, paths), undefined, "status"));
-  const onStageAll = useEvent(() => stageAll());
-  const onUnstageAll = useEvent(() => unstageAll());
-  const onCommit = useEvent((message: string, stageAllFirst: boolean) => commit(message, stageAllFirst));
-  const onDiscardAll = useEvent(async () => {
-    if (!status) return;
-    const n = new Set([...status.staged, ...status.unstaged, ...status.conflicted].map((f) => f.path)).size;
-    const ok = await dialogs.confirm({
-      title: t("repo.discardAll.confirm", { n }),
-      message: t("repo.discardAll.help"),
-      confirmLabel: t("repo.discardAll.action"),
-      danger: true,
-    });
-    if (ok) {
-      setDiffTarget(null);
-      await run({ type: "discardAll" });
-    }
-  });
-  const onMergeTool = useEvent((path: string) => {
-    notify("info", t("repo.mergeTool.message.opening"));
-    api.openMergeTool(repo, prefs.mergeTool, path).catch((e) => notify("error", errorText(e)));
-  });
-  const onIgnore = useEvent((patterns: string[]) =>
-    runOp(
-      async () => {
-        await api.ignoreFiles(repo, patterns);
-        notify("info", t("menu.file.message.ignored", { pattern: patterns.join(", ") }));
-      },
-      undefined,
-      "status",
-    ),
-  );
-  const onDeleteFile = useEvent((path: string) => runOp(() => api.deleteFile(repo, path), undefined, "status"));
-  const onSavePatch = useEvent(async (path: string, untracked: boolean) => {
-    const name = path.split("/").pop() ?? path;
-    try {
-      const dest = await save({ defaultPath: `${name}.patch`, filters: [{ name: "Patch", extensions: ["patch", "diff"] }] });
-      if (!dest) return;
-      await api.saveFilePatch(repo, path, untracked, dest);
-      notify("info", t("menu.file.message.patchSaved", { path: dest }));
-    } catch (e) {
-      notify("error", errorText(e));
-    }
-  });
-  const fileMenuCtx: FileMenuContext = useMemo(
-    () => ({
-      repo,
-      run,
-      dialogs,
-      copy: (text, message) => {
-        void navigator.clipboard.writeText(text);
-        notify("info", message);
-      },
-      stage: (paths) => onStage(paths),
-      unstage: (paths) => onUnstage(paths),
-      runOp: (op) => runOp(op, undefined, "status"),
-      ignore: (patterns) => onIgnore(patterns),
-      deleteFile: (path) => void onDeleteFile(path),
-      savePatch: (path, untracked) => void onSavePatch(path, untracked),
-      openDiffTool: (path, staged) => api.openDiffTool(repo, prefs.diffTool, { kind: "working", path, staged }).catch((e) => notify("error", errorText(e))),
-      openExternal: (path, kind) => api.openFileExternal(repo, path, kind, kind === "editor" ? prefs.editorCommand : undefined).catch((e) => notify("error", errorText(e))),
-      openHistory: (path) => setFileDialog({ kind: "history", path }),
-      openBlame: (path) => setFileDialog({ kind: "blame", path }),
-      openEdit: (path) => setFileDialog({ kind: "edit", path }),
-    }),
-    [repo, run, dialogs, notify, runOp, onStage, onUnstage, onIgnore, onDeleteFile, onSavePatch, prefs.diffTool, prefs.editorCommand],
-  );
-  const onFileMenu = useEvent((e: React.MouseEvent, file: FileChange, staged: boolean) => {
-    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!status?.operation, gate.held()));
-  });
-  const onFileEdited = useEvent(() => {
-    notify("info", t("file.edit.message.saved", { path: fileDialog?.path ?? "" }));
-    void refreshStatus();
-  });
-  const onConflictMergeTool = useEvent(() => {
-    if (diffTarget) onMergeTool(diffTarget.file.path);
-  });
-  const onConfirmRestore = useEvent(() =>
-    dialogs.confirm({
-      title: t("repo.restoreConflict.confirm"),
-      message: t("repo.restoreConflict.help"),
-      confirmLabel: t("repo.restoreConflict.action"),
-      danger: true,
-    }),
-  );
   const onToastError = useEvent((message: string) => notify("error", message));
   const onOpenCommitFile = useEvent((file: FileChange) => {
     if (selected) setDiffTarget({ kind: "commit", sha: selected, file });
@@ -587,39 +267,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           }}
           onSearch={openSearch}
         />
-        {op && (
-          <div className="op-banner" role="status">
-            <strong>{t(OPERATION_STATUS[op])}</strong>
-            <span>
-              {status!.conflicted.length > 0
-                ? t("repo.operation.help.conflicts", { n: status!.conflicted.length })
-                : op === "merge"
-                  ? t("repo.operation.help.resolvedMerge")
-                  : t("repo.operation.help.resolved")}
-            </span>
-            <span className="spacer" />
-            {op !== "merge" && (
-              <button className="btn small primary" disabled={!!busy} onClick={() => void run({ type: "continueOperation" })}>
-                {t(OPERATION_CONTINUE[op])}
-              </button>
-            )}
-            <button
-              className="btn small"
-              disabled={!!busy}
-              onClick={async () => {
-                const ok = await dialogs.confirm({
-                  title: t(OPERATION_ABORT_CONFIRM[op]),
-                  message: t("repo.operation.help.abort"),
-                  confirmLabel: t(OPERATION_ABORT[op]),
-                  danger: true,
-                });
-                if (ok) await run({ type: "abortOperation" });
-              }}
-            >
-              {t(OPERATION_ABORT[op])}
-            </button>
-          </div>
-        )}
+        {op && <OperationBanner operation={op} conflicts={status!.conflicted.length} busy={!!busy} run={run} />}
         <main className="main" style={{ ["--left-w" as string]: `${prefs.layout.left}px`, ["--side-w" as string]: `${prefs.layout.side}px` }}>
           {leftShown && (
             <LeftPanel
@@ -630,15 +278,15 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               onFilter={setFilter}
               soloed={soloed}
               hidden={hidden}
-              onToggleSolo={onToggleSolo}
-              onToggleHidden={onToggleHidden}
+              onToggleSolo={refMenus.onToggleSolo}
+              onToggleHidden={refMenus.onToggleHidden}
               onSelectSha={onSelectSha}
-              onCheckoutLocal={onCheckoutLocal}
-              onCheckoutRemote={onCheckoutRemote}
-              onLocalMenu={onLocalMenu}
-              onRemoteMenu={onRemoteMenu}
-              onTagMenu={onTagMenu}
-              onStashMenu={onStashMenu}
+              onCheckoutLocal={refMenus.onCheckoutLocal}
+              onCheckoutRemote={refMenus.onCheckoutRemote}
+              onLocalMenu={refMenus.onLocalMenu}
+              onRemoteMenu={refMenus.onRemoteMenu}
+              onTagMenu={refMenus.onTagMenu}
+              onStashMenu={refMenus.onStashMenu}
               onHoverSha={setHoverSha}
               github={githubNav}
             />
@@ -678,7 +326,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                     <span>
                       Solo: <strong>{soloLabels.join(", ")}</strong>
                     </span>
-                    <button className="btn small" onClick={() => saveVisibility({ ...visibility, solo: [] })}>
+                    <button className="btn small" onClick={clearSolo}>
                       {t("repo.solo.action.clear")}
                     </button>
                   </div>
@@ -704,9 +352,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                     epoch={diffEpoch}
                     busy={!!busy}
                     onClose={onCloseDiff}
-                    onResolved={onFile}
-                    onMergeTool={onConflictMergeTool}
-                    onConfirmRestore={onConfirmRestore}
+                    onResolved={files.onFile}
+                    onMergeTool={files.onConflictMergeTool}
+                    onConfirmRestore={files.onConfirmRestore}
                     onError={onToastError}
                   />
                 ) : diffTarget ? (
@@ -721,9 +369,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                     full={diffFull}
                     onFull={setDiffFull}
                     onClose={onCloseDiff}
-                    onExternal={onExternal}
-                    onHunk={diffTarget.kind === "working" ? onHunk : undefined}
-                    onFile={diffTarget.kind === "working" ? onFile : undefined}
+                    onExternal={files.onExternal}
+                    onHunk={diffTarget.kind === "working" ? files.onHunk : undefined}
+                    onFile={diffTarget.kind === "working" ? files.onFile : undefined}
                   />
                 ) : (
                   <GraphView
@@ -735,7 +383,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                     selected={selected}
                     onSelect={selectRow}
                     onRowContextMenu={rowMenu}
-                    onRefDoubleClick={onRefDoubleClick}
+                    onRefDoubleClick={refMenus.onRefDoubleClick}
                     truncated={graph?.truncated ?? false}
                     loadingMore={loadingMore}
                     onLoadMore={onLoadMore}
@@ -764,24 +412,24 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                     branch={current}
                     busy={!!busy}
                     activePath={stagingActivePath}
-                    onOpenFile={onOpenWorkingFile}
-                    onStage={onStage}
-                    onUnstage={onUnstage}
-                    onStageAll={onStageAll}
-                    onUnstageAll={onUnstageAll}
-                    onCommit={onCommit}
+                    onOpenFile={files.onOpenWorkingFile}
+                    onStage={files.onStage}
+                    onUnstage={files.onUnstage}
+                    onStageAll={files.onStageAll}
+                    onUnstageAll={files.onUnstageAll}
+                    onCommit={files.onCommit}
                     draft={draft}
                     onDraft={setDraft}
-                    onDiscardAll={onDiscardAll}
-                    onMergeTool={onMergeTool}
-                    onFileMenu={onFileMenu}
+                    onDiscardAll={files.onDiscardAll}
+                    onMergeTool={files.onMergeTool}
+                    onFileMenu={files.onFileMenu}
                   />
                 ) : selected && selected !== WIP ? (
                   <CommitPanel
                     repo={repo}
                     detail={detail}
                     detailError={detailError}
-                    onRetryDetail={() => setDetailEpoch((n) => n + 1)}
+                    onRetryDetail={retryDetail}
                     activePath={commitActivePath}
                     onOpenFile={onOpenCommitFile}
                     onSelectCommit={onSelectSha}
@@ -802,7 +450,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         </main>
         {fileDialog?.kind === "history" && <FileHistoryDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
         {fileDialog?.kind === "blame" && <FileBlameDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
-        {fileDialog?.kind === "edit" && <FileEditDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSaved={onFileEdited} />}
+        {fileDialog?.kind === "edit" && <FileEditDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSaved={files.onFileEdited} />}
         {rebaseBase && (
           <InteractiveRebase
             repo={repo}
@@ -814,16 +462,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
             }}
           />
         )}
-        <div className="toasts" aria-live="polite">
-          {toasts.map((t) => (
-            <div key={t.id} className={clsx("toast", t.kind)} role={t.kind === "error" ? "alert" : "status"}>
-              <pre>{t.message}</pre>
-              <button className="btn ghost small" onClick={() => dismiss(t.id)}>
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
+        <Toasts toasts={toasts} dismiss={dismiss} />
       </div>
     </GhActive.Provider>
   );
