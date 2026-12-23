@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NumberInput } from "./Preferences";
+import { NumberInput } from "./fields";
 
 beforeEach(() => {
   document.body.innerHTML = "";
