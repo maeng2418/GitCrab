@@ -112,15 +112,29 @@ pub fn load_passive(repo: &Path) -> GitResult<Status> {
 }
 
 fn load_with(repo: &Path, envs: &[(&str, &str)]) -> GitResult<Status> {
-    let raw = git::run_env(repo, &["status", "--porcelain=v2", "-z", "--untracked-files=all"], envs)?;
-    let mut st = parse(&raw);
+    let mut st = scan(repo, envs)?;
     if let Ok(dir) = git::git_dir(repo) {
-        st.operation = operation(&dir).map(String::from);
-        if st.operation.is_some() {
-            st.operation_message = pending_message(&dir);
-        }
+        add_operation(&mut st, &dir);
     }
     Ok(st)
+}
+
+/// [`load`] or [`load_passive`] for a caller that knows the git dir already.
+pub fn load_in(repo: &Path, git_dir: &Path, passive: bool) -> GitResult<Status> {
+    let mut st = scan(repo, if passive { &[("GIT_OPTIONAL_LOCKS", "0")] } else { &[] })?;
+    add_operation(&mut st, git_dir);
+    Ok(st)
+}
+
+fn scan(repo: &Path, envs: &[(&str, &str)]) -> GitResult<Status> {
+    git::run_env(repo, &["status", "--porcelain=v2", "-z", "--untracked-files=all"], envs).map(|raw| parse(&raw))
+}
+
+fn add_operation(st: &mut Status, git_dir: &Path) {
+    st.operation = operation(git_dir).map(String::from);
+    if st.operation.is_some() {
+        st.operation_message = pending_message(git_dir);
+    }
 }
 
 pub fn stage(repo: &Path, paths: &[String]) -> GitResult<()> {

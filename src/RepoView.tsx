@@ -4,32 +4,10 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
-import { planRefresh, wipFlipped } from "./refreshPlan";
 import { isOverlayOpen } from "./overlayGuard";
 import { createBusyGate, runGuarded } from "./busyGate";
 import { nextDiffState, sameDiffTarget } from "./diffState";
-import { latestOnly } from "./latestOnly";
-import type {
-  Action,
-  UndoState,
-  CommitDetail,
-  DiffTarget,
-  FileChange,
-  FileDiff,
-  Graph,
-  GraphRow,
-  LocalBranch,
-  Operation,
-  RebaseStep,
-  RefLabel,
-  Refs,
-  RemoteBranch,
-  Stash,
-  Status,
-  Tag,
-  Visibility,
-  Fingerprint,
-} from "./types";
+import type { Action, CommitDetail, DiffTarget, FileChange, FileDiff, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, RemoteBranch, Stash, Tag, Visibility } from "./types";
 import { useEvent } from "./useEvent";
 import { LruCache } from "./lruCache";
 import { GraphView } from "./components/GraphView";
@@ -43,7 +21,6 @@ import { LeftPanel } from "./components/LeftPanel";
 import { Resizer } from "./components/Resizer";
 import { InteractiveRebase } from "./components/InteractiveRebase";
 import { DEFAULT_PREFS } from "./prefs";
-import { pollDelay } from "./pollDelay";
 import { Toolbar, type PullChoice } from "./components/Toolbar";
 import { useContextMenu } from "./components/ContextMenu";
 import { useDialogs } from "./components/Dialogs";
@@ -52,8 +29,7 @@ import { appAuthor, effectiveIdentity, IDENTITY_EVENT, useProfiles } from "./pro
 import { canonicalRepo, githubRepo, type Gh } from "./github";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GithubNav, GithubPanel, type GhRoute } from "./components/github/GithubPanel";
-import { failuresBeforeWarning, fetchRound, kickAction, kickStillOwed, nextFetchDelay, WAKE_SETTLE_MS } from "./autoFetch";
-import { FETCH_NOW, GH_REFRESH, GhActive } from "./components/github/shared";
+import { GH_REFRESH, GhActive } from "./components/github/shared";
 import { errorText } from "./errors";
 import { VisibilitySchema } from "./schemas";
 import { commitMenu, flows, localBranchMenu, remoteBranchMenu, stashMenu, tagMenu, type MenuContext, type RunResult } from "./repoMenus";
@@ -61,19 +37,14 @@ import { fileMenu, type FileMenuContext } from "./fileMenus";
 import { FileHistoryDialog } from "./components/FileHistoryDialog";
 import { FileBlameDialog } from "./components/FileBlameDialog";
 import { FileEditDialog } from "./components/FileEditDialog";
+import { useAutoFetch } from "./repo/useAutoFetch";
+import { useChangePoll } from "./repo/useChangePoll";
+import { useRepoState } from "./repo/useRepoState";
+import { useToasts } from "./repo/useToasts";
 
 const WIP = "WIP";
 // Shared empty default so GraphView's `rows` prop keeps its identity before the graph loads.
 const EMPTY_ROWS: GraphRow[] = [];
-
-/** The line of git's output that says what went wrong. */
-export function fetchFailureReason(output: string): string {
-  const lines = output
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return lines.find((l) => /^(fatal|error):/i.test(l)) ?? lines[lines.length - 1] ?? t("repo.autoFetch.error.unknown");
-}
 
 // One whole sentence per operation: word order and particles differ by language.
 const OPERATION_STATUS: Record<Operation, Key> = {
@@ -119,12 +90,6 @@ const BUSY_LABEL: Partial<Record<Action["type"], Key>> = {
 
 /** Actions that talk to a remote: a dead connection can hold them, so they offer a Cancel button. */
 const CANCELLABLE: ReadonlySet<Action["type"]> = new Set(["fetch", "pull", "push", "deleteRemoteBranch"]);
-
-interface Toast {
-  id: number;
-  kind: "info" | "warn" | "error";
-  message: string;
-}
 
 function loadVisibility(repo: string): Visibility {
   try {
@@ -190,9 +155,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [ghRoute, active]);
-  const [graph, setGraph] = useState<Graph | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
-  const [refs, setRefs] = useState<Refs | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<CommitDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -208,7 +170,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Null while nothing can be cancelled; "requested" once the user asked and git is shutting down.
   const [cancel, setCancel] = useState<"offered" | "requested" | null>(null);
   const cancelRequested = useRef(false);
-  const [toasts, setToasts] = useState<Toast[]>([]);
   const [visibility, setVisibility] = useState<Visibility>(() => loadVisibility(repo));
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
   const [filter, setFilter] = useState("");
@@ -220,113 +181,37 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
   // File History / File Blame / Edit file, opened from a changed file's context menu.
   const [fileDialog, setFileDialog] = useState<{ kind: "history" | "blame" | "edit"; path: string } | null>(null);
-  const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null });
   const filterRef = useRef<HTMLInputElement>(null);
-  // Fingerprint of the last loaded state; the poll compares against it.
-  const fp = useRef<Fingerprint | null>(null);
-  const statusRef = useRef<Status | null>(null);
   const diffTargetRef = useRef<DiffTarget | null>(null);
   // The target whose diff is on screen; a different target clears the panel before its request.
   const shownDiffTarget = useRef<DiffTarget | null>(null);
   // Per-repo caches (one RepoView per repo); a sha's details and per-file diff are immutable.
   const detailCache = useRef(new LruCache<string, CommitDetail>(200));
   const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
-  const polling = useRef(false);
-  // Overlapping refreshes apply only the newest response; a late older one is dropped whole.
-  const refreshSeq = useRef(latestOnly());
   // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
   // commit) starts the moment the previous finally releases the gate. The background loops read it too.
-  const gateRef = useRef(createBusyGate());
+  const [gate] = useState(createBusyGate);
   // Bumped to refetch the working-tree diff; commit diffs only refetch when the target changes.
   const [diffEpoch, setDiffEpoch] = useState(0);
   diffTargetRef.current = diffTarget;
-  const loaded = useRef(false);
 
-  const notify = useCallback((kind: Toast["kind"], message: string) => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-3), { id, kind, message }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "info" ? 2500 : 8000);
-  }, []);
+  const { toasts, notify, dismiss } = useToasts();
 
-  // Like GitKraken: start with the configured number of commits, then grow the window
-  // by the same amount each time the graph is scrolled to its end.
-  const [commitLimit, setCommitLimit] = useState(prefs.graphCommitLimit);
-  const [loadingMore, setLoadingMore] = useState(false);
-  useEffect(() => setCommitLimit(prefs.graphCommitLimit), [prefs.graphCommitLimit, repo]);
-  const loadMore = useCallback(() => {
-    setLoadingMore(true);
-    setCommitLimit((n) => n + Math.max(prefs.graphCommitLimit, 500));
-  }, [prefs.graphCommitLimit]);
-
-  const applyStatus = useCallback((st: Status) => {
-    statusRef.current = st;
-    setStatus(st);
-    if (diffTargetRef.current?.kind === "working") {
+  const { graph, status, refs, undoState, fingerprint, loadingMore, loadMore, refresh, refreshStatus, syncIfChanged } = useRepoState({
+    repo,
+    pageSize: prefs.graphCommitLimit,
+    visibility,
+    notify,
+    onUnavailable,
+    onGraph: ({ rows }) => setSelected((cur) => (cur && rows.some((row) => row.sha === cur) ? cur : (rows[0]?.sha ?? null))),
+    onStatus: () => {
+      if (diffTargetRef.current?.kind !== "working") return;
       setDiffEpoch((n) => n + 1);
       // Same batch as the epoch bump: the refetch effect runs after paint, and until then the old
       // hunks must not be clickable (their indexes no longer match the index file).
       setDiffLoading(true);
-    }
-  }, []);
-
-  // Identity-stable: Shell passes an inline closure, which must not retrigger refresh, the poll or auto-fetch.
-  const reportUnavailable = useEvent(onUnavailable);
-
-  // `passive` (background poll / auto-fetch follow-up) avoids git calls that rewrite the index.
-  const refresh = useCallback(
-    async (passive = false) => {
-      const ticket = refreshSeq.current.take();
-      try {
-        const state = await api.repoState(repo, commitLimit, visibility, passive);
-        // A newer refresh started while this one ran: drop the old response whole, so the
-        // graph, status, refs and fingerprint always come from one response.
-        if (!refreshSeq.current.isLatest(ticket)) return;
-        setUndoState(state.undo);
-        fp.current = state.fingerprint;
-        loaded.current = true;
-        setGraph(state.graph);
-        applyStatus(state.status);
-        setRefs(state.refs);
-        setSelected((cur) => (cur && state.graph.rows.some((row) => row.sha === cur) ? cur : (state.graph.rows[0]?.sha ?? null)));
-      } catch (e) {
-        if (!refreshSeq.current.isLatest(ticket)) return;
-        if (!loaded.current) reportUnavailable(errorText(e));
-        else notify("error", errorText(e));
-      } finally {
-        if (refreshSeq.current.isLatest(ticket)) setLoadingMore(false);
-      }
     },
-    [repo, commitLimit, visibility, notify, reportUnavailable, applyStatus],
-  );
-
-  // Status only: skips the graph and refs. Promotes to a full refresh when the WIP row appears or disappears.
-  // `silent` is for the background poll: a failure is reported by the next explicit refresh, not on every tick.
-  // `passive` is kept separate from `silent` (they coincide today); a promoted full refresh inherits it.
-  const refreshStatus = useCallback(
-    async (silent = false, passive = false) => {
-      // Shares the counter with refresh: a status-only response that started before a full
-      // refresh must not overwrite the newer status.
-      const ticket = refreshSeq.current.take();
-      try {
-        const next = await api.statusState(repo, passive);
-        if (!refreshSeq.current.isLatest(ticket)) return;
-        if (wipFlipped(statusRef.current, next.status)) {
-          await refresh(passive);
-          return;
-        }
-        applyStatus(next.status);
-        if (fp.current) fp.current = { ...fp.current, status: next.fingerprint };
-      } catch (e) {
-        if (!refreshSeq.current.isLatest(ticket)) return;
-        if (!silent) notify("error", errorText(e));
-      }
-    },
-    [repo, refresh, applyStatus, notify],
-  );
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  });
 
   // Effective author identity (local config overrides global); re-read when the tab gains focus.
   useEffect(() => {
@@ -342,72 +227,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener(IDENTITY_EVENT, read);
   }, [repo, active, authorName, authorEmail]);
 
-  // Compare the cheap fingerprint with the last loaded state and reload only what changed.
-  // Returns the wall-clock cost of the fingerprint call (one poll's git cost). Throws if the fingerprint fails.
-  const syncIfChanged = useCallback(async () => {
-    const t0 = performance.now();
-    const next = await api.fingerprint(repo);
-    const cost = performance.now() - t0;
-    const plan = planRefresh(fp.current, next);
-    if (plan === "status") await refreshStatus(true, true);
-    else if (plan === "full") await refresh(true);
-    return cost;
-  }, [repo, refresh, refreshStatus]);
-
-  // Pick up changes made outside the app while this tab is visible. One setTimeout chain: 4s when focused,
-  // slower in the background or on slow repositories, stopped while hidden (see pollDelay).
-  useEffect(() => {
-    if (!active) return;
-    let stopped = false;
-    let inFlight = false;
-    let lastMs = 0;
-    let timer: number | undefined;
-    const schedule = () => {
-      if (stopped) return;
-      const delay = pollDelay({ focused: document.hasFocus(), hidden: document.hidden, lastMs });
-      if (delay != null) timer = window.setTimeout(tick, delay);
-    };
-    async function tick() {
-      timer = undefined;
-      if (stopped || inFlight) return;
-      // Wait for the initial load (it fills fp) so the first poll cannot trigger a second full load.
-      if (!document.hidden && fp.current && !polling.current && !gateRef.current.held()) {
-        inFlight = true;
-        polling.current = true;
-        try {
-          lastMs = await syncIfChanged();
-        } catch {
-          /* reported by the next explicit refresh */
-        } finally {
-          polling.current = false;
-          inFlight = false;
-        }
-      }
-      schedule();
-    }
-    // Poll now and continue the chain from there; an in-flight poll reschedules itself.
-    const restart = () => {
-      if (stopped || inFlight) return;
-      window.clearTimeout(timer);
-      timer = undefined;
-      void tick();
-    };
-    const onVisibility = () => {
-      if (document.hidden) {
-        window.clearTimeout(timer);
-        timer = undefined;
-      } else restart();
-    };
-    void tick();
-    window.addEventListener("focus", restart);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      window.removeEventListener("focus", restart);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [active, syncIfChanged]);
+  useChangePoll({ active, gate: gate, fingerprint, syncIfChanged });
 
   // The working diff can change on disk without the status changing; refetch it when the window regains focus.
   useEffect(() => {
@@ -419,98 +239,22 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     return () => window.removeEventListener("focus", onFocus);
   }, [active]);
 
-  const autoFetchFailures = useRef(0);
-  // A kick (a merge) stays owed across effect re-runs — refs finishing loading flips hasRemotes, prefs
-  // change — so it is honored once the loop can fetch instead of being lost with the old closure.
-  const pendingKick = useRef(false);
-  useEffect(() => {
-    autoFetchFailures.current = 0;
-    pendingKick.current = false;
-  }, [repo]);
-  // Auto-fetch (Preferences > General). Silent unless it keeps failing. One timer chain, so a slow
-  // fetch is never joined by a second one (see autoFetch.ts for the decisions). FETCH_NOW (a pull
-  // request merged) kicks the chain right away, even with the interval turned off, and retries if
-  // skipped or failed.
-  const hasRemotes = !!refs?.remoteNames.length;
-  useEffect(() => {
-    if (!active) return;
-    const every = prefs.autoFetchMinutes * 60_000;
-    let stopped = false;
-    let inFlight = false;
-    let timer: number | undefined;
-    let due = 0;
-    const schedule = (delay: number) => {
-      if (stopped) return;
-      due = Date.now() + delay;
-      timer = window.setTimeout(tick, delay);
-    };
-    let settled = false;
-    async function tick() {
-      timer = undefined;
-      if (stopped || inFlight) return;
-      const round = fetchRound({ lateMs: Date.now() - due, settled, online: navigator.onLine, busy: gateRef.current.held(), hasRemotes });
-      if (round === "settle") {
-        settled = true;
-        schedule(WAKE_SETTLE_MS);
-        return;
-      }
-      settled = false;
-      let fetchedOk = false;
-      if (round === "fetch") {
-        const kicked = pendingKick.current;
-        pendingKick.current = false;
-        inFlight = true;
-        try {
-          await api.action(repo, { type: "fetch", prune: prefs.autoPrune, background: true });
-          fetchedOk = true;
-          autoFetchFailures.current = 0;
-          // Reload only if the fetch changed something (new remote commits move the refs fingerprint).
-          // Awaited so a kick arriving during the reload waits for it rather than starting a second fetch.
-          if (!stopped) await syncIfChanged().catch(() => {});
-        } catch (e) {
-          // One miss is usually another git client fetching at the same moment or a network blip;
-          // the next round retries. Speak up only when it keeps failing, and say why.
-          const output = errorText(e);
-          const failures = ++autoFetchFailures.current;
-          const warnAt = failuresBeforeWarning(output);
-          // A failed kick is still owed: back off and retry until the warning fires, so a transient
-          // miss does not lose the merge fetch with the interval off.
-          if (!stopped && kickStillOwed({ kicked, failures, warnAt })) pendingKick.current = true;
-          if (!stopped && failures === warnAt) notify("warn", t("repo.autoFetch.error.repeated", { reason: fetchFailureReason(output) }));
-        } finally {
-          inFlight = false;
-        }
-      }
-      const delay = nextFetchDelay({ pendingKick: pendingKick.current, every, fetched: fetchedOk, hasRemotes });
-      if (delay != null) schedule(delay);
-    }
-    const kick = () => {
-      const action = kickAction({ stopped, inFlight });
-      if (action === "ignore") return;
-      pendingKick.current = true;
-      if (action === "defer") return;
-      window.clearTimeout(timer);
-      due = Date.now();
-      void tick();
-    };
-    window.addEventListener(FETCH_NOW, kick);
-    // Honor a kick owed from a previous run of this effect (refs just loaded, prefs changed, tab returned).
-    if (pendingKick.current && hasRemotes) {
-      due = Date.now();
-      void tick();
-    } else if (every > 0) schedule(every);
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-      window.removeEventListener(FETCH_NOW, kick);
-    };
-  }, [active, repo, prefs.autoFetchMinutes, prefs.autoPrune, hasRemotes, syncIfChanged, notify]);
+  useAutoFetch({
+    repo,
+    active,
+    minutes: prefs.autoFetchMinutes,
+    prune: prefs.autoPrune,
+    hasRemotes: !!refs?.remoteNames.length,
+    gate,
+    syncIfChanged,
+    notify,
+  });
 
   const run = useCallback(
     (action: Action, opts?: { silent?: boolean }): Promise<RunResult> =>
       // The gate guards the outer run only: the force-push flow below calls exec twice on purpose.
       runGuarded(
-        gateRef.current,
+        gate,
         async () => {
           const exec = async (a: Action): Promise<RunResult> => {
             setBusy(t(BUSY_LABEL[a.type] ?? "repo.busy.status.working"));
@@ -575,7 +319,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const runOp = useCallback(
     (op: () => Promise<unknown>, label = t("repo.busy.status.working"), scope: "status" | "full" = "full"): Promise<boolean> =>
       runGuarded(
-        gateRef.current,
+        gate,
         async () => {
           setBusy(label);
           try {
@@ -769,7 +513,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         return;
       }
       await runGuarded(
-        gateRef.current,
+        gate,
         async () => {
           setBusy(redo ? t("repo.busy.status.redo") : t("repo.busy.status.undo"));
           try {
@@ -1030,7 +774,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     [repo, run, dialogs, notify, runOp, onStage, onUnstage, onIgnore, onDeleteFile, onSavePatch, prefs.diffTool, prefs.editorCommand],
   );
   const onFileMenu = useEvent((e: React.MouseEvent, file: FileChange, staged: boolean) => {
-    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!statusRef.current?.operation, gateRef.current.held()));
+    openMenu(e, fileMenu(fileMenuCtx, file, staged, !!status?.operation, gate.held()));
   });
   const onFileEdited = useEvent(() => {
     notify("info", t("file.edit.message.saved", { path: fileDialog?.path ?? "" }));
@@ -1331,7 +1075,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           {toasts.map((t) => (
             <div key={t.id} className={clsx("toast", t.kind)} role={t.kind === "error" ? "alert" : "status"}>
               <pre>{t.message}</pre>
-              <button className="btn ghost small" onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>
+              <button className="btn ghost small" onClick={() => dismiss(t.id)}>
                 ✕
               </button>
             </div>

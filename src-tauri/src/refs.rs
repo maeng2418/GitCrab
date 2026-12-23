@@ -135,10 +135,14 @@ pub fn load(repo: &Path) -> GitResult<Refs> {
             "refs/heads",
             "refs/remotes",
             "refs/tags",
+            "refs/stash",
         ],
     )?;
     let mut refs = parse_refs(&raw, &remote_names);
-    refs.stashes = stashes(repo);
+    // The list is only worth a process when there is a stash at all.
+    if raw.lines().any(|l| l.starts_with("refs/stash\x1f")) {
+        refs.stashes = stashes(repo);
+    }
     Ok(refs)
 }
 
