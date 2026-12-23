@@ -18,7 +18,8 @@ mod undo;
 
 use std::path::PathBuf;
 
-/// Runs blocking git work off the main thread so the UI never freezes.
+/// Runs blocking git work off the main thread so the UI never freezes. Tauri runs a plain `fn`
+/// command on the main thread, so a command that starts a process or waits must be `async`.
 async fn blocking<T, F>(f: F) -> Result<T, String>
 where
     T: Send + 'static,
@@ -167,8 +168,8 @@ async fn github_repo(repo: String) -> Result<Option<(String, String)>, String> {
 }
 
 #[tauri::command]
-fn open_url(url: String) -> Result<(), String> {
-    github::open_url(&url).map_err(String::from)
+async fn open_url(url: String) -> Result<(), String> {
+    blocking(move || github::open_url(&url)).await
 }
 
 #[tauri::command]
@@ -177,8 +178,8 @@ fn github_login_cancel() {
 }
 
 #[tauri::command]
-fn open_github_device_page() -> Result<(), String> {
-    github::open_device_page().map_err(String::from)
+async fn open_github_device_page() -> Result<(), String> {
+    blocking(github::open_device_page).await
 }
 
 #[tauri::command]
@@ -301,15 +302,19 @@ async fn resolve_editor_app(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn open_external(repo: String, kind: String, command: Option<String>) -> Result<(), String> {
-    let path = PathBuf::from(repo);
-    let command = command.unwrap_or_default();
-    match kind.as_str() {
-        "editor" => external::open_in_editor(&path, &command),
-        "terminal" => external::open_in_terminal(&path, &command),
-        "folder" => external::reveal(&path),
-        other => Err(t!("app.externalTool.error.unknown", tool = other)),
-    }
+async fn open_external(repo: String, kind: String, command: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = PathBuf::from(repo);
+        let command = command.unwrap_or_default();
+        match kind.as_str() {
+            "editor" => external::open_in_editor(&path, &command),
+            "terminal" => external::open_in_terminal(&path, &command),
+            "folder" => external::reveal(&path),
+            other => Err(t!("app.externalTool.error.unknown", tool = other)),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -345,17 +350,21 @@ async fn save_file_patch(repo: String, path: String, untracked: bool, dest: Stri
 /// Opens one work tree file in an external app: the configured editor, the OS default
 /// program, or the file manager with the file selected.
 #[tauri::command]
-fn open_file_external(repo: String, path: String, kind: String, command: Option<String>) -> Result<(), String> {
-    // Parent containment only: opening a symlink in another app is ordinary, but a link on the
-    // way must not lead out of the work tree.
-    let full = status::contained_parent(&PathBuf::from(repo), &path).map_err(String::from)?;
-    let command = command.unwrap_or_default();
-    match kind.as_str() {
-        "editor" => external::open_in_editor(&full, &command),
-        "default" => external::open_default(&full),
-        "reveal" => external::reveal_file(&full),
-        other => Err(t!("app.externalTool.error.unknown", tool = other)),
-    }
+async fn open_file_external(repo: String, path: String, kind: String, command: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // Parent containment only: opening a symlink in another app is ordinary, but a link on the
+        // way must not lead out of the work tree.
+        let full = status::contained_parent(&PathBuf::from(repo), &path).map_err(String::from)?;
+        let command = command.unwrap_or_default();
+        match kind.as_str() {
+            "editor" => external::open_in_editor(&full, &command),
+            "default" => external::open_default(&full),
+            "reveal" => external::reveal_file(&full),
+            other => Err(t!("app.externalTool.error.unknown", tool = other)),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

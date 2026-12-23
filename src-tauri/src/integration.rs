@@ -138,7 +138,7 @@ fn file_commands_do_not_follow_symlinks_out_of_the_repo() {
     symlink(&outside_dir, p.join("dir")).unwrap();
     assert!(status::write_text(p, "dir/x.txt", "overwritten\n").is_err());
     assert!(status::delete_file(p, "dir/x.txt").is_err());
-    assert!(open_file_external(p.to_string_lossy().into_owned(), "dir/x.txt".into(), "default".into(), None).is_err());
+    assert!(tauri::async_runtime::block_on(open_file_external(p.to_string_lossy().into_owned(), "dir/x.txt".into(), "default".into(), None)).is_err());
     assert_eq!(fs::read_to_string(outside_dir.join("x.txt")).unwrap(), "keep\n");
     // A normal file in a normal subfolder still reads and writes.
     fs::create_dir(p.join("sub")).unwrap();
