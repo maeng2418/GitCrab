@@ -3,6 +3,20 @@
 
 pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     // menu (native menu, lib.rs)
+    ("menu.app.action.about", "GitCrab에 관하여", "About GitCrab", "关于 GitCrab", "GitCrab について"),
+    ("menu.app.action.hide", "GitCrab 숨기기", "Hide GitCrab", "隐藏 GitCrab", "GitCrab を隠す"),
+    ("menu.app.action.hideOthers", "기타 숨기기", "Hide Others", "隐藏其他", "ほかを隠す"),
+    ("menu.app.action.showAll", "모두 보기", "Show All", "全部显示", "すべてを表示"),
+    ("menu.app.action.quit", "GitCrab 종료", "Quit GitCrab", "退出 GitCrab", "GitCrab を終了"),
+    ("menu.edit.title", "편집", "Edit", "编辑", "編集"),
+    ("menu.edit.action.cut", "오려두기", "Cut", "剪切", "カット"),
+    ("menu.edit.action.copy", "복사하기", "Copy", "拷贝", "コピー"),
+    ("menu.edit.action.paste", "붙여넣기", "Paste", "粘贴", "ペースト"),
+    ("menu.edit.action.selectAll", "전체 선택", "Select All", "全选", "すべてを選択"),
+    ("menu.view.title", "보기", "View", "显示", "表示"),
+    ("menu.window.title", "윈도우", "Window", "窗口", "ウインドウ"),
+    ("menu.window.action.minimize", "최소화", "Minimize", "最小化", "しまう"),
+    ("menu.window.action.fullscreen", "전체 화면 전환", "Toggle Full Screen", "切换全屏幕", "フルスクリーンを切り替える"),
     ("menu.edit.action.undo", "실행 취소", "Undo", "撤销", "取り消す"),
     ("menu.edit.action.redo", "다시 실행", "Redo", "重做", "やり直す"),
     ("menu.view.action.zoomIn", "확대", "Zoom In", "放大", "拡大"),

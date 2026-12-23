@@ -98,7 +98,7 @@ export function Toolbar(p: Props) {
       <span className="spacer" />
       <ToolButton
         icon={<UndoIcon size={16} />}
-        label="Undo"
+        label={t("repo.toolbar.action.undo")}
         title={p.undoLabel ? t("repo.toolbar.tooltip.undo", { action: p.undoLabel }) : t("repo.toolbar.tooltip.undoNone")}
         disabled={busy || !p.undoLabel}
         showLabel={p.showLabels}
@@ -106,7 +106,7 @@ export function Toolbar(p: Props) {
       />
       <ToolButton
         icon={<RedoIcon size={16} />}
-        label="Redo"
+        label={t("repo.toolbar.action.redo")}
         title={p.redoLabel ? t("repo.toolbar.tooltip.redo", { action: p.redoLabel }) : t("repo.toolbar.tooltip.redoNone")}
         disabled={busy || !p.redoLabel}
         showLabel={p.showLabels}
@@ -142,7 +142,14 @@ export function Toolbar(p: Props) {
         </button>
       </div>
       <ToolButton icon={<PushIcon size={16} />} label="Push" disabled={busy || !p.branch} showLabel={p.showLabels} onClick={p.onPush} />
-      <ToolButton icon={<BranchIcon size={16} />} label="Branch" title={t("repo.toolbar.tooltip.branch")} disabled={busy} showLabel={p.showLabels} onClick={p.onBranch} />
+      <ToolButton
+        icon={<BranchIcon size={16} />}
+        label={t("repo.toolbar.action.branch")}
+        title={t("repo.toolbar.tooltip.branch")}
+        disabled={busy}
+        showLabel={p.showLabels}
+        onClick={p.onBranch}
+      />
       <ToolButton icon={<StashIcon size={16} />} label="Stash" disabled={busy} showLabel={p.showLabels} onClick={p.onStash} />
       <ToolButton icon={<PopIcon size={16} />} label="Pop" title={t("repo.toolbar.tooltip.pop")} disabled={busy || p.stashCount === 0} showLabel={p.showLabels} onClick={p.onPop} />
       <span className="tool-divider" />

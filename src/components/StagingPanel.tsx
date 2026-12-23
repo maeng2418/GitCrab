@@ -201,7 +201,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
 
       <section className="file-section">
         <header>
-          <span>Unstaged ({status.unstaged.length})</span>
+          <span>{t("commit.staging.title.unstaged", { n: status.unstaged.length })}</span>
           <button className="btn small" disabled={busy || status.unstaged.length === 0} onClick={props.onStageAll} title="⌘⇧S">
             {t("commit.staging.action.stageAll")}
           </button>
@@ -217,7 +217,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
               depth={depth}
               busy={busy}
               active={isActive(f, false)}
-              actionLabel="Stage"
+              actionLabel={t("commit.staging.action.stage")}
               onOpen={() => props.onOpenFile(f, false)}
               onAction={() => props.onStage([f.path])}
               onContextMenu={(e) => props.onFileMenu(e, f, false)}
@@ -228,7 +228,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
 
       <section className="file-section">
         <header>
-          <span>Staged ({status.staged.length})</span>
+          <span>{t("commit.staging.title.staged", { n: status.staged.length })}</span>
           <button className="btn small" disabled={busy || status.staged.length === 0} onClick={props.onUnstageAll} title="⌘⇧U">
             {t("commit.staging.action.unstageAll")}
           </button>
@@ -244,7 +244,7 @@ export const StagingPanel = memo(function StagingPanel(props: Props) {
               depth={depth}
               busy={busy}
               active={isActive(f, true)}
-              actionLabel="Unstage"
+              actionLabel={t("commit.staging.action.unstage")}
               onOpen={() => props.onOpenFile(f, true)}
               onAction={() => props.onUnstage([f.path])}
               onContextMenu={(e) => props.onFileMenu(e, f, true)}

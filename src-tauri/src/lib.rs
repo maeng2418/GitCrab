@@ -402,35 +402,35 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
         "GitCrab",
         true,
         &[
-            &P::about(app, None, None)?,
+            &P::about(app, Some(i18n::tr("menu.app.action.about")), None)?,
             &P::separator(app)?,
-            &P::hide(app, None)?,
-            &P::hide_others(app, None)?,
-            &P::show_all(app, None)?,
+            &P::hide(app, Some(i18n::tr("menu.app.action.hide")))?,
+            &P::hide_others(app, Some(i18n::tr("menu.app.action.hideOthers")))?,
+            &P::show_all(app, Some(i18n::tr("menu.app.action.showAll")))?,
             &P::separator(app)?,
-            &P::quit(app, None)?,
+            &P::quit(app, Some(i18n::tr("menu.app.action.quit")))?,
         ],
     )?;
     // Edit items keep the standard clipboard shortcuts working in text fields.
     // Undo/Redo are custom: the web view decides between text undo and git undo.
     let edit = Submenu::with_items(
         app,
-        "Edit",
+        i18n::tr("menu.edit.title"),
         true,
         &[
             &MenuItem::with_id(app, "undo", i18n::tr("menu.edit.action.undo"), true, Some("CmdOrCtrl+Z"))?,
             &MenuItem::with_id(app, "redo", i18n::tr("menu.edit.action.redo"), true, Some("CmdOrCtrl+Shift+Z"))?,
             &P::separator(app)?,
-            &P::cut(app, None)?,
-            &P::copy(app, None)?,
-            &P::paste(app, None)?,
-            &P::select_all(app, None)?,
+            &P::cut(app, Some(i18n::tr("menu.edit.action.cut")))?,
+            &P::copy(app, Some(i18n::tr("menu.edit.action.copy")))?,
+            &P::paste(app, Some(i18n::tr("menu.edit.action.paste")))?,
+            &P::select_all(app, Some(i18n::tr("menu.edit.action.selectAll")))?,
         ],
     )?;
     // View zoom items forward to the web view, which scales itself and remembers the level.
     let view = Submenu::with_items(
         app,
-        "View",
+        i18n::tr("menu.view.title"),
         true,
         &[
             &MenuItem::with_id(app, "zoom_in", i18n::tr("menu.view.action.zoomIn"), true, Some("CmdOrCtrl+="))?,
@@ -438,7 +438,15 @@ fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri
             &MenuItem::with_id(app, "zoom_reset", i18n::tr("menu.view.action.zoomReset"), true, Some("CmdOrCtrl+0"))?,
         ],
     )?;
-    let window = Submenu::with_items(app, "Window", true, &[&P::minimize(app, None)?, &P::fullscreen(app, None)?])?;
+    let window = Submenu::with_items(
+        app,
+        i18n::tr("menu.window.title"),
+        true,
+        &[
+            &P::minimize(app, Some(i18n::tr("menu.window.action.minimize")))?,
+            &P::fullscreen(app, Some(i18n::tr("menu.window.action.fullscreen")))?,
+        ],
+    )?;
     Menu::with_items(app, &[&app_sub, &edit, &view, &window])
 }
 
