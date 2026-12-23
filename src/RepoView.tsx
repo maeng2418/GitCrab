@@ -6,8 +6,7 @@ import { usePrefs } from "./prefs";
 import { t, type Key } from "./i18n";
 import { isOverlayOpen } from "./overlayGuard";
 import { createBusyGate } from "./busyGate";
-import { nextDiffState, sameDiffTarget } from "./diffState";
-import type { CommitDetail, DiffTarget, FileChange, FileDiff, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, RemoteBranch, Stash, Tag, Visibility } from "./types";
+import type { CommitDetail, FileChange, GraphRow, LocalBranch, Operation, RebaseStep, RefLabel, RemoteBranch, Stash, Tag, Visibility } from "./types";
 import { useEvent } from "./useEvent";
 import { LruCache } from "./lruCache";
 import { GraphView } from "./components/GraphView";
@@ -39,6 +38,7 @@ import { FileBlameDialog } from "./components/FileBlameDialog";
 import { FileEditDialog } from "./components/FileEditDialog";
 import { useAutoFetch } from "./repo/useAutoFetch";
 import { useChangePoll } from "./repo/useChangePoll";
+import { useDiff } from "./repo/useDiff";
 import { useGitActions } from "./repo/useGitActions";
 import { useRepoState } from "./repo/useRepoState";
 import { useToasts } from "./repo/useToasts";
@@ -145,12 +145,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const [detailError, setDetailError] = useState<string | null>(null);
   // Bumped by the panel's Retry button to re-run the detail effect.
   const [detailEpoch, setDetailEpoch] = useState(0);
-  const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
-  const [diff, setDiff] = useState<FileDiff | null>(null);
-  const [diffLoading, setDiffLoading] = useState(false);
-  const [diffError, setDiffError] = useState<string | null>(null);
-  // Whole file around the changes (the default), or only a few lines of context. Kept across diffs and restarts.
-  const [diffFull, setDiffFull] = useState(() => localStorage.getItem("gitcrab.diffRange") !== "changes");
   const [visibility, setVisibility] = useState<Visibility>(() => loadVisibility(repo));
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
   const [filter, setFilter] = useState("");
@@ -163,18 +157,11 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // File History / File Blame / Edit file, opened from a changed file's context menu.
   const [fileDialog, setFileDialog] = useState<{ kind: "history" | "blame" | "edit"; path: string } | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
-  const diffTargetRef = useRef<DiffTarget | null>(null);
-  // The target whose diff is on screen; a different target clears the panel before its request.
-  const shownDiffTarget = useRef<DiffTarget | null>(null);
   // Per-repo caches (one RepoView per repo); a sha's details and per-file diff are immutable.
   const detailCache = useRef(new LruCache<string, CommitDetail>(200));
-  const commitDiffCache = useRef(new LruCache<string, FileDiff>(30));
   // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
   // commit) starts the moment the previous finally releases the gate. The background loops read it too.
   const [gate] = useState(createBusyGate);
-  // Bumped to refetch the working-tree diff; commit diffs only refetch when the target changes.
-  const [diffEpoch, setDiffEpoch] = useState(0);
-  diffTargetRef.current = diffTarget;
 
   const { toasts, notify, dismiss } = useToasts();
 
@@ -185,13 +172,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     notify,
     onUnavailable,
     onGraph: ({ rows }) => setSelected((cur) => (cur && rows.some((row) => row.sha === cur) ? cur : (rows[0]?.sha ?? null))),
-    onStatus: () => {
-      if (diffTargetRef.current?.kind !== "working") return;
-      setDiffEpoch((n) => n + 1);
-      // Same batch as the epoch bump: the refetch effect runs after paint, and until then the old
-      // hunks must not be clickable (their indexes no longer match the index file).
-      setDiffLoading(true);
-    },
+    onStatus: () => statusApplied(),
   });
 
   // Effective author identity (local config overrides global); re-read when the tab gains focus.
@@ -209,16 +190,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   }, [repo, active, authorName, authorEmail]);
 
   useChangePoll({ active, gate: gate, fingerprint, syncIfChanged });
-
-  // The working diff can change on disk without the status changing; refetch it when the window regains focus.
-  useEffect(() => {
-    if (!active) return;
-    const onFocus = () => {
-      if (diffTargetRef.current?.kind === "working") setDiffEpoch((n) => n + 1);
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [active]);
 
   useAutoFetch({
     repo,
@@ -318,82 +289,17 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     };
   }, [repo, selected, detailEpoch, notify]);
 
-  // Diff for the open file; working diffs refetch on diffEpoch so hunks match the index.
-  useEffect(() => {
-    setDiffError(null);
-    if (!diffTarget) {
-      shownDiffTarget.current = null;
-      setDiff(null);
-      return;
-    }
-    // Conflicted files open in the conflict editor, which reads the file itself.
-    if (diffTarget.kind === "working" && diffTarget.file.status === "U") {
-      shownDiffTarget.current = null;
-      setDiff(null);
-      setDiffLoading(false);
-      return;
-    }
-    // A different target starts empty: if its load fails, the previous file's hunks must not
-    // stay under the new header. A refetch of the same target (epoch, full range) keeps them.
-    const prev = shownDiffTarget.current;
-    const same = sameDiffTarget(prev, diffTarget);
-    if (!same) setDiff(null);
-    shownDiffTarget.current = diffTarget;
-    // A commit's per-file diff never changes for a given sha; working-tree diffs and whole-file views
-    // (status "", full file contents) are never cached.
-    const cacheKey =
-      diffTarget.kind === "commit" && diffTarget.file.status !== "" ? `${diffTarget.sha}\n${diffTarget.file.path}\n${diffTarget.file.status}\n${diffFull ? "full" : ""}` : null;
-    const hit = cacheKey !== null ? commitDiffCache.current.get(cacheKey) : undefined;
-    if (hit) {
-      setDiff(hit);
-      setDiffLoading(false);
-      return;
-    }
-    let stale = false;
-    setDiffLoading(true);
-    const req =
-      diffTarget.kind === "working"
-        ? api.workingDiff(repo, diffTarget.file.path, diffTarget.staged, diffTarget.file.status === "?", diffFull)
-        : diffTarget.file.status === ""
-          ? api.fileAt(repo, diffTarget.sha, diffTarget.file.path)
-          : api.commitDiff(repo, diffTarget.sha, diffTarget.file.path, diffTarget.file.origPath, diffFull);
-    req
-      .then((d) => {
-        if (cacheKey !== null) commitDiffCache.current.set(cacheKey, d);
-        if (!stale) setDiff(d);
-      })
-      .catch((e) => {
-        if (stale) return;
-        const message = errorText(e);
-        notify("error", message);
-        setDiff((cur) => nextDiffState(prev, diffTarget, { ok: false }, cur));
-        // A failed load of a new target leaves an empty panel: say why in place.
-        if (!same) setDiffError(message);
-      })
-      .finally(() => !stale && setDiffLoading(false));
-    return () => {
-      stale = true;
-    };
-  }, [repo, diffTarget, diffEpoch, diffFull, notify]);
-
-  // When staging moves a file between lists, follow it or close the diff.
-  useEffect(() => {
-    if (!status || diffTarget?.kind !== "working") return;
-    const { file, staged } = diffTarget;
-    // A conflicted file is in neither list until it is resolved.
-    const conflicted = status.conflicted.find((x) => x.path === file.path);
-    if (conflicted) {
-      if (file.status !== "U" || staged) setDiffTarget({ kind: "working", file: conflicted, staged: false });
-      return;
-    }
-    const here = (staged ? status.staged : status.unstaged).find((x) => x.path === file.path);
-    if (here) {
-      if (here.status !== file.status) setDiffTarget({ kind: "working", file: here, staged });
-      return;
-    }
-    const other = (staged ? status.unstaged : status.staged).find((x) => x.path === file.path);
-    setDiffTarget(other ? { kind: "working", file: other, staged: !staged } : null);
-  }, [status, diffTarget]);
+  const {
+    target: diffTarget,
+    setTarget: setDiffTarget,
+    full: diffFull,
+    setFull: setDiffFull,
+    epoch: diffEpoch,
+    diff,
+    loading: diffLoading,
+    error: diffError,
+    statusApplied,
+  } = useDiff({ repo, active, status, notify });
 
   const selectRow = useCallback((sha: string) => {
     setSelected(sha);
@@ -544,10 +450,6 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const onLoadMore = useEvent(() => loadMore());
   const onWipSummary = useEvent((summary: string) => setDraft((d) => ({ ...d, summary })));
   const onCloseDiff = useEvent(() => setDiffTarget(null));
-  const onDiffFull = useEvent((full: boolean) => {
-    localStorage.setItem("gitcrab.diffRange", full ? "full" : "changes");
-    setDiffFull(full);
-  });
   const onExternal = useEvent(() => {
     if (!diffTarget) return;
     api
@@ -840,7 +742,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
                     error={diffError}
                     busy={!!busy}
                     full={diffFull}
-                    onFull={onDiffFull}
+                    onFull={setDiffFull}
                     onClose={onCloseDiff}
                     onExternal={onExternal}
                     onHunk={diffTarget.kind === "working" ? onHunk : undefined}
