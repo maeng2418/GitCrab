@@ -500,6 +500,49 @@ fn staged_rename_keeps_its_old_path_in_stash_history_and_patch() {
 }
 
 #[test]
+fn names_that_read_as_options_are_refused_and_change_nothing() {
+    use actions::{Action::*, ResetMode};
+    let dir = init();
+    let p = dir.path();
+    write_commit(p, "a.txt", "one\n", "first");
+    fs::write(p.join("a.txt"), "edited\n").unwrap();
+    let state = || (undo::snapshot(p), git::run(p, &["for-each-ref"]).unwrap(), fs::read_to_string(p.join("a.txt")).unwrap());
+    let before = state();
+    let s = String::from;
+    for action in [
+        Checkout { target: s("--orphan=x") },
+        CheckoutRemote { remote: s("--orphan"), branch: s("x") },
+        CheckoutRemote { remote: s(""), branch: s("-x") },
+        CreateBranch { name: s("ok"), start: s("--track"), checkout: false },
+        RenameBranch { old: s("-f"), new: s("ok") },
+        DeleteBranch { name: s("--all"), force: true },
+        DeleteRemoteBranch { remote: s("--mirror"), branch: s("x") },
+        Merge { target: s("--abort") },
+        Rebase { onto: s("--root") },
+        InteractiveRebase { base: s("--root"), steps: vec![] },
+        CherryPick { sha: s("--quit") },
+        Revert { sha: s("--quit") },
+        Reset { target: s("--hard"), mode: ResetMode::Mixed },
+        CreateTag { name: s("-l"), target: s("HEAD"), message: None },
+        CreateTag { name: s("ok"), target: s("--force"), message: None },
+        DeleteTag { name: s("-l") },
+    ] {
+        let label = format!("{action:?}");
+        let err = actions::execute(p, action).unwrap_err();
+        assert!(err.0.contains("사용할 수 없는"), "{label}: {err}");
+        assert_eq!(state(), before, "{label}");
+    }
+    assert!(rebase::plan(p, "--all").is_err());
+    assert!(diff::commit_detail(p, "--all").is_err());
+    assert!(diff::commit_tree(p, "--full-tree").is_err());
+    assert!(diff::commit_file(p, "--all", "a.txt", None, false).is_err());
+    let out = p.join("out");
+    assert!(diff::file_at(p, &format!("--output={}", out.display()), "a.txt").is_err());
+    assert!(diff::image_bytes(p, "a.txt", Some(&format!("--output={}", out.display()))).is_err());
+    assert_eq!(fs::read_dir(p).unwrap().count(), 2);
+}
+
+#[test]
 fn stash_files_takes_several_renames_in_one_call() {
     use actions::Action;
     let dir = init();

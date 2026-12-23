@@ -284,7 +284,8 @@ fn visible_stashes(repo: &Path, revs: &[String], hidden: &[String], stashes: &[r
     }
     // Every commit that a hidden ref reaches and no walked ref does. A hidden ref that is gone is skipped.
     let mut args = vec!["rev-list", "--ignore-missing"];
-    args.extend(hidden.iter().map(String::as_str));
+    // Full ref names only: anything else, such as an option, is not a hidden ref.
+    args.extend(hidden.iter().map(String::as_str).filter(|h| h.starts_with("refs/")));
     args.push("--not");
     args.extend(revs.iter().map(String::as_str));
     args.push("--");

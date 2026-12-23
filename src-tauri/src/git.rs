@@ -199,6 +199,15 @@ pub fn run_with_stdin(repo: &Path, args: &[&str], stdin: &[u8]) -> GitResult<Str
     run_bytes(repo, args, Some(stdin)).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
+/// A branch, tag, sha or remote name coming from the web view. Refused when git would read it as
+/// an option, or when it is empty or holds control characters, which no such name does.
+pub fn rev_arg(s: &str) -> GitResult<&str> {
+    if s.is_empty() || s.starts_with('-') || s.chars().any(char::is_control) {
+        return Err(GitError(t!("git.ref.error.invalid", name = s)));
+    }
+    Ok(s)
+}
+
 /// Resolves the repository root, failing if `path` is not inside a work tree.
 pub fn repo_root(path: &Path) -> GitResult<String> {
     let out = run(path, &["rev-parse", "--show-toplevel"])
@@ -244,6 +253,16 @@ pub fn git_dir(repo: &Path) -> GitResult<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rev_arg_refuses_what_git_would_read_as_an_option() {
+        for ok in ["main", "feat/x-y", "v1.0", "HEAD~2", "origin", "0123abc", "기능/브랜치"] {
+            assert_eq!(rev_arg(ok).unwrap(), ok);
+        }
+        for bad in ["", "-", "--hard", "-D", "a\nb", "a\0"] {
+            assert!(rev_arg(bad).is_err(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn ssh_command_quotes_key_and_respects_agent() {

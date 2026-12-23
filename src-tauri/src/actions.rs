@@ -281,8 +281,31 @@ fn current_operation(repo: &Path) -> GitResult<&'static str> {
     status::operation(&git::git_dir(repo)?).ok_or_else(|| GitError(t!("actions.operation.error.none")))
 }
 
+/// Every name an action passes to git as a bare argument must not be readable as an option.
+/// New branch names are checked by `validate_branch_name`, a push by its own rules.
+fn check_names(action: &Action) -> GitResult<()> {
+    use Action::*;
+    let names: &[&str] = match action {
+        Checkout { target } | Merge { target } | Reset { target, .. } => &[target],
+        // An empty remote stands for a ref directly under refs/remotes/.
+        CheckoutRemote { remote, branch } if remote.is_empty() => &[branch],
+        CheckoutRemote { remote, branch } | DeleteRemoteBranch { remote, branch } => &[remote, branch],
+        CreateBranch { start, .. } => &[start],
+        RenameBranch { old, .. } => &[old],
+        DeleteBranch { name, .. } | DeleteTag { name } => &[name],
+        Rebase { onto } => &[onto],
+        InteractiveRebase { base, .. } => &[base],
+        CherryPick { sha } | Revert { sha } => &[sha],
+        // check-ref-format accepts a tag named "-d".
+        CreateTag { name, target, .. } => &[name, target],
+        _ => &[],
+    };
+    names.iter().try_for_each(|n| git::rev_arg(n).map(|_| ()))
+}
+
 pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
     use Action::*;
+    check_names(&action)?;
     match action {
         Checkout { target } => {
             git::run(repo, &["checkout", &target, "--"])?;

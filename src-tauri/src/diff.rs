@@ -165,6 +165,9 @@ pub fn apply_hunk(repo: &Path, path: &str, index: usize, unstage: bool) -> GitRe
 /// Some(sha) = that commit.
 pub fn image_bytes(repo: &Path, path: &str, rev: Option<&str>) -> GitResult<Vec<u8>> {
     const MAX_IMAGE: usize = 10 * 1024 * 1024;
+    if let Some(r) = rev.filter(|r| !r.is_empty()) {
+        git::rev_arg(r)?;
+    }
     let bytes = match rev {
         None => std::fs::read(crate::status::contained_path(repo, path)?)
             .map_err(|e| GitError(t!("status.file.error.read", path = path, error = e)))?,
@@ -208,6 +211,7 @@ fn stash_untracked(repo: &Path, sha: &str) -> Option<String> {
 /// The two revisions whose diff shows `path` in commit `sha`: its base and the commit itself, or
 /// for a stashed untracked file the empty tree and the stash's third parent, as an addition.
 pub fn commit_sides(repo: &Path, sha: &str, path: &str) -> GitResult<(String, String)> {
+    git::rev_arg(sha)?;
     let base = commit_base(repo, sha)?;
     if let Some(untracked) = stash_untracked(repo, sha) {
         // A path can be in both (`git rm --cached` leaves a tracked file untracked on disk):
@@ -250,6 +254,7 @@ pub fn parse_name_status(raw: &str) -> Vec<FileChange> {
 }
 
 pub fn commit_detail(repo: &Path, sha: &str) -> GitResult<CommitDetail> {
+    git::rev_arg(sha)?;
     let out = git::run(repo, &["show", "-s", "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B", sha])?;
     let f: Vec<&str> = out.splitn(8, '\x1f').collect();
     if f.len() < 8 {
@@ -300,12 +305,14 @@ pub fn commit_file(repo: &Path, sha: &str, path: &str, orig_path: Option<&str>, 
 
 /// Every file path in the commit's tree ("View all files").
 pub fn commit_tree(repo: &Path, sha: &str) -> GitResult<Vec<String>> {
+    git::rev_arg(sha)?;
     let out = git::run(repo, &["ls-tree", "-r", "-z", "--name-only", sha])?;
     Ok(out.split('\0').filter(|p| !p.is_empty()).map(String::from).collect())
 }
 
 /// A file's full content at `sha`, shown as one context-only hunk.
 pub fn file_at(repo: &Path, sha: &str, path: &str) -> GitResult<FileDiff> {
+    git::rev_arg(sha)?;
     let bytes = git::run_bytes(repo, &["show", &format!("{sha}:{path}")], None)?;
     if bytes[..bytes.len().min(8000)].contains(&0) {
         return Ok(FileDiff { binary: true, hunks: Vec::new(), header: Vec::new() });

@@ -36,6 +36,8 @@ struct Expect {
     refs: Vec<(String, Option<String>)>,
 }
 
+/// The stored argument lists are replayed as they are. Names in them come from an action that
+/// `actions::execute` already checked with `git::rev_arg` or `check-ref-format`.
 #[derive(Debug, Clone)]
 struct Entry {
     label: String,
