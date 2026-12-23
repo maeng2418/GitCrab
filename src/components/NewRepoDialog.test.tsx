@@ -8,7 +8,7 @@ import { setLanguage } from "../i18n";
 import { NewRepoDialog } from "./NewRepoDialog";
 
 vi.mock("../api", () => ({
-  api: { cloneRepo: vi.fn(), initRepo: vi.fn(), githubRepos: vi.fn() },
+  api: { cloneRepo: vi.fn(), cancelClone: vi.fn(), initRepo: vi.fn(), githubRepos: vi.fn() },
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
@@ -58,6 +58,23 @@ describe("NewRepoDialog create", () => {
 });
 
 describe("NewRepoDialog clone", () => {
+  it("cancels a running clone and leaves the dialog usable", async () => {
+    let fail: (reason: string) => void = () => {};
+    vi.mocked(api.cloneRepo).mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    vi.mocked(api.cancelClone).mockResolvedValue(true);
+    const { onCancel, submit } = setup("clone");
+    fireEvent.change(screen.getByPlaceholderText(/git@github\.com/), { target: { value: "https://github.com/org/app.git" } });
+    submit();
+    await screen.findByText("Cloning…");
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(api.cancelClone).toHaveBeenCalledWith(PARENT);
+    expect(onCancel).not.toHaveBeenCalled();
+    fail("Cancelled");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Clone" })).toBeEnabled());
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
   it("derives the folder from the URL and clones with no explicit name", async () => {
     vi.mocked(api.cloneRepo).mockResolvedValue("/tmp/repos/stay-frontend");
     const { onDone, submit } = setup("clone");

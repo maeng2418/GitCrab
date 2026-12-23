@@ -117,6 +117,9 @@ const BUSY_LABEL: Partial<Record<Action["type"], Key>> = {
   deleteRemoteBranch: "repo.busy.status.deleteRemoteBranch",
 };
 
+/** Actions that talk to a remote: a dead connection can hold them, so they offer a Cancel button. */
+const CANCELLABLE: ReadonlySet<Action["type"]> = new Set(["fetch", "pull", "push", "deleteRemoteBranch"]);
+
 interface Toast {
   id: number;
   kind: "info" | "warn" | "error";
@@ -202,6 +205,9 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Whole file around the changes (the default), or only a few lines of context. Kept across diffs and restarts.
   const [diffFull, setDiffFull] = useState(() => localStorage.getItem("gitcrab.diffRange") !== "changes");
   const [busy, setBusy] = useState<string | null>(null);
+  // Null while nothing can be cancelled; "requested" once the user asked and git is shutting down.
+  const [cancel, setCancel] = useState<"offered" | "requested" | null>(null);
+  const cancelRequested = useRef(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [visibility, setVisibility] = useState<Visibility>(() => loadVisibility(repo));
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem("gitcrab.leftPanel") !== "closed");
@@ -508,13 +514,17 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         async () => {
           const exec = async (a: Action): Promise<RunResult> => {
             setBusy(t(BUSY_LABEL[a.type] ?? "repo.busy.status.working"));
+            cancelRequested.current = false;
+            if (CANCELLABLE.has(a.type)) setCancel("offered");
             try {
               return { ok: true, outcome: await api.action(repo, a) };
             } catch (e) {
               const error = errorText(e);
-              if (!opts?.silent) notify("error", error);
+              // Ending because the user said so is not a failure.
+              if (!opts?.silent) notify(cancelRequested.current ? "info" : "error", error);
               return { ok: false, error };
             } finally {
+              setCancel(null);
               await refresh();
               setBusy(null);
             }
@@ -555,6 +565,12 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
       ),
     [repo, notify, refresh, dialogs],
   );
+
+  const cancelAction = useCallback(() => {
+    cancelRequested.current = true;
+    setCancel("requested");
+    void api.cancelAction(repo).catch((e) => notify("error", errorText(e)));
+  }, [repo, notify]);
 
   const runOp = useCallback(
     (op: () => Promise<unknown>, label = t("repo.busy.status.working"), scope: "status" | "full" = "full"): Promise<boolean> =>
@@ -1058,6 +1074,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
           branch={current}
           detached={!current && !!graph?.head}
           busy={busy}
+          cancel={cancel}
+          onCancel={cancelAction}
           showLabels={prefs.showToolbarLabels}
           defaultPull={prefs.defaultPull}
           stashCount={refs?.stashes.length ?? 0}

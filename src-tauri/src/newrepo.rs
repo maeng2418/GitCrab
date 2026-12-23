@@ -1,6 +1,7 @@
 //! Creating repositories: `git clone` and `git init`.
 
 use crate::git::{self, GitError, GitResult};
+use crate::network::{clone_key, Job};
 use crate::t;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,9 +52,11 @@ pub fn clone(url: &str, parent: &str, name: Option<&str>, shallow: bool) -> GitR
         args.extend(["--depth", "1"]);
     }
     args.extend(["--", url, &name]);
-    if let Err(e) = git::run(Path::new(parent), &args) {
-        // git removes a failed clone itself; make sure no half-made folder is left behind.
-        if dir.exists() && !dir.join(".git").join("HEAD").exists() {
+    let job = Job::start(clone_key(parent));
+    if let Err(e) = job.run(Path::new(parent), &args) {
+        // git removes a failed clone itself; make sure no half-made folder is left behind. A
+        // cancelled one goes in any state: the folder did not exist before.
+        if dir.exists() && (job.cancelled() || !dir.join(".git").join("HEAD").exists()) {
             let _ = fs::remove_dir_all(&dir);
         }
         return Err(e);

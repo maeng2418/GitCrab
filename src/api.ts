@@ -32,6 +32,10 @@ export const api = {
   statusState: (repo: string, passive?: boolean) => invoke<StatusState>("get_status_state", { repo, passive }),
   fingerprint: (repo: string) => invoke<Fingerprint>("get_fingerprint", { repo }),
   action: (repo: string, action: Action) => invoke<Outcome>("run_action", { repo, action }),
+  /** Stops the fetch, pull or push running in `repo`; its own call then fails. False when none was running. */
+  cancelAction: (repo: string) => invoke<boolean>("cancel_action", { repo }),
+  /** Stops the clone running into the folder `parent`. */
+  cancelClone: (parent: string) => invoke<boolean>("cancel_clone", { parent }),
   generateSshKey: (path: string, kind: "ed25519" | "rsa", comment: string, passphrase: string) => invoke<string>("generate_ssh_key", { path, kind, comment, passphrase }),
   /** Resolves with the signed-in login once the browser step is approved. */
   githubLogin: () => invoke<string>("github_login"),

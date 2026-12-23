@@ -542,6 +542,61 @@ fn names_that_read_as_options_are_refused_and_change_nothing() {
     assert_eq!(fs::read_dir(p).unwrap().count(), 2);
 }
 
+/// A server that accepts connections and never answers. Returns its URL and a receiver that gets
+/// one message per connection.
+fn silent_server() -> (String, std::sync::mpsc::Receiver<()>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/repo.git", listener.local_addr().unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut open = Vec::new();
+        for stream in listener.incoming() {
+            open.push(stream);
+            if tx.send(()).is_err() {
+                break;
+            }
+        }
+    });
+    (url, rx)
+}
+
+#[test]
+fn a_pull_or_clone_from_a_silent_server_can_be_cancelled() {
+    use actions::{Action, PullMode};
+    use std::time::{Duration, Instant};
+    let dir = init();
+    let p = dir.path();
+    write_commit(p, "a.txt", "one\n", "first");
+    let branch = git::current_branch(p).unwrap();
+    let (url, connected) = silent_server();
+    sh(p, &["config", "http.proxy", ""]);
+    sh(p, &["remote", "add", "origin", &url]);
+    sh(p, &["config", &format!("branch.{branch}.remote"), "origin"]);
+    sh(p, &["config", &format!("branch.{branch}.merge"), &format!("refs/heads/{branch}")]);
+    let before = undo::snapshot(p);
+    let key = p.to_string_lossy().into_owned();
+    std::thread::scope(|s| {
+        let pull = s.spawn(|| actions::execute(p, Action::Pull { mode: PullMode::Merge }));
+        connected.recv_timeout(Duration::from_secs(20)).unwrap();
+        let start = Instant::now();
+        assert!(network::cancel(&key));
+        assert_eq!(pull.join().unwrap().unwrap_err().0, t!("git.command.error.cancelled"));
+        assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
+    });
+    assert_eq!(undo::snapshot(p), before);
+    assert!(!network::cancel(&key));
+
+    let parent = tempfile::tempdir().unwrap();
+    let parent_path = parent.path().to_string_lossy().into_owned();
+    std::thread::scope(|s| {
+        let clone = s.spawn(|| newrepo::clone(&url, &parent_path, None, false));
+        connected.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(network::cancel(&network::clone_key(&parent_path)));
+        assert_eq!(clone.join().unwrap().unwrap_err().0, t!("git.command.error.cancelled"));
+    });
+    assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 0);
+}
+
 #[test]
 fn stash_files_takes_several_renames_in_one_call() {
     use actions::Action;
