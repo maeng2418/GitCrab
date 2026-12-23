@@ -100,6 +100,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("git.command.error.spawn", "git 실행 실패: {error}", "Failed to run git: {error}", "git 运行失败：{error}", "git の実行に失敗しました: {error}"),
     ("git.command.error.stdin", "git stdin 쓰기 실패: {error}", "Failed to write to git stdin: {error}", "写入 git stdin 失败：{error}", "git の stdin への書き込みに失敗しました: {error}"),
     ("git.command.error.wait", "git 대기 실패: {error}", "Failed to wait for git: {error}", "等待 git 失败：{error}", "git の終了待ちに失敗しました: {error}"),
+    ("git.ref.error.invalid", "사용할 수 없는 브랜치, 태그 또는 커밋 이름입니다: {name}", "Invalid branch, tag or commit name: {name}", "无效的分支、标签或提交名称：{name}", "使用できないブランチ、タグ、コミットの名前です: {name}"),
     ("git.command.error.failed", "git {args} 실패 (exit {code})", "git {args} failed (exit {code})", "git {args} 失败（exit {code}）", "git {args} が失敗しました（exit {code}）"),
     ("git.worker.error.panic", "git 작업 스레드가 패닉했습니다: {message}", "git worker thread panicked: {message}", "git 工作线程发生 panic：{message}", "git ワーカースレッドがパニックしました: {message}"),
     ("git.repo.error.notRepo", "git 저장소가 아닙니다: {path}", "Not a git repository: {path}", "不是 git 仓库：{path}", "git リポジトリではありません: {path}"),
@@ -108,6 +109,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("ssh.key.error.unsupportedType", "지원하지 않는 키 종류입니다: {kind}", "Unsupported key type: {kind}", "不支持的密钥类型：{kind}", "サポートされていないキーの種類です: {kind}"),
     ("ssh.key.error.exists", "이미 같은 이름의 키가 있습니다: {path}", "A key with this name already exists: {path}", "已存在同名密钥：{path}", "同じ名前のキーがすでにあります: {path}"),
     ("ssh.folder.error.create", "폴더를 만들 수 없습니다: {error}", "Could not create the folder: {error}", "无法创建文件夹：{error}", "フォルダを作成できません: {error}"),
+    ("ssh.passphrase.error.multiline", "암호 문구에 줄바꿈을 넣을 수 없습니다", "The passphrase cannot contain a line break", "密码短语不能包含换行符", "パスフレーズに改行は使用できません"),
     ("ssh.keygen.error.spawn", "ssh-keygen을 실행할 수 없습니다: {error}", "Could not run ssh-keygen: {error}", "无法运行 ssh-keygen：{error}", "ssh-keygen を実行できません: {error}"),
     // config (git config, config.rs)
     ("config.key.error.notAllowed", "변경할 수 없는 설정입니다: {key}", "This setting cannot be changed: {key}", "无法更改此设置：{key}", "変更できない設定です: {key}"),

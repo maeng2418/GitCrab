@@ -83,6 +83,42 @@ pub fn read_public_key(private: &Path) -> GitResult<String> {
         .map_err(|_| GitError(t!("ssh.publicKey.error.notFound", path = pubkey.display())))
 }
 
+/// A private folder holding the script `ssh-keygen` runs to ask for the passphrase. The script
+/// prints an environment variable, so the passphrase is neither on disk nor in an argument list.
+/// The folder is removed on drop, also when generating fails.
+#[cfg(unix)]
+struct Askpass(PathBuf);
+
+#[cfg(unix)]
+impl Askpass {
+    const VAR: &'static str = "GITCRAB_PASSPHRASE";
+
+    fn create() -> std::io::Result<Self> {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!("gitcrab-askpass-{}-{nanos}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        // Fails when the name is taken, so a folder prepared by someone else is never used.
+        fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        let askpass = Askpass(dir);
+        let mut script = fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(askpass.script())?;
+        std::io::Write::write_all(&mut script, format!("#!/bin/sh\nprintf '%s\\n' \"${}\"\n", Self::VAR).as_bytes())?;
+        Ok(askpass)
+    }
+
+    fn script(&self) -> PathBuf {
+        self.0.join("askpass")
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Askpass {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Runs `ssh-keygen` and returns the new public key. Never overwrites existing files.
 pub fn generate(private: &Path, kind: &str, comment: &str, passphrase: &str) -> GitResult<String> {
     let kind_args: &[&str] = match kind {
@@ -103,13 +139,30 @@ pub fn generate(private: &Path, kind: &str, comment: &str, passphrase: &str) -> 
             }
         }
     }
-    let out = crate::shell_env::command("ssh-keygen")
-        .args(kind_args)
-        .args(["-q", "-C", comment, "-N", passphrase, "-f"])
-        .arg(private)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| GitError(t!("ssh.keygen.error.spawn", error = e)))?;
+    let mut cmd = crate::shell_env::command("ssh-keygen");
+    cmd.args(kind_args).args(["-q", "-C", comment, "-f"]).arg(private).stdin(std::process::Stdio::null());
+    // Lives until ssh-keygen is done.
+    #[cfg(unix)]
+    let _askpass = if passphrase.is_empty() {
+        cmd.args(["-N", ""]);
+        None
+    } else {
+        // ssh-keygen keeps only the first line of the answer: the key would get another passphrase.
+        if passphrase.contains(['\n', '\r', '\0']) {
+            return Err(GitError(t!("ssh.passphrase.error.multiline")));
+        }
+        let askpass = Askpass::create().map_err(|e| GitError(t!("ssh.keygen.error.spawn", error = e)))?;
+        cmd.env("SSH_ASKPASS", askpass.script())
+            .env("SSH_ASKPASS_REQUIRE", "force")
+            // OpenSSH before 8.4 has no SSH_ASKPASS_REQUIRE and asks only when DISPLAY is set.
+            .env("DISPLAY", ":0")
+            .env(Askpass::VAR, passphrase);
+        Some(askpass)
+    };
+    // The helper is a shell script; the app is not shipped for other platforms yet.
+    #[cfg(not(unix))]
+    cmd.args(["-N", passphrase]);
+    let out = cmd.output().map_err(|e| GitError(t!("ssh.keygen.error.spawn", error = e)))?;
     if !out.status.success() {
         return Err(GitError(String::from_utf8_lossy(&out.stderr).trim().to_string()));
     }
@@ -130,6 +183,41 @@ mod tests {
         assert_eq!(read_public_key(&key).unwrap(), pubkey);
         assert!(generate(&key, "ed25519", "x", "").unwrap_err().0.contains("이미"));
         assert!(generate(&dir.path().join("k2"), "dsa", "x", "").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn passphrase_protects_the_key_exactly_as_typed() {
+        let dir = tempfile::tempdir().unwrap();
+        let opens = |key: &Path, passphrase: &str| {
+            let out = std::process::Command::new("ssh-keygen").args(["-y", "-P", passphrase, "-f"]).arg(key).stdin(std::process::Stdio::null()).output().unwrap();
+            out.status.success()
+        };
+        for (i, passphrase) in ["correct horse", " -N $HOME `id` \"q\" 'q' \\n %s ", "비밀 문구"].iter().enumerate() {
+            let key = dir.path().join(format!("k{i}"));
+            generate(&key, "ed25519", "me", passphrase).unwrap();
+            assert!(opens(&key, passphrase), "{passphrase}");
+            assert!(!opens(&key, "wrong"));
+            assert!(!opens(&key, ""));
+        }
+        let plain = dir.path().join("plain");
+        generate(&plain, "ed25519", "me", "").unwrap();
+        assert!(opens(&plain, ""));
+        assert!(generate(&dir.path().join("multi"), "ed25519", "me", "one\ntwo").is_err());
+        assert!(!dir.path().join("multi").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn askpass_folder_is_private_and_removed_on_drop() {
+        use std::os::unix::fs::PermissionsExt;
+        let askpass = Askpass::create().unwrap();
+        let (dir, script) = (askpass.0.clone(), askpass.script());
+        for p in [&dir, &script] {
+            assert_eq!(fs::metadata(p).unwrap().permissions().mode() & 0o777, 0o700);
+        }
+        drop(askpass);
+        assert!(!dir.exists());
     }
 
     #[test]

@@ -51,6 +51,7 @@ pub struct RebasePlan {
 }
 
 pub fn plan(repo: &Path, base: &str) -> GitResult<RebasePlan> {
+    git::rev_arg(base)?;
     git::run(repo, &["merge-base", "--is-ancestor", base, "HEAD"])
         .map_err(|_| GitError(t!("rebase.commit.error.notAncestor")))?;
     let range = format!("{base}..HEAD");
