@@ -164,7 +164,13 @@ fn run_bytes_env(repo: &Path, args: &[&str], stdin: Option<&[u8]>, envs: &[(&str
     run_command(cmd, args, stdin)
 }
 
+/// git processes started per repository, for the tests that hold the background poll to a number.
+#[cfg(test)]
+pub(crate) static STARTED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
 fn run_command(mut cmd: Command, args: &[&str], stdin: Option<&[u8]>) -> GitResult<Vec<u8>> {
+    #[cfg(test)]
+    STARTED.lock().unwrap().extend(cmd.get_args().nth(1).map(PathBuf::from));
     cmd.args(args)
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
@@ -231,6 +237,28 @@ pub fn head_sha(repo: &Path) -> Option<String> {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+}
+
+/// The git dir, HEAD's commit and the checked-out branch, from one process where three would do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Head {
+    pub git_dir: PathBuf,
+    /// None before the first commit.
+    pub sha: Option<String>,
+    /// None when HEAD is detached.
+    pub branch: Option<String>,
+}
+
+pub fn head(repo: &Path) -> GitResult<Head> {
+    // The option applies to what follows it: first the sha of HEAD, then its full ref name.
+    if let Ok(out) = run(repo, &["rev-parse", "--absolute-git-dir", "HEAD", "--symbolic-full-name", "HEAD"]) {
+        if let [dir, sha, name] = out.lines().collect::<Vec<_>>()[..] {
+            return Ok(Head { git_dir: dir.into(), sha: Some(sha.into()), branch: name.strip_prefix("refs/heads/").map(String::from) });
+        }
+    }
+    // Before the first commit HEAD names a branch that does not exist, which rev-parse refuses.
+    let name = run(repo, &["symbolic-ref", "-q", "HEAD"]).unwrap_or_default();
+    Ok(Head { git_dir: git_dir(repo)?, sha: head_sha(repo), branch: name.trim().strip_prefix("refs/heads/").map(String::from) })
 }
 
 /// Current branch name, or None when HEAD is detached.

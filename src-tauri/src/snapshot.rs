@@ -58,29 +58,27 @@ fn join<T>(h: thread::ScopedJoinHandle<'_, T>) -> GitResult<T> {
 
 /// `passive` loads the status without touching the index (for background polling).
 pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -> GitResult<RepoState> {
+    let git::Head { git_dir, sha: head, branch } = git::head(repo)?;
     // Status, refs and the log are independent git calls, so run them side by side.
-    let (status, branch_refs, head_log) = thread::scope(|s| {
-        let a = s.spawn(|| if passive { status::load_passive(repo) } else { status::load(repo) });
-        let b = s.spawn(|| (git::current_branch(repo), refs::load(repo)));
+    let (status, refs, early_log) = thread::scope(|s| {
+        let a = s.spawn(|| status::load_in(repo, &git_dir, passive));
+        let b = s.spawn(|| refs::load(repo));
         let c = s.spawn(|| {
-            let head = git::head_sha(repo);
             // The log walks the stashes, so it is fetched with a stash list of its own, which
             // then replaces the one in the refs: the graph, the panel and the fingerprint must
             // describe the same stashes even when one is made or dropped while this runs.
-            let log = (visibility.solo.is_empty() && head.is_some()).then(|| {
+            (visibility.solo.is_empty() && head.is_some()).then(|| {
                 let stashes = refs::stashes(repo);
                 let log = graph::fetch_log(repo, limit, visibility, true, &stashes);
                 (stashes, log)
-            });
-            (head, log)
+            })
         });
         // Join every worker even when one failed: a panic left unjoined escapes the scope.
         (join(a), join(b), join(c))
     });
-    let (head, early_log) = head_log?;
+    let early_log = early_log?;
     let status = status??;
-    let (branch, refs) = branch_refs?;
-    let mut refs = refs?;
+    let mut refs = refs??;
 
     let labels = graph::labels(&refs, branch.as_deref());
     let log_raw = match early_log {
@@ -123,17 +121,17 @@ pub fn load(repo: &Path, limit: usize, visibility: &Visibility, passive: bool) -
     Ok(RepoState { graph, status, refs, undo: undo::state(repo), fingerprint })
 }
 
+/// Runs every few seconds while a tab is visible, so each git process counts: four, and a fifth
+/// when there are stashes. Must give what [`load`] gives for the same state, or the tab would
+/// reload at every poll.
 pub fn fingerprint(repo: &Path) -> GitResult<Fingerprint> {
-    let (status, refs_part) = thread::scope(|s| {
-        let a = s.spawn(|| status::load_passive(repo));
-        let b = s.spawn(|| {
-            let head = git::head_sha(repo);
-            let branch = git::current_branch(repo);
-            refs::load(repo).map(|r| fp(&(&head, &branch, &r)))
-        });
+    let git::Head { git_dir, sha: head, branch } = git::head(repo)?;
+    let (status, refs) = thread::scope(|s| {
+        let a = s.spawn(|| status::load_in(repo, &git_dir, true));
+        let b = s.spawn(|| refs::load(repo));
         (join(a), join(b))
     });
-    Ok(Fingerprint { status: fp(&status??), refs: refs_part?? })
+    Ok(Fingerprint { status: fp(&status??), refs: fp(&(&head, &branch, &refs??)) })
 }
 
 pub fn status_state(repo: &Path, passive: bool) -> GitResult<StatusState> {

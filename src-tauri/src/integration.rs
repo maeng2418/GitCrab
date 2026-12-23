@@ -598,6 +598,52 @@ fn a_pull_or_clone_from_a_silent_server_can_be_cancelled() {
 }
 
 #[test]
+fn a_poll_starts_few_processes_and_matches_the_full_load() {
+    let dir = init();
+    let p = dir.path();
+    let started = |f: &dyn Fn()| {
+        let count = || git::STARTED.lock().unwrap().iter().filter(|r| *r == p).count();
+        let before = count();
+        f();
+        count() - before
+    };
+    let same = |state: &str| {
+        let full = snapshot::load(p, 100, &Default::default(), true).unwrap();
+        let poll = snapshot::fingerprint(p).unwrap();
+        assert_eq!((poll.status, poll.refs), (full.fingerprint.status.clone(), full.fingerprint.refs.clone()), "{state}");
+        full
+    };
+    let branch = git::current_branch(p).unwrap();
+    // Before the first commit.
+    let full = same("unborn");
+    assert_eq!((full.graph.head, full.graph.branch), (None, Some(branch.clone())));
+
+    write_commit(p, "a.txt", "one\n", "first");
+    let full = same("on a branch");
+    assert_eq!((full.graph.head, full.graph.branch), (git::head_sha(p), Some(branch.clone())));
+    assert_eq!(started(&|| drop(snapshot::fingerprint(p).unwrap())), 4);
+
+    // A tag of the same name must not change what the branch is called.
+    sh(p, &["tag", &branch]);
+    let full = same("a tag named like the branch");
+    assert_eq!(full.graph.branch.as_deref(), Some(branch.as_str()));
+
+    fs::write(p.join("a.txt"), "two\n").unwrap();
+    sh(p, &["stash", "-q"]);
+    assert_eq!(same("stash").refs.stashes.len(), 1);
+    assert_eq!(started(&|| drop(snapshot::fingerprint(p).unwrap())), 5);
+
+    sh(p, &["checkout", "-q", "--detach"]);
+    assert_eq!(same("detached").graph.branch, None);
+
+    // An operation in progress is part of the status half.
+    let before = snapshot::fingerprint(p).unwrap();
+    fs::write(p.join(".git/MERGE_HEAD"), git::head_sha(p).unwrap()).unwrap();
+    assert_eq!(same("merging").status.operation.as_deref(), Some("merge"));
+    assert_ne!(snapshot::fingerprint(p).unwrap().status, before.status);
+}
+
+#[test]
 fn stash_files_takes_several_renames_in_one_call() {
     use actions::Action;
     let dir = init();
