@@ -3,6 +3,7 @@
 use crate::git::{self, GitResult};
 use crate::t;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -217,6 +218,13 @@ pub fn rename_source(repo: &Path, path: &str) -> Option<String> {
     st.staged.into_iter().find(|c| c.path == path && c.status == "R").and_then(|c| c.orig_path)
 }
 
+/// Every staged rename as new path -> old path, from one status scan. For callers with many paths,
+/// where [`rename_source`] would scan the work tree once per path.
+pub fn rename_sources(repo: &Path) -> HashMap<String, String> {
+    let Ok(st) = load_passive(repo) else { return HashMap::new() };
+    st.staged.into_iter().filter(|c| c.status == "R").filter_map(|c| Some((c.path, c.orig_path?))).collect()
+}
+
 /// The index entries a literal pathspec matches: the path itself and, when the index knows the
 /// name as a folder, every file under it.
 fn index_paths(repo: &Path, path: &str) -> Vec<String> {
@@ -239,7 +247,12 @@ pub fn tracked_under(repo: &Path, path: &str) -> bool {
 pub fn discard(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()> {
     work_path(repo, path)?;
     let found = if orig_path.is_none() { rename_source(repo, path) } else { None };
-    let orig_path = orig_path.or(found.as_deref());
+    discard_known(repo, path, orig_path.or(found.as_deref()))
+}
+
+/// [`discard`] for a caller that already looked the rename up: None means `path` is not a rename.
+pub fn discard_known(repo: &Path, path: &str, orig_path: Option<&str>) -> GitResult<()> {
+    work_path(repo, path)?;
     let mut paths = vec![path];
     if let Some(o) = orig_path {
         work_path(repo, o)?;

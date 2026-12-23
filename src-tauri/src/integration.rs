@@ -500,6 +500,36 @@ fn staged_rename_keeps_its_old_path_in_stash_history_and_patch() {
 }
 
 #[test]
+fn stash_files_takes_several_renames_in_one_call() {
+    use actions::Action;
+    let dir = init();
+    let p = dir.path();
+    for i in 0..3 {
+        fs::write(p.join(format!("old{i}.txt")), format!("content {i}\nmore {i}\n")).unwrap();
+    }
+    write_commit(p, "other.txt", "one\n", "first");
+    for i in 0..3 {
+        sh(p, &["mv", &format!("old{i}.txt"), &format!("new{i}.txt")]);
+    }
+    fs::write(p.join("other.txt"), "two\n").unwrap();
+    assert_eq!(status::rename_sources(p).len(), 3);
+
+    // The last rename is selected by both of its paths.
+    let paths = ["new0.txt", "new1.txt", "new2.txt", "old2.txt"].map(String::from).to_vec();
+    actions::execute(p, Action::StashFiles { paths, message: None }).unwrap();
+    let st = status::load(p).unwrap();
+    assert!(st.staged.is_empty());
+    assert_eq!(st.unstaged.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["other.txt"]);
+    for i in 0..3 {
+        assert!(p.join(format!("old{i}.txt")).exists() && !p.join(format!("new{i}.txt")).exists());
+    }
+    actions::execute(p, Action::StashPop { index: 0 }).unwrap();
+    for i in 0..3 {
+        assert!(!p.join(format!("old{i}.txt")).exists() && p.join(format!("new{i}.txt")).exists());
+    }
+}
+
+#[test]
 fn file_patch_covers_a_staged_deletion_and_refuses_a_missing_file() {
     let dir = init();
     let p = dir.path();
