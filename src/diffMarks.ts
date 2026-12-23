@@ -39,5 +39,23 @@ export function changeMarks(hunks: Hunk[], split: boolean): { total: number; mar
       }
     }
   }
-  return { total: row, marks };
+  return { total: row, marks: coalesce(marks, row) };
+}
+
+/** Finer than the strip has pixels, so joining marks this close cannot be seen. */
+const STRIP_STEPS = 1500;
+
+/** Joins runs of one kind that are too close to tell apart on the strip: a long diff would
+ * otherwise put one element per change into it. */
+function coalesce(marks: ChangeMark[], total: number): ChangeMark[] {
+  const near = total / STRIP_STEPS;
+  if (near < 1) return marks;
+  const out: ChangeMark[] = [];
+  const open: Partial<Record<ChangeMark["kind"], ChangeMark>> = {};
+  for (const m of marks) {
+    const last = open[m.kind];
+    if (last && m.start - (last.start + last.len) < near) last.len = m.start + m.len - last.start;
+    else out.push((open[m.kind] = { ...m }));
+  }
+  return out;
 }

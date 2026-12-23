@@ -1,7 +1,7 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
 import { countRender } from "../renderCount";
-import { capHunks, MAX_DIFF_LINES } from "../diffLimit";
+import { diffPieces } from "../diffLimit";
 import type { DiffLine, DiffTarget, FileDiff, Hunk } from "../types";
 import { changeMarks } from "../diffMarks";
 import { toSplitRows } from "../diffSplit";
@@ -22,23 +22,43 @@ function Code({ line, hl }: { line: DiffLine; hl: Highlighted | null }) {
   return html === undefined ? line.text : <span dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+/** Rows per table. The browser skips the layout of the tables that are off screen. */
+const BLOCK_ROWS = 250;
+/** Height of an unwrapped row, for the space a table not laid out yet takes. */
+const ROW_HEIGHT = 19;
+
+/** Lines `rows` out in tables of BLOCK_ROWS, so a long diff costs what is on screen. */
+function Blocks<T>({ rows, className, cols, children }: { rows: T[]; className: string; cols?: ReactNode; children: (row: T, index: number) => ReactNode }) {
+  const blocks: ReactNode[] = [];
+  for (let at = 0; at < rows.length; at += BLOCK_ROWS) {
+    const part = rows.slice(at, at + BLOCK_ROWS);
+    blocks.push(
+      <div key={at} className="hunk-block" style={{ containIntrinsicHeight: `auto ${part.length * ROW_HEIGHT}px` }}>
+        <table className={className}>
+          {cols}
+          <tbody>{part.map((row, i) => children(row, at + i))}</tbody>
+        </table>
+      </div>,
+    );
+  }
+  return <>{blocks}</>;
+}
+
 const UnifiedLines = memo(function UnifiedLines({ hunk, lang }: { hunk: Hunk; lang: string | null }) {
   const hl = highlightHunk(hunk, lang);
   return (
-    <table className="hunk-lines mono">
-      <tbody>
-        {hunk.lines.map((line, li) => (
-          <tr key={li} className={clsx("line", line.kind)}>
-            <td className="ln">{line.oldNo ?? ""}</td>
-            <td className="ln">{line.newNo ?? ""}</td>
-            <td className="sign">{sign(line)}</td>
-            <td className="code">
-              <Code line={line} hl={hl} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <Blocks rows={hunk.lines} className="hunk-lines mono">
+      {(line, li) => (
+        <tr key={li} className={clsx("line", line.kind)}>
+          <td className="ln">{line.oldNo ?? ""}</td>
+          <td className="ln">{line.newNo ?? ""}</td>
+          <td className="sign">{sign(line)}</td>
+          <td className="code">
+            <Code line={line} hl={hl} />
+          </td>
+        </tr>
+      )}
+    </Blocks>
   );
 });
 
@@ -74,25 +94,26 @@ function SplitHalf({ line, side, hl }: { line: DiffLine | null; side: "old" | "n
   );
 }
 
+const SPLIT_COLS = (
+  <colgroup>
+    <col className="ln-col" />
+    <col />
+    <col className="ln-col" />
+    <col />
+  </colgroup>
+);
+
 const SplitLines = memo(function SplitLines({ hunk, lang }: { hunk: Hunk; lang: string | null }) {
   const hl = highlightHunk(hunk, lang);
   return (
-    <table className="hunk-lines split mono">
-      <colgroup>
-        <col className="ln-col" />
-        <col />
-        <col className="ln-col" />
-        <col />
-      </colgroup>
-      <tbody>
-        {toSplitRows(hunk).map((row, i) => (
-          <tr key={i} className="line">
-            <SplitHalf line={row.left} side="old" hl={hl} />
-            <SplitHalf line={row.right} side="new" hl={hl} />
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <Blocks rows={toSplitRows(hunk)} className="hunk-lines split mono" cols={SPLIT_COLS}>
+      {(row, i) => (
+        <tr key={i} className="line">
+          <SplitHalf line={row.left} side="old" hl={hl} />
+          <SplitHalf line={row.right} side="new" hl={hl} />
+        </tr>
+      )}
+    </Blocks>
   );
 });
 
@@ -192,15 +213,38 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
     setMode(m);
   };
 
-  // Reset "show all" when another diff is opened; a refetch of the same target keeps it.
+  // Pieces shown beyond the first ones. "Show the rest" brings them in one after the other, so the
+  // window stays usable. Reset when another diff is opened; a refetch of the same target keeps it.
   const targetKey = `${target.kind}|${target.kind === "commit" ? target.sha : target.staged ? "staged" : "unstaged"}|${file.path}`;
   const [showAll, setShowAll] = useState(false);
+  const [extra, setExtra] = useState(0);
   const [shownKey, setShownKey] = useState(targetKey);
   if (shownKey !== targetKey) {
     setShownKey(targetKey);
     setShowAll(false);
+    setExtra(0);
   }
-  const shown = useMemo(() => (diff && !showAll ? capHunks(diff.hunks, MAX_DIFF_LINES) : { hunks: diff?.hunks ?? [], hidden: 0 }), [diff, showAll]);
+  const pieces = useMemo(() => diffPieces(diff?.hunks ?? []), [diff]);
+  const count = pieces.initial + extra;
+  const more = count < pieces.sizes.length;
+  const hidden = pieces.sizes.slice(count).reduce((sum, n) => sum + n, 0);
+  useEffect(() => {
+    if (!showAll || !more) return;
+    // A timer between the steps lets clicks and scrolling in; the transition can be interrupted.
+    const timer = window.setTimeout(() => startTransition(() => setExtra((n) => n + 1)), 0);
+    return () => window.clearTimeout(timer);
+  }, [showAll, more, extra]);
+  // The strip shows the whole diff from the click on, instead of being drawn again at every step.
+  const overviewHunks = useMemo(() => (showAll ? (diff?.hunks ?? []) : pieces.byHunk.flat().slice(0, pieces.initial)), [showAll, diff, pieces]);
+  // Every table sizes its own columns: room for the longest number keeps them aligned.
+  const digits = useMemo(() => String((diff?.hunks ?? []).reduce((max, h) => h.lines.reduce((m, l) => Math.max(m, l.oldNo ?? 0, l.newNo ?? 0), max), 0)).length, [diff]);
+
+  let left = count;
+  const hunkRows = (diff?.hunks ?? []).map((hunk, hi) => {
+    const shown = pieces.byHunk[hi].slice(0, Math.max(0, left));
+    left -= pieces.byHunk[hi].length;
+    return { hunk, shown };
+  });
 
   // A newly opened diff starts at its first change (whole-file view) or at the top, not where the
   // previous file was scrolled to. Once per view: a refetch of the same file must not move it.
@@ -274,14 +318,14 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
             if (cell) e.currentTarget.dataset.selectSide = cell.classList.contains("side-old") ? "old" : "new";
             else delete e.currentTarget.dataset.selectSide;
           }}
-          style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize }}
+          style={{ fontSize: prefs.diffFontSize, tabSize: prefs.tabSize, ["--ln-digits" as string]: digits }}
         >
           {loading && !diff && <div className="empty">{t("common.ui.status.loading")}</div>}
           {!loading && !diff && error && <div className="empty">{error}</div>}
           {diff?.binary && (imageMime(file.path) ? <ImageDiff repo={repo} target={target} epoch={epoch} /> : <div className="empty">{t("diff.body.empty.binary")}</div>)}
           {diff && !diff.binary && diff.hunks.length === 0 && <div className="empty">{t("diff.body.empty.noChanges")}</div>}
-          {/* Order and count are preserved by capHunks, so hi is the original hunk index. */}
-          {shown.hunks.map((hunk, hi) => (
+          {/* Every hunk is listed, shown or not, so hi is its index in the diff. */}
+          {hunkRows.map(({ hunk, shown }, hi) => (
             <section key={hi} className="hunk">
               <div className="hunk-header">
                 <span className="mono">{hunk.header}</span>
@@ -291,16 +335,20 @@ export const DiffView = memo(function DiffView({ repo, target, epoch, diff, load
                   </button>
                 )}
               </div>
-              {hunk.lines.length === 0 && shown.hidden > 0 ? null : mode === "split" ? <SplitLines hunk={hunk} lang={lang} /> : <UnifiedLines hunk={hunk} lang={lang} />}
+              {shown.length > 0 && (
+                <div className="hunk-body">
+                  {shown.map((piece, pi) => (mode === "split" ? <SplitLines key={pi} hunk={piece} lang={lang} /> : <UnifiedLines key={pi} hunk={piece} lang={lang} />))}
+                </div>
+              )}
             </section>
           ))}
-          {shown.hidden > 0 && (
-            <button className="link" onClick={() => setShowAll(true)}>
-              {t("diff.body.action.showRest", { n: shown.hidden.toLocaleString() })}
+          {hidden > 0 && (
+            <button className="link" disabled={showAll} onClick={() => setShowAll(true)}>
+              {t("diff.body.action.showRest", { n: hidden.toLocaleString() })}
             </button>
           )}
         </div>
-        <Overview hunks={shown.hunks} split={mode === "split"} body={bodyRef} />
+        <Overview hunks={overviewHunks} split={mode === "split"} body={bodyRef} />
       </div>
     </div>
   );
