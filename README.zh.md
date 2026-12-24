@@ -13,7 +13,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Rust](https://img.shields.io/badge/Rust-1.95-000000?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)](https://vite.dev)
-![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)-lightgrey?logo=apple)
+![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon%20%7C%20Intel)-lightgrey?logo=apple)
 
 [下载](#下载) · [主要功能](#主要功能) · [开发](#开发) · [快捷键](#快捷键)
 
@@ -27,7 +27,7 @@ GitCrab 使用 Tauri 2（Rust）和 React 19 构建。安装包约 5 MB，安装
 
 ## 下载
 
-**[获取最新版本 (Releases)](../../releases/latest)** — `GitCrab_0.1.13_aarch64.dmg`，适用于 Apple Silicon Mac
+**[获取最新版本 (Releases)](../../releases/latest)** — `.dmg` 文件。从 0.1.14 起为通用版本，可在 Apple Silicon 和 Intel Mac 上运行。0.1.13 及更早版本仅支持 Apple Silicon。
 
 1. 打开 `.dmg`，把 GitCrab 拖到“应用程序”文件夹。不要直接在 `.dmg` 窗口中运行。
 2. 应用没有经过 Apple 公证，首次运行时会被 macOS 拦截。在终端中执行一次下面的命令：
@@ -42,7 +42,7 @@ GitCrab 使用 Tauri 2（Rust）和 React 19 构建。安装包约 5 MB，安装
 
 从 0.1.2 起，应用会提示新版本。它会在启动时以及每 6 小时检查一次；有新版本时，在右下角的通知中点击“更新并重新启动”，应用会安装并重新打开。在 偏好设置 > 通用 > 更新 中可以立即检查，或关闭自动检查。上面的安装步骤只需在第一次执行。
 
-需要已安装 `git`。没有 Intel Mac 的构建版本，可按[构建与安装](#构建与安装)自行构建。
+需要已安装 `git`。尚未在真实的 Intel Mac 上验证。
 
 ## 界面
 
