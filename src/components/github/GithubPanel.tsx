@@ -9,7 +9,8 @@ import { Resizer } from "../Resizer";
 import { useEvent } from "../../useEvent";
 import { t } from "../../i18n";
 import { errorText } from "../../errors";
-import { NewPull, PullDetail } from "./PullRequestView";
+import { NewPull } from "./pull/NewPull";
+import { PullDetail } from "./PullRequestView";
 import { IssueDetail, NewIssue } from "./IssueView";
 import { DispatchDialog, RunDetail, RunRow } from "./ActionsView";
 

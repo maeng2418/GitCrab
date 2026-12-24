@@ -1,0 +1,206 @@
+/* Comments */
+.gh-comment {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.gh-comment.bare {
+  border: none;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+.gh-comment-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.gh-comment.bare .gh-comment-head {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.gh-body {
+  padding: 10px 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.gh-comment .gh-composer,
+.gh-comment > .gh-error {
+  margin: 10px 12px;
+}
+.gh-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gh-check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  font-size: 10px;
+  color: #fff;
+}
+.gh-check.on {
+  border-color: var(--accent-2);
+  background: var(--accent-2);
+}
+.gh-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gh-composer textarea {
+  resize: vertical;
+  min-height: 34px;
+  line-height: 1.5;
+}
+.gh-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gh-event {
+  display: flex;
+  gap: 10px;
+  padding-left: 6px;
+  font-size: 12.5px;
+}
+.gh-event .gh-body {
+  padding: 4px 0 0;
+}
+.gh-event-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+.gh-event-dot.approved {
+  background: var(--gh-ok);
+}
+.gh-event-dot.changes_requested {
+  background: var(--gh-wait);
+}
+.gh-verdict {
+  color: var(--dim);
+  white-space: nowrap;
+}
+.gh-verdict.approved {
+  color: var(--gh-ok);
+}
+.gh-verdict.changes_requested {
+  color: var(--gh-wait);
+}
+
+/* Review threads and diffs */
+.gh-thread {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.gh-thread.resolved {
+  opacity: 0.75;
+}
+.gh-thread-path {
+  display: flex;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.gh-thread-flag {
+  color: var(--gh-ok);
+}
+.gh-hunk,
+.gh-patch {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.gh-hunk > div {
+  padding: 0 12px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gh-hunk .add,
+.gh-patch-line.add {
+  background: var(--add-bg);
+}
+.gh-hunk .del,
+.gh-patch-line.del {
+  background: var(--del-bg);
+}
+.gh-hunk .hunk,
+.gh-patch-line.hunk {
+  color: var(--dim);
+  background: var(--bg-3);
+}
+.gh-thread-reply {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+.gh-file {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.gh-file-head {
+  display: flex;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.gh-file-head .mono {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-patch {
+  overflow-x: auto;
+}
+.gh-patch-line {
+  display: flex;
+  min-width: max-content;
+}
+.gh-patch-gutter {
+  flex: none;
+  width: 84px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+button.gh-patch-gutter:hover {
+  background: var(--accent-2);
+  color: #fff;
+}
+.gh-patch-text {
+  white-space: pre;
+  padding-right: 12px;
+}
+.gh-patch-compose {
+  padding: 10px 12px;
+  border-block: 1px solid var(--line);
+  background: var(--bg-2);
+  font-family: inherit;
+}

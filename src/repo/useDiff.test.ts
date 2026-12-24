@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+/* oxlint-disable no-await-in-loop -- the steps of a test follow each other */
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api";

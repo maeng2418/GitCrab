@@ -176,6 +176,7 @@ export function github(gh: Gh) {
   const getAll = async <T>(path: string, schema?: ResponseSchema, perPage = 100, maxPages = 30): Promise<T[]> => {
     const out: T[] = [];
     for (let page = 1; page <= maxPages; page++) {
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time on purpose, see above
       const items = await get<T[]>(paged(path, perPage, page), schema);
       out.push(...items);
       if (items.length < perPage) break;
@@ -186,6 +187,7 @@ export function github(gh: Gh) {
   const getAllOf = async <T>(path: string, key: string, perPage = 100, maxPages = 30): Promise<T[]> => {
     const out: T[] = [];
     for (let page = 1; page <= maxPages; page++) {
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time on purpose, see getAll
       const res = await get<Record<string, T[]>>(paged(path, perPage, page));
       const items = res[key] ?? [];
       out.push(...items);
@@ -276,6 +278,7 @@ export function github(gh: Gh) {
       const out: GhThread[] = [];
       let cursor: string | null = null;
       for (let i = 0; i < 30; i++) {
+        // oxlint-disable-next-line no-await-in-loop -- each page needs the cursor of the one before
         const res: Page = await call<Page>(gh, "POST", "graphql", { query, variables: { o: gh.owner, r: gh.name, n, cursor } });
         const conn = res.data?.repository?.pullRequest?.reviewThreads;
         if (!conn) break;

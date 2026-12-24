@@ -1,0 +1,81 @@
+/* ---------- Diff syntax highlighting (highlight.js token classes) ---------- */
+.hunk-lines .hljs-keyword,
+.hunk-lines .hljs-literal,
+.hunk-lines .hljs-built_in,
+.hunk-lines .hljs-selector-tag,
+.hunk-lines .hljs-doctag {
+  color: var(--hl-keyword);
+}
+.hunk-lines .hljs-string,
+.hunk-lines .hljs-regexp,
+.hunk-lines .hljs-char,
+.hunk-lines .hljs-link,
+.hunk-lines .hljs-addition {
+  color: var(--hl-string);
+}
+.hunk-lines .hljs-number,
+.hunk-lines .hljs-symbol,
+.hunk-lines .hljs-bullet {
+  color: var(--hl-number);
+}
+.hunk-lines .hljs-comment,
+.hunk-lines .hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+.hunk-lines .hljs-title,
+.hunk-lines .hljs-section,
+.hunk-lines .hljs-selector-id,
+.hunk-lines .hljs-selector-class {
+  color: var(--hl-function);
+}
+.hunk-lines .hljs-type,
+.hunk-lines .hljs-title.class_,
+.hunk-lines .hljs-selector-pseudo,
+.hunk-lines .hljs-selector-attr {
+  color: var(--hl-type);
+}
+.hunk-lines .hljs-attr,
+.hunk-lines .hljs-attribute,
+.hunk-lines .hljs-property,
+.hunk-lines .hljs-variable,
+.hunk-lines .hljs-template-variable,
+.hunk-lines .hljs-params {
+  color: var(--hl-variable);
+}
+.hunk-lines .hljs-tag,
+.hunk-lines .hljs-name {
+  color: var(--hl-tag);
+}
+.hunk-lines .hljs-meta,
+.hunk-lines .hljs-deletion {
+  color: var(--hl-meta);
+}
+/* Interpolations and markup inside a string go back to the text colour. */
+.hunk-lines .hljs-subst {
+  color: var(--text);
+}
+.hunk-lines .hljs-strong {
+  font-weight: 600;
+}
+.hunk-lines .hljs-emphasis {
+  font-style: italic;
+}
+
+/* The line "파일에서 보기" jumped to */
+.gh-patch-line.focused {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background-image: linear-gradient(rgba(255, 122, 89, 0.14), rgba(255, 122, 89, 0.14));
+}
+
+/* Diff selection: in split view a drag stays on the side it started on, and line numbers, +/-
+   signs and hunk headers never join the selection, so what is copied is the code. */
+.diff-body[data-select-side="old"] td.side-new,
+.diff-body[data-select-side="new"] td.side-old,
+.hunk-lines td.ln,
+.hunk-lines td.sign,
+.hunk-lines .code .sign,
+.hunk-header {
+  user-select: none;
+  -webkit-user-select: none;
+}

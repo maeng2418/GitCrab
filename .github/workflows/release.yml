@@ -21,6 +21,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -41,4 +43,5 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: GitCrab __VERSION__
           releaseDraft: true
-          args: --target aarch64-apple-darwin
+          # One bundle for both architectures; latest.json lists it for darwin-aarch64 and darwin-x86_64.
+          args: --target universal-apple-darwin

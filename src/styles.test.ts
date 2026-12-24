@@ -1,12 +1,19 @@
 /// <reference types="node" />
-// Node types only here: this test reads the stylesheet from disk.
-import { readFileSync } from "node:fs";
+// Node types only here: this test reads the stylesheets from disk.
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-describe("styles.css", () => {
+const files = readdirSync("src/styles").filter((f) => f !== "index.css");
+
+describe("src/styles", () => {
+  it("imports every file once", () => {
+    const imported = [...readFileSync("src/styles/index.css", "utf8").matchAll(/@import "\.\/(.+?)";/g)].map((m) => m[1]);
+    expect([...imported].sort()).toEqual([...files].sort());
+  });
+
   // A lost "}" makes every later rule a nested rule of the open one, so those rules silently stop applying.
-  it("closes every block before the next top-level rule", () => {
-    const lines = readFileSync("src/styles.css", "utf8")
+  it.each(files)("%s closes every block before the next top-level rule", (file) => {
+    const lines = readFileSync(`src/styles/${file}`, "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ""))
       .split("\n");
     const problems: string[] = [];

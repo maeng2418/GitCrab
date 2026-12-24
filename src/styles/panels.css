@@ -1,0 +1,112 @@
+/* Side panels */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.file-section header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 4px;
+  font-weight: 600;
+  font-size: 12px;
+}
+.file-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px;
+}
+.file-section.conflicted header {
+  color: var(--accent);
+}
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+.file-row:hover {
+  background: var(--hover);
+}
+.file-row.active {
+  background: var(--row-sel);
+}
+.file-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-action {
+  visibility: hidden;
+}
+.file-row:hover .row-action,
+.file-row:focus-within .row-action,
+.file-row.active .row-action {
+  visibility: visible;
+}
+.commit-box {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-2);
+}
+.commit-box .hint {
+  margin: 0;
+}
+.summary-row {
+  position: relative;
+}
+.summary-row .input {
+  padding-right: 40px;
+}
+.counter {
+  position: absolute;
+  right: 9px;
+  top: 8px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.counter.over {
+  color: var(--accent);
+}
+.commit-subject {
+  font-size: 15px;
+  margin: 12px 12px 4px;
+}
+.commit-body {
+  margin: 4px 12px;
+  white-space: pre-wrap;
+  font-family: inherit;
+  color: var(--dim);
+}
+.commit-meta {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 4px 8px;
+  margin: 12px;
+  font-size: 12px;
+}
+.commit-meta dt {
+  color: var(--dim);
+}
+.commit-meta dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

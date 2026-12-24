@@ -1,0 +1,155 @@
+/* Merge box: one line (state, summary, actions) that unfolds into the full list. */
+.gh-merge {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.gh-merge.ready {
+  border-left-color: var(--gh-open);
+}
+.gh-merge.blocked {
+  border-left-color: var(--gh-bad);
+}
+.gh-merge-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 10px 6px 6px;
+  cursor: pointer;
+}
+.gh-merge-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.gh-merge-head:hover .gh-merge-toggle,
+.gh-merge-toggle:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+}
+/* The state is never cut: it takes the room it needs and wraps when the column is narrow. */
+.gh-merge-lead {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.gh-merge.ready .gh-merge-lead {
+  color: var(--gh-ok);
+}
+.gh-merge.blocked .gh-merge-lead {
+  color: var(--gh-bad);
+}
+.gh-merge-reason {
+  color: var(--text);
+  font-weight: 400;
+}
+/* The summary takes what is left. An item that does not fit whole wraps out of sight, so none is cut in half. */
+.gh-merge-summary {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 12px;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 18px;
+}
+.gh-merge-summary span {
+  white-space: nowrap;
+}
+.gh-merge-summary span::before,
+.gh-merge-facts li::before {
+  content: "○";
+  display: inline-block;
+  color: var(--dim);
+}
+.gh-merge-summary span::before {
+  margin-right: 5px;
+}
+.gh-merge-facts li::before {
+  width: 18px;
+}
+.gh-merge-summary .ok::before,
+.gh-merge-facts li.ok::before {
+  content: "✓";
+  color: var(--gh-ok);
+}
+.gh-merge-summary .bad::before,
+.gh-merge-facts li.bad::before {
+  content: "×";
+  color: var(--gh-bad);
+}
+.gh-merge-summary .wait::before,
+.gh-merge-facts li.wait::before {
+  content: "●";
+  color: var(--gh-wait);
+}
+.gh-merge-facts {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 12px 42px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-top: 1px solid var(--line);
+}
+.gh-merge-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  cursor: default;
+}
+.gh-merge-btn:not(:disabled) {
+  background: var(--gh-open);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Forms */
+.gh-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 760px;
+}
+.gh-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.gh-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gh-field > span {
+  font-size: 12px;
+  color: var(--dim);
+}
+.gh-dispatch {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gh-dispatch h3,
+.gh-dispatch p {
+  margin: 0;
+}

@@ -1,0 +1,172 @@
+/* Left-panel GitHub sections fold like the ref groups above them */
+.gh-nav-section {
+  border-top: 1px solid var(--line);
+}
+.gh-nav-section:first-child,
+.gh-nav-section .gh-nav-head {
+  border-top: none;
+}
+.gh-nav-fold {
+  flex: none;
+  width: 22px;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.gh-nav-fold:hover {
+  color: var(--text);
+}
+.gh-nav-fold:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.gh-nav-head .gh-nav-open {
+  padding-left: 6px;
+}
+.gh-nav-empty {
+  padding: 2px 12px 8px 28px;
+  font-size: 11.5px;
+}
+.gh-nav-run {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+.gh-nav-run.success {
+  background: #5cb85c;
+}
+.gh-nav-run.failure {
+  background: #e0524e;
+}
+.gh-nav-run.running {
+  background: #de9b43;
+}
+
+/* Commit panel: author on the first row, parents on a second row under the name, so a long
+   author name is not cut short by the parent column. */
+.commit-author {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.commit-parents {
+  flex-basis: 100%;
+  max-width: none;
+  justify-content: flex-start;
+  padding-left: 46px;
+}
+
+.gh-merge-blocker {
+  color: var(--gh-bad);
+  font-weight: 600;
+}
+
+/* Each left-panel GitHub list scrolls on its own, about five rows tall, so all three headers stay in view. */
+.gh-nav {
+  max-height: 62%;
+}
+.gh-nav-pulls {
+  max-height: 204px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* GitHub screens: fold the list column and the detail sidebar */
+.gh-panel-toggle {
+  flex: none;
+}
+.gh-panel-toggle.side svg {
+  transform: scaleX(-1);
+}
+.gh-side[hidden] {
+  display: none;
+}
+.gh-panel-toggle,
+.gh-panel-toggle.on {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: none;
+  border-color: var(--line);
+  color: var(--dim);
+}
+.gh-panel-toggle.on {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.gh-panel-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Detail with a sidebar: the sidebar runs the full height beside the header and the content. */
+.gh-detail.split {
+  flex-direction: row;
+}
+.gh-detail-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.gh-side-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -4px;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.gh-list-title .gh-panel-toggle,
+.gh-side-top .gh-panel-toggle {
+  width: 26px;
+  height: 24px;
+}
+
+/* Dragging over a diff selects the code only: line numbers, +/- marks and hunk headers stay out
+   of the selection and of what gets copied. */
+.gh-patch-gutter,
+.gh-patch-mark,
+.gh-patch-line.hunk {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gh-patch-mark {
+  flex: none;
+  width: 2ch;
+  white-space: pre;
+  color: var(--dim);
+}
+.gh-patch-line.add .gh-patch-mark {
+  color: var(--gh-ok);
+}
+.gh-patch-line.del .gh-patch-mark {
+  color: var(--gh-bad);
+}
+
+/* The section header is one fold button */
+.gh-nav-head .gh-nav-open {
+  justify-content: flex-start;
+  padding-left: 0;
+}
+.gh-nav-head .gh-nav-open:hover {
+  background: none;
+}
+.gh-nav-label {
+  flex: 1;
+  min-width: 0;
+}
+span.gh-nav-fold {
+  cursor: inherit;
+}

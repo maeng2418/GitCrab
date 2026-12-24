@@ -13,7 +13,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Rust](https://img.shields.io/badge/Rust-1.95-000000?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)](https://vite.dev)
-![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)-lightgrey?logo=apple)
+![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon%20%7C%20Intel)-lightgrey?logo=apple)
 
 [Download](#download) · [Features](#features) · [Development](#development) · [Shortcuts](#shortcuts)
 
@@ -27,7 +27,7 @@ It does not reimplement Git in a library. It runs the `git` CLI installed on you
 
 ## Download
 
-**[Get the latest version (Releases)](../../releases/latest)** — `GitCrab_0.1.13_aarch64.dmg`, for Apple Silicon Macs
+**[Get the latest version (Releases)](../../releases/latest)** — the `.dmg` file. From 0.1.14 it is a universal build that runs on both Apple Silicon and Intel Macs. Up to 0.1.13 it is for Apple Silicon only.
 
 1. Open the `.dmg` and drag GitCrab to the Applications folder. Don't run it from inside the `.dmg` window.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Run this once in a terminal:
@@ -42,7 +42,7 @@ If you open it before running the command, macOS may say "“GitCrab” is damag
 
 From 0.1.2 the app tells you about new versions. It checks on launch and every six hours; when there is one, click "Update and restart" in the notice in the bottom-right corner and the app installs it and reopens. In Preferences > General > Updates you can check at once or turn the automatic check off. The install steps above are needed only the first time.
 
-`git` must be installed. There is no build for Intel Macs; build it yourself as described in [Build and install](#build-and-install).
+`git` must be installed. It has not been tried on a real Intel Mac yet.
 
 ## Screens
 

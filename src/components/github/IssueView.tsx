@@ -6,7 +6,9 @@ import type { GithubApi } from "../../github";
 import { t, tn } from "../../i18n";
 import { useContextMenu } from "../ContextMenu";
 import { ColumnResizer, CommentCard, Composer, errorText, Loading, SideSection, StatePill, useLoad, PanelToggle, useGhPanels, CloseToGraph } from "./shared";
-import { EditTitleBody, IssueSidebar, type DetailProps } from "./PullRequestView";
+import { EditTitleBody } from "./pull/EditTitleBody";
+import { IssueSidebar } from "./pull/IssueSidebar";
+import type { DetailProps } from "./PullRequestView";
 import { useAct } from "./useAct";
 
 export function IssueDetail({ api, me, number, onChanged, onOpenUrl, onError }: DetailProps) {

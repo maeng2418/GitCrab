@@ -1,0 +1,193 @@
+/* Sidebar autocomplete: reviewers, assignees, labels */
+.gh-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--accent-2);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.gh-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 232px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gh-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.gh-picker-option.active {
+  background: var(--row-sel);
+}
+.gh-picker-option.pending {
+  opacity: 0.6;
+  cursor: progress;
+}
+.gh-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-picker-note {
+  padding: 6px;
+  font-size: 12px;
+}
+.gh-picker-foot {
+  font-size: 11px;
+}
+
+/* ---------- Left panel: branch zone and GitHub zone read as two areas ---------- */
+.lp-row.section,
+.gh-nav-head {
+  background: var(--bg-3);
+}
+.lp-row.section:hover {
+  background: var(--bg-3);
+}
+.lp-row.section {
+  color: var(--text);
+}
+.lp-count,
+.gh-nav-count:not(:empty) {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+/* A status ("실행 중 3") is text, not a count pill. */
+.gh-nav-count:has(.gh-run-text) {
+  padding: 0;
+  background: none;
+}
+.gh-nav-resizer {
+  height: 9px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  border-block: 1px solid var(--line);
+  cursor: row-resize;
+}
+.gh-nav-resizer::after {
+  content: "";
+  width: 36px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--dim);
+  opacity: 0.6;
+}
+.gh-nav {
+  max-height: none;
+  border-top: none;
+  background: var(--bg);
+}
+.gh-nav-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.gh-nav-title .dim {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+/* The zone scrolls as one; each section header stays at the top while its list passes. */
+.gh-nav-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.gh-nav-head .gh-nav-open {
+  color: var(--text);
+}
+.gh-nav-pulls {
+  max-height: none;
+  overflow: visible;
+}
+.gh-nav-pull {
+  padding-left: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.gh-nav-empty {
+  padding-left: 24px;
+  padding-top: 6px;
+}
+
+/* ---------- "내 리뷰": an ordinary card; blue only marks real focus ---------- */
+.gh-review {
+  padding: 0 12px 12px;
+  border-color: var(--line);
+  overflow: hidden;
+}
+.gh-review-head {
+  margin: 0 -12px;
+  padding: 8px 12px;
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--line);
+}
+.gh-review textarea {
+  margin-top: 4px;
+}
+
+/* Text of any length. Translations are longer or shorter than the Korean these layouts were drawn for. */
+/* Detail tabs stay on one line each; the row scrolls when the column is too narrow for all of them. */
+.gh-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.gh-tabs::-webkit-scrollbar {
+  display: none;
+}
+.gh-tab {
+  flex: none;
+  white-space: nowrap;
+}
+/* Review box: the two secondary verdicts share a row while they fit, and stack when they do not. */
+.gh-review-head {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.gh-review-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+.gh-review-row .btn {
+  flex: 1 1 auto;
+}
+/* Left-panel GitHub items keep to two lines; the state is also in the dot beside them. */
+.gh-nav-pull-text .dim {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Folded conversation: the file path gives way first (it has a tooltip); line, count and author stay whole. */
+.gh-thread-folded .gh-thread-file {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-thread-folded .dim {
+  flex: 0 0 auto;
+  max-width: 75%;
+}

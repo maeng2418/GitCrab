@@ -1,0 +1,128 @@
+/* ---------- File list toolbar (Path / Tree / View all files) ---------- */
+.file-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.seg {
+  display: inline-flex;
+}
+.seg .btn {
+  position: relative;
+  border-radius: 0;
+}
+.seg .btn + .btn {
+  margin-left: -1px;
+}
+/* Overlapping 1px borders: lift the active/hovered segment so its full outline shows. */
+.seg .btn:hover:not(:disabled) {
+  z-index: 1;
+}
+.seg .btn.on {
+  z-index: 2;
+}
+.seg .btn:first-child {
+  border-radius: 5px 0 0 5px;
+}
+.seg .btn:last-child {
+  border-radius: 0 5px 5px 0;
+}
+.seg .btn.on {
+  background: var(--row-sel);
+  border-color: var(--accent-2);
+  color: var(--text);
+}
+.check.small {
+  font-size: 12px;
+}
+.folder-row {
+  color: var(--dim);
+}
+.folder-caret {
+  width: 12px;
+  flex: none;
+  font-size: 10px;
+}
+.file-row.unchanged .file-name {
+  color: var(--dim);
+}
+.file-toolbar .check {
+  padding-top: 0;
+  margin-left: auto;
+}
+
+/* ---------- Interactive rebase ---------- */
+.rebase-dialog {
+  width: min(760px, 92vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+.rebase-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.rebase-row {
+  display: grid;
+  grid-template-columns: 16px 96px 60px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.rebase-row:last-child {
+  border-bottom: none;
+}
+.rebase-row.dragging {
+  opacity: 0.5;
+}
+.rebase-row select {
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.rebase-row textarea {
+  font-size: 12px;
+  resize: vertical;
+}
+.rebase-row.k-drop .rebase-subject {
+  text-decoration: line-through;
+  color: var(--dim);
+}
+.rebase-row.k-squash,
+.rebase-row.k-fixup {
+  background: color-mix(in srgb, var(--bg-2) 92%, var(--accent));
+}
+.rebase-row.k-reword {
+  background: color-mix(in srgb, var(--bg-2) 92%, var(--accent-2));
+}
+.rebase-row:hover .drag-handle {
+  color: var(--text);
+}
+.rebase-subject {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drag-handle {
+  cursor: grab;
+  color: var(--dim);
+  font-size: 11px;
+}
+.rebase-move {
+  display: inline-flex;
+}
+
+/* ---------- SSH key ---------- */
+.keygen {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 6px;
+  margin-bottom: 6px;
+}

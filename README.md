@@ -13,7 +13,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Rust](https://img.shields.io/badge/Rust-1.95-000000?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)](https://vite.dev)
-![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)-lightgrey?logo=apple)
+![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon%20%7C%20Intel)-lightgrey?logo=apple)
 
 [다운로드](#다운로드) · [주요 기능](#주요-기능) · [개발](#개발) · [단축키](#단축키)
 
@@ -27,7 +27,7 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 
 ## 다운로드
 
-**[최신 버전 받기 (Releases)](../../releases/latest)** — `GitCrab_0.1.13_aarch64.dmg`, Apple Silicon Mac용
+**[최신 버전 받기 (Releases)](../../releases/latest)** — `.dmg` 파일. 0.1.14부터 유니버설 빌드라서 Apple Silicon과 Intel Mac에서 모두 실행됩니다. 0.1.13까지는 Apple Silicon 전용입니다.
 
 1. `.dmg`를 열고 GitCrab을 Applications 폴더로 끌어다 놓습니다. `.dmg` 창 안에서 바로 실행하지 마세요.
 2. 앱이 Apple 공증을 받지 않아 처음 실행할 때 macOS가 막습니다. 터미널에서 아래 명령을 한 번 실행합니다.
@@ -42,7 +42,7 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 
 0.1.2부터는 앱이 새 버전을 알려 줍니다. 실행할 때와 6시간마다 확인하고, 새 버전이 있으면 오른쪽 아래 알림에서 "업데이트 후 재시작"을 누르면 설치한 뒤 다시 열립니다. 환경설정 > 일반 > 업데이트에서 바로 확인하거나 자동 확인을 끌 수 있습니다. 위 설치 단계는 처음 한 번만 필요합니다.
 
-`git`이 설치되어 있어야 합니다. Intel Mac용 빌드는 없으며, 아래 [빌드와 설치](#빌드와-설치)대로 직접 빌드하면 됩니다.
+`git`이 설치되어 있어야 합니다. Intel Mac 실기기에서는 아직 확인하지 않았습니다.
 
 ## 화면
 
