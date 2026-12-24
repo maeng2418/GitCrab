@@ -121,11 +121,31 @@ pub fn open_in_terminal(path: &Path, app: &str) -> Result<(), String> {
         let app = if app.trim().is_empty() { "Terminal" } else { app.trim() };
         spawn(Command::new("open").args(["-a", app]).arg(path))
     } else if cfg!(target_os = "windows") {
-        spawn(Command::new("cmd").args(["/C", "start", "cmd", "/K", "cd", "/d"]).arg(path))
+        spawn(&mut windows_terminal(path, app))
     } else {
         let app = if app.trim().is_empty() { "x-terminal-emulator" } else { app.trim() };
         spawn(Command::new(app).current_dir(path))
     }
+}
+
+/// A new console in `path`. The folder is handed over as the working directory, never as text on a
+/// command line: cmd and Windows Terminal both read some characters of a name as syntax.
+fn windows_terminal(path: &Path, app: &str) -> Command {
+    let app = if app.trim().is_empty() { "cmd.exe" } else { app.trim() };
+    let mut cmd = Command::new(app);
+    cmd.current_dir(native(path));
+    // Windows Terminal starts in its profile's folder unless told otherwise; "." is the working directory.
+    if matches!(app.to_ascii_lowercase().as_str(), "wt" | "wt.exe") {
+        cmd.args(["-d", "."]);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // The app has no console of its own for a shell to appear in.
+        const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+        cmd.creation_flags(CREATE_NEW_CONSOLE);
+    }
+    cmd
 }
 
 /// The path spelled with the platform's own separator. Paths built from git's output carry "/",
@@ -291,6 +311,17 @@ mod tests {
         assert!(m.contains(&"--literal-pathspecs".into()));
         assert!(m.ends_with(&["mergetool".into(), "-y".into(), "--tool=vscode".into(), "--".into(), "c.txt".into()]));
         assert!(merge_args("x; rm -rf /", "c").is_err());
+    }
+
+    #[test]
+    fn a_windows_terminal_gets_the_folder_as_its_working_directory() {
+        let folder = Path::new("repos").join("a&b;c^d");
+        for (app, program, args) in [("", "cmd.exe", vec![]), (" wt ", "wt", vec!["-d", "."]), ("WT.exe", "WT.exe", vec!["-d", "."]), ("pwsh", "pwsh", vec![])] {
+            let cmd = windows_terminal(&folder, app);
+            assert_eq!(cmd.get_program(), program);
+            assert_eq!(cmd.get_args().collect::<Vec<_>>(), args);
+            assert_eq!(cmd.get_current_dir(), Some(folder.as_path()));
+        }
     }
 
     #[test]
