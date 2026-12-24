@@ -283,6 +283,8 @@ export const LeftPanel = memo(
         show: t("graph.branchList.tooltip.show"),
         hide: t("graph.branchList.tooltip.hide"),
       }),
+      // t() reads the language from outside React, so the memo has to name it.
+      // oxlint-disable-next-line react-hooks/exhaustive-deps
       [lang],
     );
 

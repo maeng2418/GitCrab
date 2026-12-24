@@ -453,6 +453,8 @@ export const GraphView = memo(function GraphView({
       localIcon: t("graph.refChip.tooltip.localBranch"),
       tagIcon: t("graph.refChip.tooltip.tagIcon"),
     }),
+    // t() reads the language from outside React, so the memo has to name it.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
     [lang],
   );
   const cols = prefs.columns;

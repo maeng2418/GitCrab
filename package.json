@@ -10,7 +10,7 @@
     "typecheck": "tsc -b",
     "tauri": "tauri",
     "test": "vitest run",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

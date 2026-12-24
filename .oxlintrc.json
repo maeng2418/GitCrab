@@ -32,7 +32,13 @@
     "react/no-array-index-key": "off",
     "unicorn/consistent-function-scoping": "off",
     "unicorn/prefer-string-starts-ends-with": "off",
-    "unicorn/no-new-array": "off"
+    "unicorn/no-new-array": "off",
+
+    // toSorted() and toReversed() are newer than the build target (safari15, ES2021). Sort a copy instead.
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    // The lists mapped here are short, and the rows must be new objects for React.
+    "oxc/no-map-spread": "off"
   },
   "ignorePatterns": ["dist", "src-tauri/target", "node_modules", ".qwen", "*.config.js", "*.config.ts", "coverage"]
 }

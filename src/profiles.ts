@@ -212,6 +212,8 @@ export function identityChanges(profile: Profile, global: Record<string, string>
 /** Writes the profile's author to ~/.gitconfig. */
 export async function writeGlobalIdentity(profile: Profile): Promise<void> {
   const config = await api.gitConfig(null);
+  // One at a time: two `git config` runs on the same file would fight over its lock.
+  // oxlint-disable-next-line no-await-in-loop
   for (const [key, value] of identityChanges(profile, config.global)) await api.setGitConfig(null, "global", key, value);
   window.dispatchEvent(new Event(IDENTITY_EVENT));
 }
