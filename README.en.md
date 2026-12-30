@@ -44,6 +44,8 @@ From 0.1.2 the app tells you about new versions. It checks on launch and every s
 
 `git` must be installed. It has not been tried on a real Intel Mac yet.
 
+Changes in each version are listed in [CHANGELOG.en.md](CHANGELOG.en.md).
+
 ## Screens
 
 | Staging and diff | Profiles |
