@@ -39,7 +39,10 @@ function ToolSelect({ value, onChange, configured }: { value: string; onChange: 
 function editorLabel(command: string): string {
   const quoted = command.match(/'([^']+)'/);
   const token = quoted ? quoted[1] : command.split(/\s+/)[0];
-  return (token.split("/").pop() || token).replace(/\.app$/i, "");
+  const parts = token.split("/");
+  // VS Code forks keep the CLI name `code` inside their bundle, so the bundle names the app.
+  const bundle = parts.find((p) => /\.app$/i.test(p));
+  return (bundle ?? (parts.pop() || token)).replace(/\.app$/i, "");
 }
 
 /** Picks an installed editor; Browse… opens a file dialog to choose any app. */
