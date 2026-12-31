@@ -15,9 +15,9 @@
 [![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)](https://vite.dev)
 ![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon%20%7C%20Intel)-lightgrey?logo=apple)
 
-[다운로드](#다운로드) · [주요 기능](#주요-기능) · [개발](#개발) · [단축키](#단축키)
+[웹사이트](https://gitcrab.maeng.dev/) · [다운로드](#다운로드) · [주요 기능](#주요-기능) · [개발](#개발) · [단축키](#단축키)
 
-<img src=".github/assets/main.png" alt="커밋 그래프, 브랜치 목록, 커밋 상세가 보이는 GitCrab 메인 화면" />
+<img src="site/assets/main-ko.webp" alt="커밋 그래프, 브랜치 목록, 커밋 상세가 보이는 GitCrab 메인 화면" />
 
 </div>
 
@@ -62,7 +62,7 @@ curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh |
 
 | 스테이징과 diff | 프로필 |
 |---|---|
-| <img src=".github/assets/diff.png" alt="hunk 단위 diff와 스테이징 패널" /> | <img src=".github/assets/profiles.png" alt="프로필별 작성자와 GitHub 계정 설정" /> |
+| <img src="site/assets/diff-ko.webp" alt="hunk 단위 diff와 스테이징 패널" /> | <img src="site/assets/profiles-ko.webp" alt="프로필별 작성자와 GitHub 계정 설정" /> |
 | 파일·hunk 단위로 스테이징하고 바로 커밋합니다. | 회사·개인 프로필을 전환하면 탭, 설정, 작성자가 함께 바뀝니다. |
 
 ## 주요 기능

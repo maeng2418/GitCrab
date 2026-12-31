@@ -15,9 +15,9 @@
 [![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)](https://vite.dev)
 ![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon%20%7C%20Intel)-lightgrey?logo=apple)
 
-[下载](#下载) · [主要功能](#主要功能) · [开发](#开发) · [快捷键](#快捷键)
+[网站](https://gitcrab.maeng.dev/zh/) · [下载](#下载) · [主要功能](#主要功能) · [开发](#开发) · [快捷键](#快捷键)
 
-<img src=".github/assets/main.png" alt="显示提交图、分支列表和提交详情的 GitCrab 主界面" />
+<img src="site/assets/main-zh.webp" alt="显示提交图、分支列表和提交详情的 GitCrab 主界面" />
 
 </div>
 
@@ -60,10 +60,8 @@ curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh |
 
 | 暂存与 diff | 配置文件 |
 |---|---|
-| <img src=".github/assets/diff.png" alt="按 hunk 显示的 diff 和暂存面板" /> | <img src=".github/assets/profiles.png" alt="每个配置文件的作者和 GitHub 账号设置" /> |
+| <img src="site/assets/diff-zh.webp" alt="按 hunk 显示的 diff 和暂存面板" /> | <img src="site/assets/profiles-zh.webp" alt="每个配置文件的作者和 GitHub 账号设置" /> |
 | 按文件或按 hunk 暂存，然后直接提交。 | 在公司和个人配置文件之间切换时，标签页、设置和作者会一起切换。 |
-
-截图为韩语界面。
 
 ## 主要功能
 
