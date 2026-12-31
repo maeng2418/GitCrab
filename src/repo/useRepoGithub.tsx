@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { GithubNav, type GhRoute } from "../components/github/GithubPanel";
 import { canonicalRepo, githubRepo, type Gh } from "../github";
 import { isOverlayOpen } from "../overlayGuard";
@@ -8,6 +8,9 @@ import { isOverlayOpen } from "../overlayGuard";
 export function useRepoGithub({ repo, active, account }: { repo: string; active: boolean; account: string | null }) {
   const [slug, setSlug] = useState<[string, string] | null>(null);
   const [route, setRoute] = useState<GhRoute | null>(null);
+  // Bumped when a remote is connected, so the GitHub area appears without reopening the tab.
+  const [lookups, setLookups] = useState(0);
+  const redetect = useCallback(() => setLookups((n) => n + 1), []);
   useEffect(() => {
     let stale = false;
     githubRepo(repo)
@@ -16,7 +19,7 @@ export function useRepoGithub({ repo, active, account }: { repo: string; active:
     return () => {
       stale = true;
     };
-  }, [repo]);
+  }, [repo, lookups]);
   // The remote URL may predate a rename; ask GitHub for the current name before using it.
   const [canonical, setCanonical] = useState<{ from: string; slug: [string, string] } | null>(null);
   const slugKey = slug ? `${slug[0]}/${slug[1]}@${account ?? ""}` : "";
@@ -47,5 +50,5 @@ export function useRepoGithub({ repo, active, account }: { repo: string; active:
     return () => window.removeEventListener("keydown", onKey);
   }, [route, active]);
 
-  return { gh, route, setRoute, nav };
+  return { gh, route, setRoute, nav, redetect };
 }

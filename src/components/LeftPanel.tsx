@@ -1,6 +1,6 @@
 import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
-import { ChevronDown, ChevronRight, EyeIcon, EyeOffIcon, HeadIcon, LocalIcon, SoloIcon, RemoteIcon, StashIcon, TagIcon } from "./icons";
+import { ChevronDown, ChevronRight, EyeIcon, EyeOffIcon, HeadIcon, LocalIcon, PlusIcon, SoloIcon, RemoteIcon, StashIcon, TagIcon } from "./icons";
 import { countRender } from "../renderCount";
 import { flattenRefs, rowOffsets, type FlatRow, type SectionKey } from "../refTree";
 import { sameRange, visibleSlice, type Range } from "../virtual";
@@ -20,6 +20,7 @@ function fullNameOf(row: FlatRow): string | null {
 
 interface Actions {
   toggle: (key: string) => void;
+  onAddRemote: () => void;
   onToggleSolo: (fullName: string) => void;
   onToggleHidden: (fullName: string) => void;
   onSelectSha: (sha: string) => void;
@@ -42,6 +43,7 @@ interface RowText {
   unsolo: string;
   show: string;
   hide: string;
+  addRemote: string;
 }
 
 interface RefRowProps {
@@ -50,12 +52,14 @@ interface RefRowProps {
   /** Hidden from the graph. */
   dim: boolean;
   soloed: boolean;
+  /** Remote heading of a repository without remotes: offers to connect one. */
+  canAddRemote: boolean;
   acts: Actions;
   /** One object for the whole list, stable between renders. */
   text: RowText;
 }
 
-const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRowProps) {
+const RefRow = memo(function RefRow({ row, top, dim, soloed, canAddRemote, acts, text }: RefRowProps) {
   if (row.kind === "section") {
     const icon = { local: <LocalIcon />, remote: <RemoteIcon />, stashes: <StashIcon />, tags: <TagIcon /> }[row.key];
     return (
@@ -63,6 +67,19 @@ const RefRow = memo(function RefRow({ row, top, dim, soloed, acts, text }: RefRo
         <span>
           {row.open ? <ChevronDown size={10} /> : <ChevronRight size={10} />} {icon} {text.sections[row.key]}
         </span>
+        {canAddRemote && (
+          <button
+            className="icon-btn lp-add"
+            title={text.addRemote}
+            aria-label={text.addRemote}
+            onClick={(e) => {
+              e.stopPropagation();
+              acts.onAddRemote();
+            }}
+          >
+            <PlusIcon />
+          </button>
+        )}
         <span className="lp-count">{row.count}</span>
       </li>
     );
@@ -214,6 +231,7 @@ interface Props {
   onToggleSolo: (fullName: string) => void;
   onToggleHidden: (fullName: string) => void;
   onSelectSha: (sha: string) => void;
+  onAddRemote: () => void;
   onCheckoutLocal: (b: LocalBranch) => void;
   onCheckoutRemote: (r: RemoteBranch) => void;
   onLocalMenu: (e: React.MouseEvent, b: LocalBranch) => void;
@@ -237,6 +255,7 @@ export const LeftPanel = memo(
       onToggleSolo,
       onToggleHidden,
       onSelectSha,
+      onAddRemote,
       onCheckoutLocal,
       onCheckoutRemote,
       onLocalMenu,
@@ -262,8 +281,8 @@ export const LeftPanel = memo(
 
     // One stable bundle of handlers, so memoized rows are not re-rendered by the parent.
     const acts = useMemo<Actions>(
-      () => ({ toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha }),
-      [toggle, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha],
+      () => ({ toggle, onAddRemote, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha }),
+      [toggle, onAddRemote, onToggleSolo, onToggleHidden, onSelectSha, onCheckoutLocal, onCheckoutRemote, onLocalMenu, onRemoteMenu, onTagMenu, onStashMenu, onHoverSha],
     );
 
     const lang = language();
@@ -282,6 +301,7 @@ export const LeftPanel = memo(
         unsolo: t("graph.branchList.tooltip.unsolo"),
         show: t("graph.branchList.tooltip.show"),
         hide: t("graph.branchList.tooltip.hide"),
+        addRemote: t("graph.branchList.action.addRemote"),
       }),
       // t() reads the language from outside React, so the memo has to name it.
       // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -352,6 +372,7 @@ export const LeftPanel = memo(
                   top={offsets.tops[range.start + i]}
                   dim={!!full && hidden.has(full)}
                   soloed={!!full && soloed.has(full)}
+                  canAddRemote={row.kind === "section" && row.key === "remote" && refs?.remoteNames.length === 0}
                   acts={acts}
                   text={rowText}
                 />

@@ -75,6 +75,7 @@ The screenshots show the Korean interface.
 
 - Create, rename, delete, check out, merge, rebase, cherry-pick, revert, reset
 - Fetch, Pull (merge, fast-forward only, rebase), Push, automatic fetch
+- Connect a repository without a remote to a new GitHub repository or an existing URL
 - Stash and pop, tags and annotated tags
 
 **Repositories**

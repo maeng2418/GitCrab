@@ -73,6 +73,7 @@ Git の動作をライブラリで実装し直さず、このコンピュータ�
 
 - ブランチの作成、名前変更、削除、チェックアウト、マージ、リベース、チェリーピック、revert、reset
 - Fetch / Pull（merge、fast-forward のみ、rebase）/ Push、自動 fetch
+- remote のないリポジトリを、新規作成した GitHub リポジトリまたは既存の URL に接続
 - Stash の保存と pop、タグと注釈付きタグ
 
 **リポジトリ**

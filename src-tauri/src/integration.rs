@@ -1737,6 +1737,31 @@ fn push_sets_upstream_and_remote_checkout_tracks() {
 }
 
 #[test]
+fn push_without_a_remote_asks_for_one_then_publishes_to_it() {
+    use actions::Action::*;
+    let dir = init();
+    let p = dir.path();
+    write_commit(p, "a", "a", "a");
+    assert!(act(p, Push { force: None }).no_remote);
+
+    for bad in ["", "  ", "--upload-pack=x", "ext::sh -c 'touch pwned'"] {
+        assert!(remote::add(p, bad).is_err(), "{bad}");
+    }
+    assert!(refs::load(p).unwrap().remote_names.is_empty());
+
+    let bare = tempfile::tempdir().unwrap();
+    sh(bare.path(), &["init", "-q", "--bare", "-b", "main"]);
+    let url = bare.path().to_str().unwrap();
+    remote::add(p, url).unwrap();
+    assert!(remote::add(p, url).is_err(), "origin is taken");
+    assert!(remote::create_on_github(p, None, None, "x", true).is_err(), "refused before anything is made on GitHub");
+
+    assert!(!act(p, Push { force: None }).no_remote);
+    let r = refs::load(p).unwrap();
+    assert_eq!(r.locals[0].upstream.as_deref(), Some("origin/main"));
+}
+
+#[test]
 fn diverged_push_offers_force_push_then_overwrites_remote() {
     use actions::Action::*;
     let remote = tempfile::tempdir().unwrap();

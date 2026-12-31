@@ -11,6 +11,7 @@ mod network;
 mod newrepo;
 mod rebase;
 mod refs;
+mod remote;
 mod shell_env;
 mod snapshot;
 mod ssh;
@@ -50,6 +51,24 @@ async fn list_github_repos(account: Option<String>) -> Result<newrepo::GithubRep
 #[tauri::command]
 async fn init_repo(parent: String, name: String, branch: String, readme: bool) -> Result<String, String> {
     blocking(move || newrepo::init(&parent, &name, &branch, readme)).await
+}
+
+/// Accounts a new GitHub repository can be created under.
+#[tauri::command]
+async fn github_owners(account: Option<String>) -> Result<github::Owners, String> {
+    blocking(move || github::owners(account.as_deref())).await
+}
+
+/// Adds `url` as the repository's `origin`.
+#[tauri::command]
+async fn add_remote(repo: String, url: String) -> Result<(), String> {
+    blocking(move || remote::add(&PathBuf::from(repo), &url)).await
+}
+
+/// Creates a GitHub repository and adds it as the repository's `origin`.
+#[tauri::command]
+async fn create_github_remote(repo: String, account: Option<String>, org: Option<String>, name: String, private: bool) -> Result<(), String> {
+    blocking(move || remote::create_on_github(&PathBuf::from(repo), account.as_deref(), org.as_deref(), &name, private)).await
 }
 
 /// Repo passed on launch: `gitcrab <path>` or `GITCRAB_REPO=<path>`.
@@ -487,6 +506,9 @@ pub fn run() {
             clone_repo,
             init_repo,
             list_github_repos,
+            github_owners,
+            add_remote,
+            create_github_remote,
             initial_repo,
             get_repo_state,
             get_fingerprint,

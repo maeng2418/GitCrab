@@ -37,15 +37,18 @@ interface Options {
   dialogs: Dialogs;
   /** An action stopped at conflicts. */
   onConflicts: () => void;
+  /** A push had nowhere to go: the repository has no remote. */
+  onNoRemote: () => void;
 }
 
 /** Runs git operations for the user, one at a time, and brings the repository up to date after each. */
-export function useGitActions({ repo, active, gate, undoState, refresh, refreshStatus, notify, dialogs, onConflicts }: Options) {
+export function useGitActions({ repo, active, gate, undoState, refresh, refreshStatus, notify, dialogs, onConflicts, onNoRemote }: Options) {
   const [busy, setBusy] = useState<string | null>(null);
   // Null while nothing can be cancelled; "requested" once the user asked and git is shutting down.
   const [cancel, setCancel] = useState<"offered" | "requested" | null>(null);
   const cancelRequested = useRef(false);
   const conflictsFound = useEvent(onConflicts);
+  const remoteMissing = useEvent(onNoRemote);
 
   const run = useCallback(
     (action: Action, opts?: { silent?: boolean }): Promise<RunResult> =>
@@ -71,6 +74,10 @@ export function useGitActions({ repo, active, gate, undoState, refresh, refreshS
             }
           };
           const first = await exec(action);
+          if (first.ok && first.outcome.noRemote) {
+            remoteMissing();
+            return { ok: false, error: first.outcome.message };
+          }
           // A push rejected by a diverged remote is a question ("force push?"), not a dead end.
           if (first.ok && first.outcome.forcePush && action.type === "push") {
             // Name the repository, branch and remote: the dialog is app-wide and can open over
@@ -104,7 +111,7 @@ export function useGitActions({ repo, active, gate, undoState, refresh, refreshS
           return { ok: false, error };
         },
       ),
-    [repo, gate, notify, refresh, dialogs, conflictsFound],
+    [repo, gate, notify, refresh, dialogs, conflictsFound, remoteMissing],
   );
 
   const cancelAction = useCallback(() => {

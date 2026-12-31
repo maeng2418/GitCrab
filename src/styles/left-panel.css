@@ -58,6 +58,12 @@
   color: var(--dim);
   margin-left: auto;
 }
+.lp-add {
+  margin-left: auto;
+}
+.lp-add + .lp-count {
+  margin-left: 6px;
+}
 .lp-row {
   position: relative;
   display: flex;

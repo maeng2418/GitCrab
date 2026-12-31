@@ -26,6 +26,13 @@ export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
   cloneRepo: (url: string, parent: string, name: string | null, shallow: boolean) => invoke<string>("clone_repo", { url, parent, name, shallow }),
   githubRepos: (account: string | null) => invoke<{ login: string; repos: RemoteRepo[] }>("list_github_repos", { account }),
+  /** Accounts a new GitHub repository can be created under. */
+  githubOwners: (account: string | null) => invoke<{ login: string; orgs: string[] }>("github_owners", { account }),
+  /** Adds `url` as `origin`. */
+  addRemote: (repo: string, url: string) => invoke<void>("add_remote", { repo, url }),
+  /** Creates a GitHub repository (`org` null = under the account itself) and adds it as `origin`. */
+  createGithubRemote: (repo: string, account: string | null, org: string | null, name: string, isPrivate: boolean) =>
+    invoke<void>("create_github_remote", { repo, account, org, name, private: isPrivate }),
   initRepo: (parent: string, name: string, branch: string, readme: boolean) => invoke<string>("init_repo", { parent, name, branch, readme }),
   initialRepo: () => invoke<string | null>("initial_repo"),
   repoState: (repo: string, limit?: number, visibility?: Visibility, passive?: boolean) => invoke<RepoState>("get_repo_state", { repo, limit, visibility, passive }),

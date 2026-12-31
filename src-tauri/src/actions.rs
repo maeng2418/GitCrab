@@ -96,10 +96,13 @@ pub struct Outcome {
     /// The push was rejected because the remote diverged: the UI offers this force push.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub force_push: Option<ForcePush>,
+    /// The push had nowhere to go: the UI offers to connect a remote.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_remote: bool,
 }
 
 fn ok(message: impl Into<String>) -> GitResult<Outcome> {
-    Ok(Outcome { conflicts: false, message: message.into(), force_push: None })
+    Ok(Outcome { conflicts: false, message: message.into(), force_push: None, no_remote: false })
 }
 
 /// git refused to overwrite remote commits we do not have locally. The status markers
@@ -257,7 +260,7 @@ fn conflict_aware(repo: &Path, result: GitResult<()>, done: &str) -> GitResult<O
         Err(e) => {
             let dir = git::git_dir(repo)?;
             match status::operation(&dir) {
-                Some(op) => Ok(Outcome { conflicts: true, message: t!("actions.operation.message.conflict", op = op, detail = e), force_push: None }),
+                Some(op) => Ok(Outcome { conflicts: true, message: t!("actions.operation.message.conflict", op = op, detail = e), force_push: None, no_remote: false }),
                 None => Err(e),
             }
         }
@@ -417,7 +420,14 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                         _ => return Err(GitError(t!("actions.push.error.targetChanged", remote = f.remote, target = f.target))),
                     }
                 }
-                None => resolved.ok_or_else(|| GitError(t!("actions.push.error.noRemote")))?,
+                None => match resolved {
+                    Some(t) => t,
+                    // Without any remote this is a question ("connect one?"), not a dead end.
+                    None if git::run(repo, &["remote"])?.trim().is_empty() => {
+                        return Ok(Outcome { conflicts: false, message: t!("actions.push.error.noRemote"), force_push: None, no_remote: true });
+                    }
+                    None => return Err(GitError(t!("actions.push.error.noRemote"))),
+                },
             };
             let job = Job::start(repo.to_string_lossy());
             if force.is_none() && git_resolves_push(repo, &remote) {
@@ -450,7 +460,7 @@ pub fn execute(repo: &Path, action: Action) -> GitResult<Outcome> {
                 // the commits it collides with are somebody else's work.
                 Err(e) if force.is_none() && tracked && push_rejected(&e.0) => match force_push_offer(&job, repo, &branch, &remote, &target) {
                     Some((_, 0)) => Err(GitError(t!("actions.push.error.behind", branch = branch, remote = remote, target = target))),
-                    Some((offer, _)) => Ok(Outcome { conflicts: false, message: e.0, force_push: Some(offer) }),
+                    Some((offer, _)) => Ok(Outcome { conflicts: false, message: e.0, force_push: Some(offer), no_remote: false }),
                     None => Err(e),
                 },
                 Err(e) => Err(e),

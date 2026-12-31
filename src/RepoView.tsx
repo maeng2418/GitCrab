@@ -27,6 +27,7 @@ import { errorText } from "./errors";
 import { FileHistoryDialog } from "./components/FileHistoryDialog";
 import { FileBlameDialog } from "./components/FileBlameDialog";
 import { FileEditDialog } from "./components/FileEditDialog";
+import { RemoteDialog } from "./components/RemoteDialog";
 import { OperationBanner } from "./repo/OperationBanner";
 import { Toasts } from "./repo/Toasts";
 import { useAutoFetch } from "./repo/useAutoFetch";
@@ -60,7 +61,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   const dialogs = useDialogs();
   const { active: profile, syncGitConfig } = useProfiles();
   const { authorName, authorEmail } = appAuthor(profile, syncGitConfig);
-  const { gh, route: ghRoute, setRoute: setGhRoute, nav: githubNav } = useRepoGithub({ repo, active, account: profile?.github?.trim() || null });
+  const account = profile?.github?.trim() || null;
+  const { gh, route: ghRoute, setRoute: setGhRoute, nav: githubNav, redetect } = useRepoGithub({ repo, active, account });
   const [selected, setSelected] = useState<string | null>(null);
   const { visibility, soloed, hidden, toggleSolo, toggleHidden, clearSolo } = useVisibility(repo);
   const [filter, setFilter] = useState("");
@@ -69,6 +71,8 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
   // Lives here so the WIP row and the staging panel edit the same message, and it survives switching commits.
   const [draft, setDraft] = useState<CommitDraft>(() => templateDraft(prefs));
   const [rebaseBase, setRebaseBase] = useState<string | null>(null);
+  // Connecting a remote; `push` when a push asked for it and continues afterwards.
+  const [remoteDialog, setRemoteDialog] = useState<{ push: boolean } | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   // One git operation at a time. Synchronous, unlike the busy state: a follow-up (push after
   // commit) starts the moment the previous finally releases the gate. The background loops read it too.
@@ -111,6 +115,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     notify,
     dialogs,
     onConflicts: () => setSelected(WIP),
+    onNoRemote: () => setRemoteDialog({ push: true }),
   });
 
   const current = graph?.branch ?? null;
@@ -212,6 +217,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
     if (graph?.rows.some((r) => r.sha === sha)) setFileDialog(null);
     onSelectSha(sha);
   });
+  const onAddRemote = useEvent(() => setRemoteDialog({ push: false }));
   const onLoadMore = useEvent(() => loadMore());
   const onWipSummary = useEvent((summary: string) => setDraft((d) => ({ ...d, summary })));
   const onToastError = useEvent((message: string) => notify("error", message));
@@ -281,6 +287,7 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
               onToggleSolo={refMenus.onToggleSolo}
               onToggleHidden={refMenus.onToggleHidden}
               onSelectSha={onSelectSha}
+              onAddRemote={onAddRemote}
               onCheckoutLocal={refMenus.onCheckoutLocal}
               onCheckoutRemote={refMenus.onCheckoutRemote}
               onLocalMenu={refMenus.onLocalMenu}
@@ -451,6 +458,19 @@ export function RepoView({ repo, active, onUnavailable }: Props) {
         {fileDialog?.kind === "history" && <FileHistoryDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
         {fileDialog?.kind === "blame" && <FileBlameDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSelect={onFileCommit} />}
         {fileDialog?.kind === "edit" && <FileEditDialog repo={repo} path={fileDialog.path} onClose={() => setFileDialog(null)} onSaved={files.onFileEdited} />}
+        {remoteDialog && (
+          <RemoteDialog
+            repo={repo}
+            account={account}
+            push={remoteDialog.push}
+            onCancel={() => setRemoteDialog(null)}
+            onDone={() => {
+              setRemoteDialog(null);
+              redetect();
+              void run(remoteDialog.push ? { type: "push" } : { type: "fetch", prune: false });
+            }}
+          />
+        )}
         {rebaseBase && (
           <InteractiveRebase
             repo={repo}
