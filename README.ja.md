@@ -15,9 +15,9 @@
 [![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)](https://vite.dev)
 ![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon%20%7C%20Intel)-lightgrey?logo=apple)
 
-[ダウンロード](#ダウンロード) · [主な機能](#主な機能) · [開発](#開発) · [ショートカット](#ショートカット)
+[ウェブサイト](https://gitcrab.maeng.dev/ja/) · [ダウンロード](#ダウンロード) · [主な機能](#主な機能) · [開発](#開発) · [ショートカット](#ショートカット)
 
-<img src=".github/assets/main.png" alt="コミットグラフ、ブランチ一覧、コミット詳細が見える GitCrab のメイン画面" />
+<img src="site/assets/main-ja.webp" alt="コミットグラフ、ブランチ一覧、コミット詳細が見える GitCrab のメイン画面" />
 
 </div>
 
@@ -60,10 +60,8 @@ curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh |
 
 | ステージングと diff | プロファイル |
 |---|---|
-| <img src=".github/assets/diff.png" alt="hunk 単位の diff とステージングパネル" /> | <img src=".github/assets/profiles.png" alt="プロファイルごとの作成者と GitHub アカウントの設定" /> |
+| <img src="site/assets/diff-ja.webp" alt="hunk 単位の diff とステージングパネル" /> | <img src="site/assets/profiles-ja.webp" alt="プロファイルごとの作成者と GitHub アカウントの設定" /> |
 | ファイル単位・hunk 単位でステージし、そのままコミットします。 | 会社用と個人用のプロファイルを切り替えると、タブ、設定、作成者が一緒に切り替わります。 |
-
-スクリーンショットは韓国語の画面です。
 
 ## 主な機能
 

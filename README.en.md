@@ -15,9 +15,9 @@
 [![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?logo=vite&logoColor=white)](https://vite.dev)
 ![Platform](https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon%20%7C%20Intel)-lightgrey?logo=apple)
 
-[Download](#download) · [Features](#features) · [Development](#development) · [Shortcuts](#shortcuts)
+[Website](https://gitcrab.maeng.dev/en/) · [Download](#download) · [Features](#features) · [Development](#development) · [Shortcuts](#shortcuts)
 
-<img src=".github/assets/main.png" alt="GitCrab main window with the commit graph, branch list and commit details" />
+<img src="site/assets/main-en.webp" alt="GitCrab main window with the commit graph, branch list and commit details" />
 
 </div>
 
@@ -62,10 +62,8 @@ Changes in each version are listed in [CHANGELOG.en.md](CHANGELOG.en.md).
 
 | Staging and diff | Profiles |
 |---|---|
-| <img src=".github/assets/diff.png" alt="Hunk diff and the staging panel" /> | <img src=".github/assets/profiles.png" alt="Author and GitHub account settings per profile" /> |
+| <img src="site/assets/diff-en.webp" alt="Hunk diff and the staging panel" /> | <img src="site/assets/profiles-en.webp" alt="Author and GitHub account settings per profile" /> |
 | Stage by file or by hunk and commit right away. | Switching between work and personal profiles changes the tabs, settings and author together. |
-
-The screenshots show the Korean interface.
 
 ## Features
 
