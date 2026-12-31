@@ -29,6 +29,16 @@ GitCrab 使用 Tauri 2（Rust）和 React 19 构建。安装包约 5 MB，安装
 
 **[获取最新版本 (Releases)](../../releases/latest)** — `.dmg` 文件。从 0.1.14 起为通用版本，可在 Apple Silicon 和 Intel Mac 上运行。0.1.13 及更早版本仅支持 Apple Silicon。
 
+### 通过终端安装（推荐）
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh | sh
+```
+
+该命令会下载最新版本并安装到“应用程序”文件夹。用这种方式安装，无需执行 `xattr` 命令。如果已安装，会替换为最新版本，因此请先退出正在运行的 GitCrab。脚本内容见 [install.sh](install.sh)。
+
+### 通过 `.dmg` 安装
+
 1. 打开 `.dmg`，把 GitCrab 拖到“应用程序”文件夹。不要直接在 `.dmg` 窗口中运行。
 2. 应用没有经过 Apple 公证，首次运行时会被 macOS 拦截。在终端中执行一次下面的命令：
 
@@ -39,6 +49,8 @@ GitCrab 使用 Tauri 2（Rust）和 React 19 构建。安装包约 5 MB，安装
 3. 从“应用程序”文件夹打开 GitCrab。
 
 如果在执行命令前打开，macOS 可能提示““GitCrab”已损坏，无法打开”。文件并没有损坏：点击**取消**，然后执行第 2 步。不要点击“移到废纸篓”。
+
+### 更新与要求
 
 从 0.1.2 起，应用会提示新版本。它会在启动时以及每 6 小时检查一次；有新版本时，在右下角的通知中点击“更新并重新启动”，应用会安装并重新打开。在 偏好设置 > 通用 > 更新 中可以立即检查，或关闭自动检查。上面的安装步骤只需在第一次执行。
 
