@@ -9,7 +9,7 @@ import { useGitActions } from "./useGitActions";
 
 vi.mock("../api", () => ({ api: { action: vi.fn(), cancelAction: vi.fn(), undo: vi.fn(), redo: vi.fn(), setLanguage: async () => {} } }));
 const mocked = vi.mocked(api);
-const spies = { refresh: vi.fn(async () => {}), refreshStatus: vi.fn(async () => {}), notify: vi.fn(), onConflicts: vi.fn() };
+const spies = { refresh: vi.fn(async () => {}), refreshStatus: vi.fn(async () => {}), notify: vi.fn(), onConflicts: vi.fn(), onNoRemote: vi.fn() };
 const dialogs = { confirm: vi.fn<() => Promise<boolean>>(), prompt: vi.fn() };
 const done = (over: Partial<Outcome> = {}): Outcome => ({ conflicts: false, message: "done", ...over });
 const force = { branch: "main", remote: "origin", target: "main", expected: "abc" };
@@ -59,6 +59,15 @@ it("reports conflicts", async () => {
   await act(async () => void (await result.current.run({ type: "stashPop", index: 0 })));
   expect(spies.onConflicts).toHaveBeenCalledOnce();
   expect(spies.notify).toHaveBeenCalledWith("warn", "conflicts");
+});
+
+it("asks for a remote instead of reporting a push that has none", async () => {
+  mocked.action.mockResolvedValueOnce(done({ message: "no remote", noRemote: true }));
+  const { result, gate } = mount();
+  await act(async () => expect(await result.current.run({ type: "push" })).toEqual({ ok: false, error: "no remote" }));
+  expect(spies.onNoRemote).toHaveBeenCalledOnce();
+  expect(spies.notify).not.toHaveBeenCalled();
+  expect(gate.held()).toBe(false);
 });
 
 it("offers Cancel for remote actions only, and does not call a cancelled one a failure", async () => {

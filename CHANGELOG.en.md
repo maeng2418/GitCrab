@@ -4,6 +4,16 @@
 
 Changes that matter to users, by GitCrab version. The commit that bumps the version updates both the Korean and the English file.
 
+## [0.1.16](https://github.com/maeng2418/GitCrab/releases/tag/v0.1.16) - 2026-12-31
+
+### Added
+
+- Connect a remote to a repository that has none. Create a new repository on GitHub or enter an existing URL, and it is added as origin. The + button next to Remote in the left panel opens it too.
+
+### Changed
+
+- Pushing a repository without a remote opens that dialog instead of showing an error, and the push continues once connected.
+
 ## [0.1.15](https://github.com/maeng2418/GitCrab/releases/tag/v0.1.15) - 2026-12-30
 
 ### Fixed

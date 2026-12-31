@@ -264,6 +264,11 @@ pub fn api(account: Option<&str>, method: &str, path: &str, body: Option<&str>, 
     if accept.is_some_and(|a| !a.chars().all(|c| c.is_ascii_alphanumeric() || "/.+-".contains(c))) {
         return Err(GitError(t!("github.request.error.invalidAccept")));
     }
+    request(account, method, path, body, accept)
+}
+
+/// Sends an already validated request.
+fn request(account: Option<&str>, method: &str, path: &str, body: Option<&str>, accept: Option<&str>) -> GitResult<String> {
     let mut cmd = shell_env::command(gh_path()?);
     cmd.args(["api", "-X", method, path]).env("GH_TOKEN", token(account)?).env("GH_PROMPT_DISABLED", "1").env("NO_COLOR", "1");
     if let Some(a) = accept {
@@ -294,6 +299,51 @@ pub fn api(account: Option<&str>, method: &str, path: &str, body: Option<&str>, 
         return Err(GitError(rate_limited(message)));
     }
     Err(GitError(message))
+}
+
+/// Where the account can create repositories.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Owners {
+    pub login: String,
+    pub orgs: Vec<String>,
+}
+
+fn parse(text: &str) -> GitResult<serde_json::Value> {
+    serde_json::from_str(text).map_err(|e| GitError(e.to_string()))
+}
+
+/// The account itself and its organisations.
+pub fn owners(account: Option<&str>) -> GitResult<Owners> {
+    let account = valid_account(account)?;
+    let user = parse(&request(account, "GET", "user", None, None)?)?;
+    // A token without `read:org` can still create repositories of its own.
+    let orgs = request(account, "GET", "user/orgs?per_page=100", None, None).and_then(|t| parse(&t)).unwrap_or_default();
+    Ok(Owners {
+        login: user["login"].as_str().unwrap_or_default().to_string(),
+        orgs: orgs.as_array().into_iter().flatten().filter_map(|o| o["login"].as_str().map(String::from)).collect(),
+    })
+}
+
+/// GitHub replaces other characters with "-" on its own, so the repository would get another name than typed.
+fn valid_repo_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && name.len() <= 100 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+}
+
+/// Creates an empty repository under `org`, or under the account itself, and returns its URL in
+/// the protocol `gh` is configured for.
+pub fn create_repo(account: Option<&str>, org: Option<&str>, name: &str, private: bool) -> GitResult<String> {
+    let account = valid_account(account)?;
+    // An organisation's name goes into the API path and follows the same rules as an account's.
+    let org = valid_account(org)?;
+    let name = name.trim();
+    if !valid_repo_name(name) {
+        return Err(GitError(t!("github.repo.error.invalidName", name = name)));
+    }
+    let path = org.map_or("user/repos".to_string(), |o| format!("orgs/{o}/repos"));
+    let body = serde_json::json!({ "name": name, "private": private }).to_string();
+    let made = parse(&request(account, "POST", &path, Some(&body), None)?)?;
+    let https = gh_text(&mut gh_command(&gh_path()?, &["config", "get", "git_protocol", "-h", "github.com"])) == "https";
+    Ok(made[if https { "clone_url" } else { "ssh_url" }].as_str().unwrap_or_default().to_string())
 }
 
 /// `owner/name` of a github.com remote URL (ssh or https).
@@ -532,6 +582,16 @@ mod tests {
         assert!(!valid_request("GET", "orgs/o/members"));
         assert!(!valid_request("GET", "repos/o/r/pulls; rm -rf ~"));
         assert!(!valid_request("TRACE", "repos/o/r"));
+    }
+
+    #[test]
+    fn accepts_only_names_github_keeps_as_typed() {
+        for ok in ["rscode-setup", "a.b_c", ".github"] {
+            assert!(valid_repo_name(ok), "{ok}");
+        }
+        for bad in ["", ".", "..", "a b", "a/b", "설정"] {
+            assert!(!valid_repo_name(bad), "{bad}");
+        }
     }
 
     #[test]

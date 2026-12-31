@@ -98,6 +98,7 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("github.account.error.notLoggedIn", "gh에 {account} 계정이 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요", "The {account} account is not signed in to gh. Sign in to GitHub in Preferences → Profiles", "gh 中未登录 {account} 账户。请在偏好设置 → 配置文件中登录 GitHub", "gh に {account} アカウントでログインしていません。環境設定 → プロファイルで GitHub にログインしてください"),
     ("github.sshKey.error.usedElsewhere", "이 공개키는 다른 GitHub 계정에 이미 등록되어 있습니다. 계정마다 다른 키가 필요합니다", "This public key is already registered on another GitHub account. Each account needs its own key", "此公钥已在其他 GitHub 账户中注册。每个账户需要使用不同的密钥", "この公開鍵は別の GitHub アカウントに登録済みです。アカウントごとに異なるキーが必要です"),
     ("github.login.error.required", "GitHub에 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요", "Not signed in to GitHub. Sign in to GitHub in Preferences → Profiles", "尚未登录 GitHub。请在偏好设置 → 配置文件中登录 GitHub", "GitHub にログインしていません。環境設定 → プロファイルで GitHub にログインしてください"),
+    ("github.repo.error.invalidName", "GitHub 저장소 이름으로 쓸 수 없습니다: {name}", "Not a valid GitHub repository name: {name}", "不能用作 GitHub 仓库名称：{name}", "GitHub リポジトリ名として使用できません: {name}"),
     ("github.request.error.failed", "GitHub 요청에 실패했습니다", "The GitHub request failed", "GitHub 请求失败", "GitHub へのリクエストに失敗しました"),
     ("github.request.error.notAllowed", "허용되지 않는 GitHub 요청입니다: {method} {path}", "GitHub request not allowed: {method} {path}", "不允许的 GitHub 请求：{method} {path}", "許可されていない GitHub リクエストです: {method} {path}"),
     ("github.request.error.invalidAccept", "허용되지 않는 Accept 값입니다", "Accept value not allowed", "不允许的 Accept 值", "許可されていない Accept 値です"),
@@ -177,6 +178,10 @@ pub const TABLE: &[(&str, &str, &str, &str, &str)] = &[
     ("newrepo.account.error.notLoggedIn", "gh에 {account} 계정이 로그인되어 있지 않습니다. 환경설정 → 프로필에서 GitHub 로그인을 하세요", "The {account} account is not signed in to gh. Sign in to GitHub in Preferences → Profiles", "gh 中未登录 {account} 账户。请在偏好设置 → 配置文件中登录 GitHub", "gh に {account} アカウントでログインしていません。環境設定 → プロファイルで GitHub にログインしてください"),
     ("newrepo.cli.error.notInstalled", "gh CLI가 설치되어 있지 않습니다", "The gh CLI is not installed", "未安装 gh CLI", "gh CLI がインストールされていません"),
     ("newrepo.cli.error.failed", "gh 실행 실패", "Failed to run gh", "gh 运行失败", "gh の実行に失敗しました"),
+    // remote (connecting a remote, remote.rs)
+    ("remote.url.error.invalid", "사용할 수 없는 원격 저장소 URL입니다", "Not a valid remote URL", "无效的远程仓库 URL", "使用できないリモート URL です"),
+    ("remote.name.error.exists", "{name} remote가 이미 있습니다", "The remote {name} already exists", "remote {name} 已存在", "remote {name} はすでに存在します"),
+    ("remote.github.error.notConnected", "GitHub에 {url} 저장소를 만들었지만 연결하지 못했습니다: {error}", "Created {url} on GitHub but could not connect it: {error}", "已在 GitHub 上创建 {url}，但无法连接：{error}", "GitHub に {url} を作成しましたが、接続できませんでした: {error}"),
     // app (other lib.rs text)
     ("app.externalTool.error.unknown", "알 수 없는 외부 도구: {tool}", "Unknown external tool: {tool}", "未知的外部工具：{tool}", "不明な外部ツール: {tool}"),
 ];

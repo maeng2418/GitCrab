@@ -73,6 +73,7 @@ Git 동작은 라이브러리로 다시 구현하지 않고 이 컴퓨터에 설
 
 - 브랜치 만들기, 이름 바꾸기, 삭제, 체크아웃, 머지, 리베이스, 체리픽, revert, reset
 - Fetch / Pull(merge, fast-forward만, rebase) / Push, 자동 fetch
+- remote가 없는 저장소를 GitHub에 새로 만들어 연결하거나 기존 URL에 연결
 - Stash 저장과 pop, 태그와 주석 태그
 
 **저장소**

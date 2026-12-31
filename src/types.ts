@@ -185,6 +185,8 @@ export interface Outcome {
   message: string;
   /** The push was rejected because the remote diverged: offer this force push. */
   forcePush?: ForcePush;
+  /** The push had nowhere to go: offer to connect a remote. */
+  noRemote?: boolean;
 }
 
 export interface GitConfig {

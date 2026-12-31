@@ -73,6 +73,7 @@ GitCrab 使用 Tauri 2（Rust）和 React 19 构建。安装包约 5 MB，安装
 
 - 创建、重命名、删除、检出、合并、变基、拣选、revert、reset
 - Fetch / Pull（merge、仅 fast-forward、rebase）/ Push，自动 fetch
+- 将没有 remote 的仓库连接到新建的 GitHub 仓库或已有 URL
 - Stash 保存与 pop，标签和附注标签
 
 **仓库**
