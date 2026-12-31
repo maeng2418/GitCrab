@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitCrab：以提交图为中心的 Git 客户端</title>
+    <meta name="description" content="以提交图为中心、轻量快速的 macOS Git 客户端。直接运行本机安装的 git，安装后的应用约 8 MB。" />
+    <meta name="theme-color" content="#ff7a59" />
+    <link rel="canonical" href="https://gitcrab.maeng.dev/zh/" />
+    <link rel="alternate" hreflang="ko" href="https://gitcrab.maeng.dev/" />
+    <link rel="alternate" hreflang="en" href="https://gitcrab.maeng.dev/en/" />
+    <link rel="alternate" hreflang="zh-Hans" href="https://gitcrab.maeng.dev/zh/" />
+    <link rel="alternate" hreflang="ja" href="https://gitcrab.maeng.dev/ja/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="GitCrab：以提交图为中心的 Git 客户端" />
+    <meta property="og:description" content="以提交图为中心、轻量快速的 macOS Git 客户端。直接运行本机安装的 git，安装后的应用约 8 MB。" />
+    <meta property="og:url" content="https://gitcrab.maeng.dev/zh/" />
+    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../assets/favicon.png" />
+    <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
+    <link rel="preload" href="../assets/do-hyeon.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <script src="../copy.js" defer></script>
+  </head>
+  <body>
+    <header class="hero">
+      <nav class="top wrap" aria-label="页面菜单">
+        <a class="brand" href="./">GitCrab</a><a href="#install">安装</a><a href="https://github.com/maeng2418/GitCrab">GitHub</a>
+        <details class="lang">
+          <summary>
+            简体中文<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+          </summary>
+          <div>
+            <a href="../" lang="ko" hreflang="ko">한국어</a><a href="../en/" lang="en" hreflang="en">English</a
+            ><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans" aria-current="page">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a>
+          </div>
+        </details>
+      </nav>
+      <div class="lead wrap">
+        <div class="pitch">
+          <h1>直接在提交图上工作</h1>
+          <p>GitCrab 是以提交图为中心、轻量快速的 macOS Git 客户端。安装后的应用约 8 MB，同时支持 Apple Silicon 和 Intel。</p>
+          <div class="command">
+            <code>curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh | sh</code
+            ><button type="button" data-copy data-copied="已复制" data-manual="按 ⌘C 复制" aria-live="polite">复制</button>
+          </div>
+          <p class="alt"><a href="#install">通过 .dmg 安装</a></p>
+        </div>
+        <div class="tree">
+          <svg viewBox="0 0 400 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            <g fill="none" stroke-width="16">
+              <path stroke="#fff" d="M200 200V320C200 370 320 350 320 410V560" />
+              <path stroke="#8a1fc4" d="M200 200V300C200 350 80 330 80 390V560" />
+              <path stroke="#1c1e23" d="M200 200V560" />
+            </g>
+            <g fill="#ff7a59" stroke-width="12">
+              <circle cx="200" cy="400" r="17" stroke="#1c1e23" />
+              <circle cx="80" cy="440" r="17" stroke="#8a1fc4" />
+              <circle cx="320" cy="470" r="17" stroke="#fff" />
+            </g></svg
+          ><img src="../assets/icon.webp" width="512" height="512" alt="" />
+        </div>
+      </div>
+    </header>
+    <main>
+      <div class="shot">
+        <div class="wrap">
+          <div class="window" tabindex="0" role="group" aria-label="显示分支列表、提交图和提交详情的 GitCrab 主界面">
+            <img src="../assets/main-zh.webp" width="1280" height="720" alt="显示分支列表、提交图和提交详情的 GitCrab 主界面" />
+          </div>
+        </div>
+      </div>
+      <section class="same wrap">
+        <h2>还是你在终端里用的 git</h2>
+        <p>GitCrab 没有重新实现 Git，而是运行本机安装的 <code>git</code>。你在终端里使用的配置、钩子和 SSH 设置在应用中同样生效。</p>
+      </section>
+      <div class="wrap">
+        <section class="branch b-graph">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>一眼看出分支从哪里分开</h2>
+            <p>每个分支都有自己的泳道，提交上显示作者头像、分支和标签。合并、变基、拣选和 reset 都可以在应用内完成。</p>
+            <dl class="facts">
+              <div>
+                <dt>撤销</dt>
+                <dd>用 <kbd>⌘Z</kbd> 撤销大多数操作，用 <kbd>⌘⇧Z</kbd> 重做。</dd>
+              </div>
+              <div>
+                <dt>Solo 与隐藏</dt>
+                <dd>图中只保留你关心的分支。</dd>
+              </div>
+              <div>
+                <dt>提交搜索</dt>
+                <dd>用 <kbd>⌘F</kbd> 查找以前的提交。</dd>
+              </div>
+              <div>
+                <dt>交互式变基</dt>
+                <dd>整理提交并修改提交消息。</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section class="branch b-diff">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>只提交需要的 hunk</h2>
+            <p>按文件或按 hunk 暂存，在同一界面直接提交。diff 可以按 hunk 查看，也可以并排查看。</p>
+            <div class="window" tabindex="0" role="group" aria-label="按 hunk 显示的 diff 和暂存面板">
+              <img src="../assets/diff-zh.webp" width="1280" height="720" loading="lazy" alt="按 hunk 显示的 diff 和暂存面板" />
+            </div>
+          </div>
+        </section>
+        <section class="branch b-profile">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>公司和个人的提交不再混淆</h2>
+            <p>切换配置文件时，作者、SSH 密钥、GitHub 账号和打开的标签页会一起切换。作者和 SSH 密钥也会写入 <code>~/.gitconfig</code>，终端中同样使用。</p>
+            <div class="window" tabindex="0" role="group" aria-label="每个配置文件的作者和 GitHub 账号设置">
+              <img src="../assets/profiles-zh.webp" width="1280" height="500" loading="lazy" alt="每个配置文件的作者和 GitHub 账号设置" />
+            </div>
+          </div>
+        </section>
+        <section class="branch b-github">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>在同一个窗口审查 Pull Request</h2>
+            <p>打开 GitHub 仓库后，Pull Request、Issue 和 Actions 会出现在同一个窗口中。</p>
+            <dl class="facts">
+              <div>
+                <dt>Pull Request</dt>
+                <dd>创建、查看检查结果，并以 squash、merge 或 rebase 方式合并。</dd>
+              </div>
+              <div>
+                <dt>审查</dt>
+                <dd>在 diff 行上评论，然后批准或请求更改。</dd>
+              </div>
+              <div>
+                <dt>Issue</dt>
+                <dd>设置负责人、标签和里程碑，并用评论讨论。</dd>
+              </div>
+              <div>
+                <dt>Actions</dt>
+                <dd>运行工作流，查看进度和日志。</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+      </div>
+      <section class="install" id="install">
+        <div class="wrap">
+          <h2>一行命令即可安装</h2>
+          <div class="command">
+            <code>curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh | sh</code
+            ><button type="button" data-copy data-copied="已复制" data-manual="按 ⌘C 复制" aria-live="polite">复制</button>
+          </div>
+          <p class="after">
+            粘贴到终端，即可把最新版本安装到“应用程序”文件夹。如果已安装，会替换为最新版本，因此请先退出正在运行的 GitCrab。
+            <a href="https://github.com/maeng2418/GitCrab/blob/main/install.sh">查看脚本</a>
+          </p>
+          <div class="ways">
+            <div>
+              <h3>通过 .dmg 安装</h3>
+              <ol>
+                <li>从<a href="https://github.com/maeng2418/GitCrab/releases/latest">最新版本</a>下载 <code>.dmg</code>，把 GitCrab 拖到“应用程序”文件夹。</li>
+                <li>应用没有经过 Apple 公证，首次运行时会被 macOS 拦截。在终端中执行一次 <code>xattr -cr /Applications/GitCrab.app</code>。</li>
+                <li>从“应用程序”文件夹打开 GitCrab。</li>
+              </ol>
+            </div>
+            <div>
+              <h3>系统要求</h3>
+              <ul>
+                <li>macOS 和 <code>git</code></li>
+                <li>使用 GitHub 功能需要 GitHub CLI <code>gh</code></li>
+                <li>尚未在真实的 Intel Mac 上验证。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <div class="install">
+      <footer class="wrap">
+        <a href="https://github.com/maeng2418/GitCrab">GitHub</a><a href="https://github.com/maeng2418/GitCrab/blob/main/CHANGELOG.en.md">更新日志（英文）</a
+        ><a href="https://github.com/maeng2418/GitCrab/releases">所有版本</a>
+      </footer>
+    </div>
+  </body>
+</html>

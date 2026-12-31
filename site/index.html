@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitCrab: 커밋 그래프를 중심으로 쓰는 Git 클라이언트</title>
+    <meta name="description" content="커밋 그래프를 중심으로 쓰는 가볍고 빠른 macOS용 Git 클라이언트. 설치된 git을 그대로 실행하고 설치된 앱은 약 8MB입니다." />
+    <meta name="theme-color" content="#ff7a59" />
+    <link rel="canonical" href="https://gitcrab.maeng.dev/" />
+    <link rel="alternate" hreflang="ko" href="https://gitcrab.maeng.dev/" />
+    <link rel="alternate" hreflang="en" href="https://gitcrab.maeng.dev/en/" />
+    <link rel="alternate" hreflang="zh-Hans" href="https://gitcrab.maeng.dev/zh/" />
+    <link rel="alternate" hreflang="ja" href="https://gitcrab.maeng.dev/ja/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="GitCrab: 커밋 그래프를 중심으로 쓰는 Git 클라이언트" />
+    <meta property="og:description" content="커밋 그래프를 중심으로 쓰는 가볍고 빠른 macOS용 Git 클라이언트. 설치된 git을 그대로 실행하고 설치된 앱은 약 8MB입니다." />
+    <meta property="og:url" content="https://gitcrab.maeng.dev/" />
+    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/favicon.png" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <link rel="preload" href="assets/do-hyeon.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="copy.js" defer></script>
+  </head>
+  <body>
+    <header class="hero">
+      <nav class="top wrap" aria-label="페이지 메뉴">
+        <a class="brand" href="./">GitCrab</a><a href="#install">설치</a><a href="https://github.com/maeng2418/GitCrab">GitHub</a>
+        <details class="lang">
+          <summary>
+            한국어<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+          </summary>
+          <div>
+            <a href="./" lang="ko" hreflang="ko" aria-current="page">한국어</a><a href="./en/" lang="en" hreflang="en">English</a
+            ><a href="./zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="./ja/" lang="ja" hreflang="ja">日本語</a>
+          </div>
+        </details>
+      </nav>
+      <div class="lead wrap">
+        <div class="pitch">
+          <h1>커밋 그래프에서 바로 일하세요</h1>
+          <p>GitCrab은 커밋 그래프를 중심으로 쓰는 가볍고 빠른 macOS용 Git 클라이언트입니다. 설치된 앱은 약 8MB이고 Apple Silicon과 Intel을 모두 지원합니다.</p>
+          <div class="command">
+            <code>curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh | sh</code
+            ><button type="button" data-copy data-copied="복사됨" data-manual="⌘C로 복사" aria-live="polite">복사</button>
+          </div>
+          <p class="alt"><a href="#install">.dmg로 설치하기</a></p>
+        </div>
+        <div class="tree">
+          <svg viewBox="0 0 400 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            <g fill="none" stroke-width="16">
+              <path stroke="#fff" d="M200 200V320C200 370 320 350 320 410V560" />
+              <path stroke="#8a1fc4" d="M200 200V300C200 350 80 330 80 390V560" />
+              <path stroke="#1c1e23" d="M200 200V560" />
+            </g>
+            <g fill="#ff7a59" stroke-width="12">
+              <circle cx="200" cy="400" r="17" stroke="#1c1e23" />
+              <circle cx="80" cy="440" r="17" stroke="#8a1fc4" />
+              <circle cx="320" cy="470" r="17" stroke="#fff" />
+            </g></svg
+          ><img src="assets/icon.webp" width="512" height="512" alt="" />
+        </div>
+      </div>
+    </header>
+    <main>
+      <div class="shot">
+        <div class="wrap">
+          <div class="window" tabindex="0" role="group" aria-label="브랜치 목록, 커밋 그래프, 커밋 상세가 보이는 GitCrab 메인 화면">
+            <img src="assets/main-ko.webp" width="1280" height="720" alt="브랜치 목록, 커밋 그래프, 커밋 상세가 보이는 GitCrab 메인 화면" />
+          </div>
+        </div>
+      </div>
+      <section class="same wrap">
+        <h2>터미널에서 쓰던 git, 그대로</h2>
+        <p>GitCrab은 Git을 다시 구현하지 않고 이 컴퓨터에 설치된 <code>git</code>을 실행합니다. 터미널에서 쓰는 설정, 훅, SSH 구성이 앱에서도 똑같이 적용됩니다.</p>
+      </section>
+      <div class="wrap">
+        <section class="branch b-graph">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>어떤 브랜치가 어디서 갈라졌는지 보입니다</h2>
+            <p>브랜치마다 레인이 이어지고, 커밋에는 작성자 아바타와 브랜치·태그가 붙습니다. 머지, 리베이스, 체리픽, reset도 앱 안에서 합니다.</p>
+            <dl class="facts">
+              <div>
+                <dt>되돌리기</dt>
+                <dd>대부분의 작업을 <kbd>⌘Z</kbd>로 취소하고 <kbd>⌘⇧Z</kbd>로 다시 실행합니다.</dd>
+              </div>
+              <div>
+                <dt>Solo와 숨기기</dt>
+                <dd>보고 싶은 브랜치만 그래프에 남깁니다.</dd>
+              </div>
+              <div>
+                <dt>커밋 검색</dt>
+                <dd><kbd>⌘F</kbd>로 지난 커밋을 찾습니다.</dd>
+              </div>
+              <div>
+                <dt>인터랙티브 리베이스</dt>
+                <dd>커밋을 정리하고 메시지를 고칩니다.</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section class="branch b-diff">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>필요한 hunk만 골라 커밋합니다</h2>
+            <p>파일 단위나 hunk 단위로 스테이징하고 옆에서 바로 커밋합니다. diff는 hunk와 split 두 가지로 볼 수 있습니다.</p>
+            <div class="window" tabindex="0" role="group" aria-label="hunk 단위 diff와 스테이징 패널">
+              <img src="assets/diff-ko.webp" width="1280" height="720" loading="lazy" alt="hunk 단위 diff와 스테이징 패널" />
+            </div>
+          </div>
+        </section>
+        <section class="branch b-profile">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>회사 계정으로 개인 커밋을 남기지 않게</h2>
+            <p>
+              프로필을 전환하면 작성자, SSH 키, GitHub 계정과 열어 둔 탭이 함께 바뀝니다. 작성자와 SSH 키는 <code>~/.gitconfig</code>에도 기록되어 터미널에서도 같은 값을 씁니다.
+            </p>
+            <div class="window" tabindex="0" role="group" aria-label="프로필별 작성자와 GitHub 계정 설정">
+              <img src="assets/profiles-ko.webp" width="1280" height="500" loading="lazy" alt="프로필별 작성자와 GitHub 계정 설정" />
+            </div>
+          </div>
+        </section>
+        <section class="branch b-github">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>Pull Request 리뷰까지 한 창에서</h2>
+            <p>GitHub 저장소를 열면 Pull Request, Issue, Actions가 같은 창에 나타납니다.</p>
+            <dl class="facts">
+              <div>
+                <dt>Pull Request</dt>
+                <dd>만들고, 체크 결과를 확인하고, squash · merge · rebase로 병합합니다.</dd>
+              </div>
+              <div>
+                <dt>리뷰</dt>
+                <dd>diff 줄에 코멘트를 달고 승인하거나 변경을 요청합니다.</dd>
+              </div>
+              <div>
+                <dt>Issue</dt>
+                <dd>담당자, 라벨, 마일스톤을 정하고 댓글로 이야기합니다.</dd>
+              </div>
+              <div>
+                <dt>Actions</dt>
+                <dd>워크플로를 실행하고 진행 상황과 로그를 봅니다.</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+      </div>
+      <section class="install" id="install">
+        <div class="wrap">
+          <h2>한 줄이면 설치됩니다</h2>
+          <div class="command">
+            <code>curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh | sh</code
+            ><button type="button" data-copy data-copied="복사됨" data-manual="⌘C로 복사" aria-live="polite">복사</button>
+          </div>
+          <p class="after">
+            터미널에 붙여 넣으면 최신 버전이 Applications 폴더에 설치됩니다. 이미 설치되어 있으면 최신 버전으로 바꾸므로 실행 중인 GitCrab은 먼저 종료하세요.
+            <a href="https://github.com/maeng2418/GitCrab/blob/main/install.sh">스크립트 보기</a>
+          </p>
+          <div class="ways">
+            <div>
+              <h3>.dmg로 설치</h3>
+              <ol>
+                <li><a href="https://github.com/maeng2418/GitCrab/releases/latest">최신 릴리스</a>에서 <code>.dmg</code>를 받아 GitCrab을 Applications 폴더로 옮깁니다.</li>
+                <li>Apple 공증을 받지 않은 앱이라 처음에는 macOS가 막습니다. 터미널에서 <code>xattr -cr /Applications/GitCrab.app</code>을 한 번 실행합니다.</li>
+                <li>Applications 폴더에서 GitCrab을 엽니다.</li>
+              </ol>
+            </div>
+            <div>
+              <h3>필요한 것</h3>
+              <ul>
+                <li>macOS와 <code>git</code></li>
+                <li>GitHub 기능을 쓰려면 GitHub CLI <code>gh</code></li>
+                <li>Intel Mac 실기기에서는 아직 확인하지 않았습니다.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <div class="install">
+      <footer class="wrap">
+        <a href="https://github.com/maeng2418/GitCrab">GitHub</a><a href="https://github.com/maeng2418/GitCrab/blob/main/CHANGELOG.md">변경 내역</a
+        ><a href="https://github.com/maeng2418/GitCrab/releases">모든 릴리스</a>
+      </footer>
+    </div>
+  </body>
+</html>
