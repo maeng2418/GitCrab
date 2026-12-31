@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitCrab: a Git client built around the commit graph</title>
+    <meta name="description" content="A light, fast Git client for macOS built around the commit graph. It runs the git you already have, and the installed app is about 8 MB." />
+    <meta name="theme-color" content="#ff7a59" />
+    <link rel="canonical" href="https://gitcrab.maeng.dev/en/" />
+    <link rel="alternate" hreflang="ko" href="https://gitcrab.maeng.dev/" />
+    <link rel="alternate" hreflang="en" href="https://gitcrab.maeng.dev/en/" />
+    <link rel="alternate" hreflang="zh-Hans" href="https://gitcrab.maeng.dev/zh/" />
+    <link rel="alternate" hreflang="ja" href="https://gitcrab.maeng.dev/ja/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="GitCrab: a Git client built around the commit graph" />
+    <meta
+      property="og:description"
+      content="A light, fast Git client for macOS built around the commit graph. It runs the git you already have, and the installed app is about 8 MB."
+    />
+    <meta property="og:url" content="https://gitcrab.maeng.dev/en/" />
+    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../assets/favicon.png" />
+    <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
+    <link rel="preload" href="../assets/do-hyeon.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css" />
+    <script src="../copy.js" defer></script>
+  </head>
+  <body>
+    <header class="hero">
+      <nav class="top wrap" aria-label="Page">
+        <a class="brand" href="./">GitCrab</a><a href="#install">Install</a><a href="https://github.com/maeng2418/GitCrab">GitHub</a>
+        <details class="lang">
+          <summary>
+            English<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+          </summary>
+          <div>
+            <a href="../" lang="ko" hreflang="ko">한국어</a><a href="../en/" lang="en" hreflang="en" aria-current="page">English</a
+            ><a href="../zh/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a><a href="../ja/" lang="ja" hreflang="ja">日本語</a>
+          </div>
+        </details>
+      </nav>
+      <div class="lead wrap">
+        <div class="pitch">
+          <h1>Work right from the commit graph</h1>
+          <p>GitCrab is a light, fast Git client for macOS, built around the commit graph. The installed app is about 8 MB and supports both Apple Silicon and Intel.</p>
+          <div class="command">
+            <code>curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh | sh</code
+            ><button type="button" data-copy data-copied="Copied" data-manual="Press ⌘C" aria-live="polite">Copy</button>
+          </div>
+          <p class="alt"><a href="#install">Install from the .dmg</a></p>
+        </div>
+        <div class="tree">
+          <svg viewBox="0 0 400 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+            <g fill="none" stroke-width="16">
+              <path stroke="#fff" d="M200 200V320C200 370 320 350 320 410V560" />
+              <path stroke="#8a1fc4" d="M200 200V300C200 350 80 330 80 390V560" />
+              <path stroke="#1c1e23" d="M200 200V560" />
+            </g>
+            <g fill="#ff7a59" stroke-width="12">
+              <circle cx="200" cy="400" r="17" stroke="#1c1e23" />
+              <circle cx="80" cy="440" r="17" stroke="#8a1fc4" />
+              <circle cx="320" cy="470" r="17" stroke="#fff" />
+            </g></svg
+          ><img src="../assets/icon.webp" width="512" height="512" alt="" />
+        </div>
+      </div>
+    </header>
+    <main>
+      <div class="shot">
+        <div class="wrap">
+          <div class="window" tabindex="0" role="group" aria-label="GitCrab main window with the branch list, commit graph and commit details">
+            <img src="../assets/main-en.webp" width="1280" height="720" alt="GitCrab main window with the branch list, commit graph and commit details" />
+          </div>
+        </div>
+      </div>
+      <section class="same wrap">
+        <h2>The same git you use in the terminal</h2>
+        <p>GitCrab does not reimplement Git. It runs the <code>git</code> installed on your computer, so your configuration, hooks and SSH setup apply in the app too.</p>
+      </section>
+      <div class="wrap">
+        <section class="branch b-graph">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>See where every branch split off</h2>
+            <p>Each branch keeps its own lane, and commits carry author avatars, branches and tags. Merge, rebase, cherry-pick and reset without leaving the app.</p>
+            <dl class="facts">
+              <div>
+                <dt>Undo</dt>
+                <dd>Take back most actions with <kbd>⌘Z</kbd> and redo them with <kbd>⌘⇧Z</kbd>.</dd>
+              </div>
+              <div>
+                <dt>Solo and hide</dt>
+                <dd>Keep only the branches you care about in the graph.</dd>
+              </div>
+              <div>
+                <dt>Commit search</dt>
+                <dd>Find an earlier commit with <kbd>⌘F</kbd>.</dd>
+              </div>
+              <div>
+                <dt>Interactive rebase</dt>
+                <dd>Tidy up commits and reword their messages.</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section class="branch b-diff">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>Commit only the hunks you mean to</h2>
+            <p>Stage by file or by hunk and commit from the same screen. Read the diff as hunks or side by side.</p>
+            <div class="window" tabindex="0" role="group" aria-label="Diff by hunk next to the staging panel">
+              <img src="../assets/diff-en.webp" width="1280" height="720" loading="lazy" alt="Diff by hunk next to the staging panel" />
+            </div>
+          </div>
+        </section>
+        <section class="branch b-profile">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>Keep work and personal commits apart</h2>
+            <p>
+              Switching profiles changes the author, SSH key, GitHub account and open tabs together. The author and SSH key are also written to <code>~/.gitconfig</code>, so the
+              terminal uses them too.
+            </p>
+            <div class="window" tabindex="0" role="group" aria-label="Author and GitHub account settings for each profile">
+              <img src="../assets/profiles-en.webp" width="1280" height="500" loading="lazy" alt="Author and GitHub account settings for each profile" />
+            </div>
+          </div>
+        </section>
+        <section class="branch b-github">
+          <div class="rail" aria-hidden="true">
+            <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+              <path class="side" d="M30 0C30 9 90 3 90 13V87C90 97 30 91 30 100" />
+              <path class="main" d="M30 0V100" />
+            </svg>
+          </div>
+          <div class="body">
+            <h2>Review pull requests in the same window</h2>
+            <p>Open a GitHub repository and its pull requests, issues and Actions appear next to your branches.</p>
+            <dl class="facts">
+              <div>
+                <dt>Pull requests</dt>
+                <dd>Create them, check their status and merge by squash, merge or rebase.</dd>
+              </div>
+              <div>
+                <dt>Reviews</dt>
+                <dd>Comment on diff lines, then approve or request changes.</dd>
+              </div>
+              <div>
+                <dt>Issues</dt>
+                <dd>Set assignees, labels and milestones, and reply in comments.</dd>
+              </div>
+              <div>
+                <dt>Actions</dt>
+                <dd>Run workflows and follow their progress and logs.</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+      </div>
+      <section class="install" id="install">
+        <div class="wrap">
+          <h2>One line installs it</h2>
+          <div class="command">
+            <code>curl -fsSL https://raw.githubusercontent.com/maeng2418/GitCrab/main/install.sh | sh</code
+            ><button type="button" data-copy data-copied="Copied" data-manual="Press ⌘C" aria-live="polite">Copy</button>
+          </div>
+          <p class="after">
+            Paste it into a terminal to install the latest version in the Applications folder. An existing copy is replaced, so quit GitCrab first if it is running.
+            <a href="https://github.com/maeng2418/GitCrab/blob/main/install.sh">Read the script</a>
+          </p>
+          <div class="ways">
+            <div>
+              <h3>Install from the .dmg</h3>
+              <ol>
+                <li>
+                  Download the <code>.dmg</code> from the <a href="https://github.com/maeng2418/GitCrab/releases/latest">latest release</a> and drag GitCrab to the Applications
+                  folder.
+                </li>
+                <li>The app is not notarized by Apple, so macOS blocks it at first. Run <code>xattr -cr /Applications/GitCrab.app</code> once in a terminal.</li>
+                <li>Open GitCrab from the Applications folder.</li>
+              </ol>
+            </div>
+            <div>
+              <h3>What you need</h3>
+              <ul>
+                <li>macOS and <code>git</code></li>
+                <li>The GitHub CLI, <code>gh</code>, for the GitHub features</li>
+                <li>It has not been tried on a real Intel Mac yet.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <div class="install">
+      <footer class="wrap">
+        <a href="https://github.com/maeng2418/GitCrab">GitHub</a><a href="https://github.com/maeng2418/GitCrab/blob/main/CHANGELOG.en.md">Changelog</a
+        ><a href="https://github.com/maeng2418/GitCrab/releases">All releases</a>
+      </footer>
+    </div>
+  </body>
+</html>
