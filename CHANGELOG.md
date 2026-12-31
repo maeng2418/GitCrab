@@ -4,6 +4,16 @@
 
 GitCrab의 버전별로 사용자가 알아야 할 변경을 적습니다. 버전을 올리는 커밋에서 한국어판과 영어판을 함께 갱신합니다.
 
+## [0.1.16](https://github.com/maeng2418/GitCrab/releases/tag/v0.1.16) - 2026-12-31
+
+### 추가
+
+- remote가 없는 저장소에 원격 저장소를 연결할 수 있습니다. GitHub에 새 저장소를 만들거나 기존 URL을 입력하면 origin으로 추가됩니다. 좌측 패널의 원격 옆 + 버튼으로도 열 수 있습니다.
+
+### 변경
+
+- remote가 없는 저장소에서 Push하면 오류 대신 연결 창이 열리고, 연결한 뒤 Push까지 이어집니다.
+
 ## [0.1.15](https://github.com/maeng2418/GitCrab/releases/tag/v0.1.15) - 2026-12-30
 
 ### 수정
