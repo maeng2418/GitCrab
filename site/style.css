@@ -487,6 +487,30 @@ footer a:first-child {
   margin-right: auto;
 }
 
+/* ---------- 404 ---------- */
+.missing {
+  background: var(--coral);
+}
+.missing main {
+  padding-block: 88px;
+}
+.missing h1 {
+  margin-top: 28px;
+}
+.missing p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 26px;
+  font-weight: 600;
+}
+.missing a {
+  padding-block: 8px;
+}
+.missing :focus-visible {
+  outline-color: var(--ink);
+}
+
 @media (min-width: 1250px) {
   .pitch .command code {
     font-size: 0.78125rem;

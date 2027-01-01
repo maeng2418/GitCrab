@@ -3,26 +3,77 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GitCrab: コミットグラフを中心にした Git クライアント</title>
-    <meta name="description" content="コミットグラフを中心にした、軽くて速い macOS 用 Git クライアント。インストール済みの git をそのまま実行し、アプリは約 8 MB です。" />
+    <title>GitCrab: コミットグラフ中心の macOS 用 Git クライアント</title>
+    <meta
+      name="description"
+      content="無料で軽量な macOS 用 Git GUI クライアント。ブランチ、マージ、リベース、Pull Request のレビューまでコミットグラフから操作できます。インストール済みの git を使い、アプリは約 8 MB です。"
+    />
     <meta name="theme-color" content="#ff7a59" />
     <link rel="canonical" href="https://gitcrab.maeng.dev/ja/" />
     <link rel="alternate" hreflang="ko" href="https://gitcrab.maeng.dev/" />
     <link rel="alternate" hreflang="en" href="https://gitcrab.maeng.dev/en/" />
     <link rel="alternate" hreflang="zh-Hans" href="https://gitcrab.maeng.dev/zh/" />
     <link rel="alternate" hreflang="ja" href="https://gitcrab.maeng.dev/ja/" />
-    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/en/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="GitCrab: コミットグラフを中心にした Git クライアント" />
-    <meta property="og:description" content="コミットグラフを中心にした、軽くて速い macOS 用 Git クライアント。インストール済みの git をそのまま実行し、アプリは約 8 MB です。" />
+    <meta property="og:site_name" content="GitCrab" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:locale:alternate" content="ko_KR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:title" content="GitCrab: コミットグラフ中心の macOS 用 Git クライアント" />
+    <meta
+      property="og:description"
+      content="無料で軽量な macOS 用 Git GUI クライアント。ブランチ、マージ、リベース、Pull Request のレビューまでコミットグラフから操作できます。インストール済みの git を使い、アプリは約 8 MB です。"
+    />
     <meta property="og:url" content="https://gitcrab.maeng.dev/ja/" />
-    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og.png" />
+    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og-ja.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GitCrab: コミットグラフ中心の macOS 用 Git クライアント" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../assets/favicon.png" />
     <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
-    <link rel="preload" href="../assets/do-hyeon.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="../assets/heading-ja.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="../style.css" />
     <script src="../copy.js" defer></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://gitcrab.maeng.dev/#website",
+            "name": "GitCrab",
+            "url": "https://gitcrab.maeng.dev/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://gitcrab.maeng.dev/#app",
+            "name": "GitCrab",
+            "description": "無料で軽量な macOS 用 Git GUI クライアント。ブランチ、マージ、リベース、Pull Request のレビューまでコミットグラフから操作できます。インストール済みの git を使い、アプリは約 8 MB です。",
+            "url": "https://gitcrab.maeng.dev/ja/",
+            "inLanguage": ["ko", "en", "zh-Hans", "ja"],
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "macOS",
+            "downloadUrl": "https://github.com/maeng2418/GitCrab/releases/latest",
+            "image": "https://gitcrab.maeng.dev/assets/apple-touch-icon.png",
+            "screenshot": "https://gitcrab.maeng.dev/assets/main-ja.webp",
+            "sameAs": "https://github.com/maeng2418/GitCrab",
+            "author": {
+              "@type": "Person",
+              "name": "maeng2418",
+              "url": "https://github.com/maeng2418"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header class="hero">
@@ -60,7 +111,7 @@
               <circle cx="80" cy="440" r="17" stroke="#8a1fc4" />
               <circle cx="320" cy="470" r="17" stroke="#fff" />
             </g></svg
-          ><img src="../assets/icon.webp" width="512" height="512" alt="" />
+          ><img src="../assets/icon.webp" width="512" height="512" fetchpriority="high" alt="" />
         </div>
       </div>
     </header>
@@ -68,7 +119,14 @@
       <div class="shot">
         <div class="wrap">
           <div class="window" tabindex="0" role="group" aria-label="ブランチ一覧、コミットグラフ、コミット詳細が表示された GitCrab のメイン画面">
-            <img src="../assets/main-ja.webp" width="1280" height="720" alt="ブランチ一覧、コミットグラフ、コミット詳細が表示された GitCrab のメイン画面" />
+            <img
+              src="../assets/main-ja.webp"
+              srcset="../assets/main-ja-1600.webp 1600w, ../assets/main-ja.webp 2560w"
+              sizes="(max-width: 760px) 780px, min(1200px, 100vw - 48px)"
+              width="1280"
+              height="720"
+              alt="ブランチ一覧、コミットグラフ、コミット詳細が表示された GitCrab のメイン画面"
+            />
           </div>
         </div>
       </div>
@@ -121,7 +179,15 @@
             <h2>必要な hunk だけをコミット</h2>
             <p>ファイル単位や hunk 単位でステージし、同じ画面でそのままコミットします。diff は hunk 表示と左右に並べた表示を選べます。</p>
             <div class="window" tabindex="0" role="group" aria-label="hunk 単位の diff とステージングパネル">
-              <img src="../assets/diff-ja.webp" width="1280" height="720" loading="lazy" alt="hunk 単位の diff とステージングパネル" />
+              <img
+                src="../assets/diff-ja.webp"
+                srcset="../assets/diff-ja-1600.webp 1600w, ../assets/diff-ja.webp 2560w"
+                sizes="(max-width: 760px) 780px, min(1048px, 100vw - 200px)"
+                width="1280"
+                height="720"
+                loading="lazy"
+                alt="hunk 単位の diff とステージングパネル"
+              />
             </div>
           </div>
         </section>
@@ -139,7 +205,15 @@
               <code>~/.gitconfig</code> にも書き込まれ、ターミナルでも同じものを使います。
             </p>
             <div class="window" tabindex="0" role="group" aria-label="プロファイルごとの作成者と GitHub アカウントの設定">
-              <img src="../assets/profiles-ja.webp" width="1280" height="500" loading="lazy" alt="プロファイルごとの作成者と GitHub アカウントの設定" />
+              <img
+                src="../assets/profiles-ja.webp"
+                srcset="../assets/profiles-ja-1600.webp 1600w, ../assets/profiles-ja.webp 2560w"
+                sizes="(max-width: 760px) 780px, min(1048px, 100vw - 200px)"
+                width="1280"
+                height="500"
+                loading="lazy"
+                alt="プロファイルごとの作成者と GitHub アカウントの設定"
+              />
             </div>
           </div>
         </section>
