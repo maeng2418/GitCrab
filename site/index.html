@@ -3,26 +3,77 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GitCrab: 커밋 그래프를 중심으로 쓰는 Git 클라이언트</title>
-    <meta name="description" content="커밋 그래프를 중심으로 쓰는 가볍고 빠른 macOS용 Git 클라이언트. 설치된 git을 그대로 실행하고 설치된 앱은 약 8MB입니다." />
+    <title>GitCrab: 커밋 그래프 중심의 macOS용 Git 클라이언트</title>
+    <meta
+      name="description"
+      content="커밋 그래프에서 브랜치, 머지, 리베이스, Pull Request 리뷰까지 처리하는 무료 macOS용 Git GUI 클라이언트. 설치된 git을 그대로 실행하는 약 8MB 앱이며 Apple Silicon과 Intel을 지원합니다."
+    />
     <meta name="theme-color" content="#ff7a59" />
     <link rel="canonical" href="https://gitcrab.maeng.dev/" />
     <link rel="alternate" hreflang="ko" href="https://gitcrab.maeng.dev/" />
     <link rel="alternate" hreflang="en" href="https://gitcrab.maeng.dev/en/" />
     <link rel="alternate" hreflang="zh-Hans" href="https://gitcrab.maeng.dev/zh/" />
     <link rel="alternate" hreflang="ja" href="https://gitcrab.maeng.dev/ja/" />
-    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/en/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="GitCrab: 커밋 그래프를 중심으로 쓰는 Git 클라이언트" />
-    <meta property="og:description" content="커밋 그래프를 중심으로 쓰는 가볍고 빠른 macOS용 Git 클라이언트. 설치된 git을 그대로 실행하고 설치된 앱은 약 8MB입니다." />
+    <meta property="og:site_name" content="GitCrab" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:locale:alternate" content="ja_JP" />
+    <meta property="og:title" content="GitCrab: 커밋 그래프 중심의 macOS용 Git 클라이언트" />
+    <meta
+      property="og:description"
+      content="커밋 그래프에서 브랜치, 머지, 리베이스, Pull Request 리뷰까지 처리하는 무료 macOS용 Git GUI 클라이언트. 설치된 git을 그대로 실행하는 약 8MB 앱이며 Apple Silicon과 Intel을 지원합니다."
+    />
     <meta property="og:url" content="https://gitcrab.maeng.dev/" />
-    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og.png" />
+    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og-ko.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GitCrab: 커밋 그래프 중심의 macOS용 Git 클라이언트" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="assets/favicon.png" />
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
     <link rel="preload" href="assets/do-hyeon.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />
     <script src="copy.js" defer></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://gitcrab.maeng.dev/#website",
+            "name": "GitCrab",
+            "url": "https://gitcrab.maeng.dev/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://gitcrab.maeng.dev/#app",
+            "name": "GitCrab",
+            "description": "커밋 그래프에서 브랜치, 머지, 리베이스, Pull Request 리뷰까지 처리하는 무료 macOS용 Git GUI 클라이언트. 설치된 git을 그대로 실행하는 약 8MB 앱이며 Apple Silicon과 Intel을 지원합니다.",
+            "url": "https://gitcrab.maeng.dev/",
+            "inLanguage": ["ko", "en", "zh-Hans", "ja"],
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "macOS",
+            "downloadUrl": "https://github.com/maeng2418/GitCrab/releases/latest",
+            "image": "https://gitcrab.maeng.dev/assets/apple-touch-icon.png",
+            "screenshot": "https://gitcrab.maeng.dev/assets/main-ko.webp",
+            "sameAs": "https://github.com/maeng2418/GitCrab",
+            "author": {
+              "@type": "Person",
+              "name": "maeng2418",
+              "url": "https://github.com/maeng2418"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header class="hero">
@@ -60,7 +111,7 @@
               <circle cx="80" cy="440" r="17" stroke="#8a1fc4" />
               <circle cx="320" cy="470" r="17" stroke="#fff" />
             </g></svg
-          ><img src="assets/icon.webp" width="512" height="512" alt="" />
+          ><img src="assets/icon.webp" width="512" height="512" fetchpriority="high" alt="" />
         </div>
       </div>
     </header>
@@ -68,7 +119,14 @@
       <div class="shot">
         <div class="wrap">
           <div class="window" tabindex="0" role="group" aria-label="브랜치 목록, 커밋 그래프, 커밋 상세가 보이는 GitCrab 메인 화면">
-            <img src="assets/main-ko.webp" width="1280" height="720" alt="브랜치 목록, 커밋 그래프, 커밋 상세가 보이는 GitCrab 메인 화면" />
+            <img
+              src="assets/main-ko.webp"
+              srcset="assets/main-ko-1600.webp 1600w, assets/main-ko.webp 2560w"
+              sizes="(max-width: 760px) 780px, min(1200px, 100vw - 48px)"
+              width="1280"
+              height="720"
+              alt="브랜치 목록, 커밋 그래프, 커밋 상세가 보이는 GitCrab 메인 화면"
+            />
           </div>
         </div>
       </div>
@@ -118,7 +176,15 @@
             <h2>필요한 hunk만 골라 커밋합니다</h2>
             <p>파일 단위나 hunk 단위로 스테이징하고 옆에서 바로 커밋합니다. diff는 hunk와 split 두 가지로 볼 수 있습니다.</p>
             <div class="window" tabindex="0" role="group" aria-label="hunk 단위 diff와 스테이징 패널">
-              <img src="assets/diff-ko.webp" width="1280" height="720" loading="lazy" alt="hunk 단위 diff와 스테이징 패널" />
+              <img
+                src="assets/diff-ko.webp"
+                srcset="assets/diff-ko-1600.webp 1600w, assets/diff-ko.webp 2560w"
+                sizes="(max-width: 760px) 780px, min(1048px, 100vw - 200px)"
+                width="1280"
+                height="720"
+                loading="lazy"
+                alt="hunk 단위 diff와 스테이징 패널"
+              />
             </div>
           </div>
         </section>
@@ -135,7 +201,15 @@
               프로필을 전환하면 작성자, SSH 키, GitHub 계정과 열어 둔 탭이 함께 바뀝니다. 작성자와 SSH 키는 <code>~/.gitconfig</code>에도 기록되어 터미널에서도 같은 값을 씁니다.
             </p>
             <div class="window" tabindex="0" role="group" aria-label="프로필별 작성자와 GitHub 계정 설정">
-              <img src="assets/profiles-ko.webp" width="1280" height="500" loading="lazy" alt="프로필별 작성자와 GitHub 계정 설정" />
+              <img
+                src="assets/profiles-ko.webp"
+                srcset="assets/profiles-ko-1600.webp 1600w, assets/profiles-ko.webp 2560w"
+                sizes="(max-width: 760px) 780px, min(1048px, 100vw - 200px)"
+                width="1280"
+                height="500"
+                loading="lazy"
+                alt="프로필별 작성자와 GitHub 계정 설정"
+              />
             </div>
           </div>
         </section>

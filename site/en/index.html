@@ -3,29 +3,77 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GitCrab: a Git client built around the commit graph</title>
-    <meta name="description" content="A light, fast Git client for macOS built around the commit graph. It runs the git you already have, and the installed app is about 8 MB." />
+    <title>GitCrab: a Git client for Mac built on the commit graph</title>
+    <meta
+      name="description"
+      content="A free, lightweight Git GUI for macOS. Branch, merge, rebase and review pull requests from the commit graph, using the git you already have. About 8 MB installed."
+    />
     <meta name="theme-color" content="#ff7a59" />
     <link rel="canonical" href="https://gitcrab.maeng.dev/en/" />
     <link rel="alternate" hreflang="ko" href="https://gitcrab.maeng.dev/" />
     <link rel="alternate" hreflang="en" href="https://gitcrab.maeng.dev/en/" />
     <link rel="alternate" hreflang="zh-Hans" href="https://gitcrab.maeng.dev/zh/" />
     <link rel="alternate" hreflang="ja" href="https://gitcrab.maeng.dev/ja/" />
-    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/en/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="GitCrab: a Git client built around the commit graph" />
+    <meta property="og:site_name" content="GitCrab" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="ko_KR" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:locale:alternate" content="ja_JP" />
+    <meta property="og:title" content="GitCrab: a Git client for Mac built on the commit graph" />
     <meta
       property="og:description"
-      content="A light, fast Git client for macOS built around the commit graph. It runs the git you already have, and the installed app is about 8 MB."
+      content="A free, lightweight Git GUI for macOS. Branch, merge, rebase and review pull requests from the commit graph, using the git you already have. About 8 MB installed."
     />
     <meta property="og:url" content="https://gitcrab.maeng.dev/en/" />
-    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og.png" />
+    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og-en.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GitCrab: a Git client for Mac built on the commit graph" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../assets/favicon.png" />
     <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
     <link rel="preload" href="../assets/do-hyeon.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="../style.css" />
     <script src="../copy.js" defer></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://gitcrab.maeng.dev/#website",
+            "name": "GitCrab",
+            "url": "https://gitcrab.maeng.dev/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://gitcrab.maeng.dev/#app",
+            "name": "GitCrab",
+            "description": "A free, lightweight Git GUI for macOS. Branch, merge, rebase and review pull requests from the commit graph, using the git you already have. About 8 MB installed.",
+            "url": "https://gitcrab.maeng.dev/en/",
+            "inLanguage": ["ko", "en", "zh-Hans", "ja"],
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "macOS",
+            "downloadUrl": "https://github.com/maeng2418/GitCrab/releases/latest",
+            "image": "https://gitcrab.maeng.dev/assets/apple-touch-icon.png",
+            "screenshot": "https://gitcrab.maeng.dev/assets/main-en.webp",
+            "sameAs": "https://github.com/maeng2418/GitCrab",
+            "author": {
+              "@type": "Person",
+              "name": "maeng2418",
+              "url": "https://github.com/maeng2418"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header class="hero">
@@ -63,7 +111,7 @@
               <circle cx="80" cy="440" r="17" stroke="#8a1fc4" />
               <circle cx="320" cy="470" r="17" stroke="#fff" />
             </g></svg
-          ><img src="../assets/icon.webp" width="512" height="512" alt="" />
+          ><img src="../assets/icon.webp" width="512" height="512" fetchpriority="high" alt="" />
         </div>
       </div>
     </header>
@@ -71,7 +119,14 @@
       <div class="shot">
         <div class="wrap">
           <div class="window" tabindex="0" role="group" aria-label="GitCrab main window with the branch list, commit graph and commit details">
-            <img src="../assets/main-en.webp" width="1280" height="720" alt="GitCrab main window with the branch list, commit graph and commit details" />
+            <img
+              src="../assets/main-en.webp"
+              srcset="../assets/main-en-1600.webp 1600w, ../assets/main-en.webp 2560w"
+              sizes="(max-width: 760px) 780px, min(1200px, 100vw - 48px)"
+              width="1280"
+              height="720"
+              alt="GitCrab main window with the branch list, commit graph and commit details"
+            />
           </div>
         </div>
       </div>
@@ -121,7 +176,15 @@
             <h2>Commit only the hunks you mean to</h2>
             <p>Stage by file or by hunk and commit from the same screen. Read the diff as hunks or side by side.</p>
             <div class="window" tabindex="0" role="group" aria-label="Diff by hunk next to the staging panel">
-              <img src="../assets/diff-en.webp" width="1280" height="720" loading="lazy" alt="Diff by hunk next to the staging panel" />
+              <img
+                src="../assets/diff-en.webp"
+                srcset="../assets/diff-en-1600.webp 1600w, ../assets/diff-en.webp 2560w"
+                sizes="(max-width: 760px) 780px, min(1048px, 100vw - 200px)"
+                width="1280"
+                height="720"
+                loading="lazy"
+                alt="Diff by hunk next to the staging panel"
+              />
             </div>
           </div>
         </section>
@@ -139,7 +202,15 @@
               terminal uses them too.
             </p>
             <div class="window" tabindex="0" role="group" aria-label="Author and GitHub account settings for each profile">
-              <img src="../assets/profiles-en.webp" width="1280" height="500" loading="lazy" alt="Author and GitHub account settings for each profile" />
+              <img
+                src="../assets/profiles-en.webp"
+                srcset="../assets/profiles-en-1600.webp 1600w, ../assets/profiles-en.webp 2560w"
+                sizes="(max-width: 760px) 780px, min(1048px, 100vw - 200px)"
+                width="1280"
+                height="500"
+                loading="lazy"
+                alt="Author and GitHub account settings for each profile"
+              />
             </div>
           </div>
         </section>

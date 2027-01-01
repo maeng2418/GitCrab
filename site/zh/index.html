@@ -3,26 +3,77 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GitCrab：以提交图为中心的 Git 客户端</title>
-    <meta name="description" content="以提交图为中心、轻量快速的 macOS Git 客户端。直接运行本机安装的 git，安装后的应用约 8 MB。" />
+    <title>GitCrab：以提交图为中心的 macOS Git 客户端</title>
+    <meta
+      name="description"
+      content="免费、轻量的 macOS Git 图形界面客户端。在提交图上完成分支、合并、变基和 Pull Request 审查，直接运行本机安装的 git，安装后约 8 MB，支持 Apple Silicon 和 Intel。"
+    />
     <meta name="theme-color" content="#ff7a59" />
     <link rel="canonical" href="https://gitcrab.maeng.dev/zh/" />
     <link rel="alternate" hreflang="ko" href="https://gitcrab.maeng.dev/" />
     <link rel="alternate" hreflang="en" href="https://gitcrab.maeng.dev/en/" />
     <link rel="alternate" hreflang="zh-Hans" href="https://gitcrab.maeng.dev/zh/" />
     <link rel="alternate" hreflang="ja" href="https://gitcrab.maeng.dev/ja/" />
-    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/" />
+    <link rel="alternate" hreflang="x-default" href="https://gitcrab.maeng.dev/en/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="GitCrab：以提交图为中心的 Git 客户端" />
-    <meta property="og:description" content="以提交图为中心、轻量快速的 macOS Git 客户端。直接运行本机安装的 git，安装后的应用约 8 MB。" />
+    <meta property="og:site_name" content="GitCrab" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="ko_KR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="ja_JP" />
+    <meta property="og:title" content="GitCrab：以提交图为中心的 macOS Git 客户端" />
+    <meta
+      property="og:description"
+      content="免费、轻量的 macOS Git 图形界面客户端。在提交图上完成分支、合并、变基和 Pull Request 审查，直接运行本机安装的 git，安装后约 8 MB，支持 Apple Silicon 和 Intel。"
+    />
     <meta property="og:url" content="https://gitcrab.maeng.dev/zh/" />
-    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og.png" />
+    <meta property="og:image" content="https://gitcrab.maeng.dev/assets/og-zh.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GitCrab：以提交图为中心的 macOS Git 客户端" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../assets/favicon.png" />
     <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
-    <link rel="preload" href="../assets/do-hyeon.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="../assets/heading-zh.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="../style.css" />
     <script src="../copy.js" defer></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://gitcrab.maeng.dev/#website",
+            "name": "GitCrab",
+            "url": "https://gitcrab.maeng.dev/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://gitcrab.maeng.dev/#app",
+            "name": "GitCrab",
+            "description": "免费、轻量的 macOS Git 图形界面客户端。在提交图上完成分支、合并、变基和 Pull Request 审查，直接运行本机安装的 git，安装后约 8 MB，支持 Apple Silicon 和 Intel。",
+            "url": "https://gitcrab.maeng.dev/zh/",
+            "inLanguage": ["ko", "en", "zh-Hans", "ja"],
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "macOS",
+            "downloadUrl": "https://github.com/maeng2418/GitCrab/releases/latest",
+            "image": "https://gitcrab.maeng.dev/assets/apple-touch-icon.png",
+            "screenshot": "https://gitcrab.maeng.dev/assets/main-zh.webp",
+            "sameAs": "https://github.com/maeng2418/GitCrab",
+            "author": {
+              "@type": "Person",
+              "name": "maeng2418",
+              "url": "https://github.com/maeng2418"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <header class="hero">
@@ -60,7 +111,7 @@
               <circle cx="80" cy="440" r="17" stroke="#8a1fc4" />
               <circle cx="320" cy="470" r="17" stroke="#fff" />
             </g></svg
-          ><img src="../assets/icon.webp" width="512" height="512" alt="" />
+          ><img src="../assets/icon.webp" width="512" height="512" fetchpriority="high" alt="" />
         </div>
       </div>
     </header>
@@ -68,7 +119,14 @@
       <div class="shot">
         <div class="wrap">
           <div class="window" tabindex="0" role="group" aria-label="显示分支列表、提交图和提交详情的 GitCrab 主界面">
-            <img src="../assets/main-zh.webp" width="1280" height="720" alt="显示分支列表、提交图和提交详情的 GitCrab 主界面" />
+            <img
+              src="../assets/main-zh.webp"
+              srcset="../assets/main-zh-1600.webp 1600w, ../assets/main-zh.webp 2560w"
+              sizes="(max-width: 760px) 780px, min(1200px, 100vw - 48px)"
+              width="1280"
+              height="720"
+              alt="显示分支列表、提交图和提交详情的 GitCrab 主界面"
+            />
           </div>
         </div>
       </div>
@@ -118,7 +176,15 @@
             <h2>只提交需要的 hunk</h2>
             <p>按文件或按 hunk 暂存，在同一界面直接提交。diff 可以按 hunk 查看，也可以并排查看。</p>
             <div class="window" tabindex="0" role="group" aria-label="按 hunk 显示的 diff 和暂存面板">
-              <img src="../assets/diff-zh.webp" width="1280" height="720" loading="lazy" alt="按 hunk 显示的 diff 和暂存面板" />
+              <img
+                src="../assets/diff-zh.webp"
+                srcset="../assets/diff-zh-1600.webp 1600w, ../assets/diff-zh.webp 2560w"
+                sizes="(max-width: 760px) 780px, min(1048px, 100vw - 200px)"
+                width="1280"
+                height="720"
+                loading="lazy"
+                alt="按 hunk 显示的 diff 和暂存面板"
+              />
             </div>
           </div>
         </section>
@@ -133,7 +199,15 @@
             <h2>公司和个人的提交不再混淆</h2>
             <p>切换配置文件时，作者、SSH 密钥、GitHub 账号和打开的标签页会一起切换。作者和 SSH 密钥也会写入 <code>~/.gitconfig</code>，终端中同样使用。</p>
             <div class="window" tabindex="0" role="group" aria-label="每个配置文件的作者和 GitHub 账号设置">
-              <img src="../assets/profiles-zh.webp" width="1280" height="500" loading="lazy" alt="每个配置文件的作者和 GitHub 账号设置" />
+              <img
+                src="../assets/profiles-zh.webp"
+                srcset="../assets/profiles-zh-1600.webp 1600w, ../assets/profiles-zh.webp 2560w"
+                sizes="(max-width: 760px) 780px, min(1048px, 100vw - 200px)"
+                width="1280"
+                height="500"
+                loading="lazy"
+                alt="每个配置文件的作者和 GitHub 账号设置"
+              />
             </div>
           </div>
         </section>
